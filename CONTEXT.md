@@ -9,7 +9,7 @@
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **本轮版本**：`v2.20.3`（`versionCode = 62`）。发布提交使用 `git rev-parse 'v2.20.3^{commit}'` 查询，当前分支 HEAD 使用 `git rev-parse --short HEAD` 查询。
+* **当前发布版本**：`v2.20.3`（`versionCode = 62`）。发布提交使用 `git rev-parse 'v2.20.3^{commit}'` 查询，当前分支 HEAD 使用 `git rev-parse --short HEAD` 查询。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -76,8 +76,8 @@
 * [x] **v2.20.3 ATLAS 中国大陆高德地图**：支持高德 SDK 的 ARM 设备在保存 Android SDK Key 和隐私同意后，根据镜头中心自动切换。边界在本机判断。离开中国大陆时回到偏好地图。高德绘制使用 GCJ-02，任务存储和地图间镜头使用 WGS84。
 
 ## 4. 当前进度与待解决问题
-* **当前进度**：v2.20.3 的 166 项测试通过。新增卫星影像失败和恢复、中国大陆及港澳台边界、自动切换所需 Key 和同意状态、设置持久化用例。
-* **发布记录**：应用标签 `v2.20.2` 指向 `65708b4`，ARM64 为 28,427,246 字节，通用版为 96,088,282 字节。App Labs 生产部署来自 `shynw1983/app-hub` 的 `0da5544`，Vercel 状态 `READY`。GitHub 和门户的两个 SHA-256 均已核对。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.20.2) · [App Labs](https://app-hub-eight-flax.vercel.app)
+* **当前进度**：v2.20.3 已发布。166 项测试通过，新增卫星影像失败和恢复、大陆区域、自动切换和设置持久化用例。两包沿用上一版签名。APK 和 ARM64 高德库通过 16 KB 对齐检查。
+* **发布记录**：应用标签 `v2.20.3` 指向 `19a4367`，ARM64 为 72,965,350 字节，通用版为 164,760,181 字节。App Labs 生产部署来自 `shynw1983/app-hub` 的 `6497823`，Vercel 状态 `READY`。GitHub 和门户的 SHA-256 均已核对，两个公网链接均可下载。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.20.3) · [App Labs](https://app-hub-eight-flax.vercel.app)
 * **当前涉及的核心文件**：
   * `feature/execute/AtlasAmapSurface.kt`（高德加载、坐标转换和覆盖物）、`AtlasMainlandBoundary.kt`、`res/raw/atlas_mainland_boundary.json`（Natural Earth 本地区域判断）、`AtlasThemeView.kt`（镜头交接）、`AtlasMapSettingsSheet.kt` 和 `domain/model/AtlasMapSettings.kt`（Key 和隐私选项）；回归测试 `feature/execute/AtlasMainlandBoundaryTest.kt` 与 `data/preferences/AtlasMapPreferencesTest.kt`。
   * `feature/execute/AtlasMapboxSurface.kt`（Mapbox 栅格影像、样式切换、镜头留白与重试）；回归测试 `feature/execute/AtlasMapboxImageryTest.kt`。
