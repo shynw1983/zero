@@ -9,7 +9,7 @@
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **本轮版本**：`v2.21.0`（`versionCode = 64`）。发布提交使用 `git rev-parse 'v2.21.0^{commit}'` 查询，当前分支 HEAD 使用 `git rev-parse --short HEAD` 查询。
+* **当前发布版本**：`v2.21.0`（`versionCode = 64`）。发布提交使用 `git rev-parse 'v2.21.0^{commit}'` 查询，当前分支 HEAD 使用 `git rev-parse --short HEAD` 查询。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -18,7 +18,7 @@
     --no-daemon --max-workers=4 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m"
   ```
   * v2.19.0 完整构建约 14 分钟，含 Mapbox SDK、R8 和资源压缩。发布构建使用 `--no-daemon` 和 4G 堆。
-  * 测试结果汇总：解析 `app/build/test-results/testDebugUnitTest/TEST-*.xml`（v2.20.4：`TESTS=169 ERRORS=0 FAILURES=0 SKIPPED=0`）。
+  * 测试结果汇总：解析 `app/build/test-results/testDebugUnitTest/TEST-*.xml`（v2.21.0：`TESTS=173 ERRORS=0 FAILURES=0 SKIPPED=0`）。
   * Android SDK：`/Users/wushengyin/Library/Android/sdk`。
 
 ## 2. 核心目录与关键文件（无需扫盘，直接定位）
@@ -78,8 +78,8 @@
 * [x] **v2.21.0 项目起始年月**：文件夹用于整理，项目由顶层任务与其子任务表达。顶层任务可从详情菜单设置起始年月，初次预选创建月。文件夹及全部列表的已设置顶层任务显示等宽年月，并可按年月排序。降为子任务时隐藏年月，升回顶层后恢复显示。Room 8 和备份 v7 持久化该字段。
 
 ## 4. 当前进度与待解决问题
-* **当前进度**：v2.21.0 的 173 项测试通过。新增年月排序、子任务隐藏及恢复、JSON 备份和窄栏大字号检查。旧数据库迁移保持原有标签与任务数据。
-* **发布记录**：应用标签 `v2.20.4` 指向 `cc07e1e`，ARM64 为 72,966,882 字节，通用版为 164,761,713 字节。App Labs 生产部署来自 `shynw1983/app-hub` 的 `15c4266`，Vercel 状态 `READY`。GitHub 和门户的 SHA-256 均已核对，两个公网链接均可下载。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.20.4) · [App Labs](https://app-hub-eight-flax.vercel.app)
+* **当前进度**：v2.21.0 已发布，173 项测试通过，覆盖年月排序、子任务隐藏及恢复、JSON 备份、旧库迁移和窄栏大字号。两包沿用上一版签名，16 KB 对齐通过。
+* **发布记录**：应用标签 `v2.21.0` 指向 `3324d91`，ARM64 为 72,987,126 字节，通用版为 164,781,957 字节。App Labs 生产部署来自 `shynw1983/app-hub` 的 `3af64c2`，Vercel 状态 `READY`。GitHub 和门户的 SHA-256 均已核对，两个公网链接均可下载。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.21.0) · [App Labs](https://app-hub-eight-flax.vercel.app)
 * **当前涉及的核心文件**：
   * `feature/taskdetail/TaskProjectMonthDialog.kt`、`TaskDetailPane.kt`、`feature/tasklist/AntiMisclickTaskCard.kt`、`TaskListPane.kt`（年月编辑和列表）；`TaskItem.kt`、`TaskDao.kt`、`ZeroDatabase.kt`、`ZeroBackupManager.kt`（存储、迁移及恢复）；`MainViewModel.kt`（排序）。
   * `feature/taskdetail/TaskDetailPane.kt`、`TaskPlanDialog.kt`（独立计划行和编辑界面）；回归测试 `feature/taskdetail/TaskPlanRowTest.kt`。
