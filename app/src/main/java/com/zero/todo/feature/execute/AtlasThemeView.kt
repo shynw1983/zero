@@ -57,9 +57,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -69,10 +72,11 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -122,10 +126,13 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -196,14 +203,14 @@ fun AtlasThemeView(
     onCompleteTask: (TaskItem) -> Unit,
     onOpenTaskDetail: (TaskItem) -> Unit,
     onSwitchToVault: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    bottomPanel: @Composable () -> Unit = {}
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val haptics = rememberZeroHaptics()
     val colors = ZeroTheme.colors
-    val tabular = ZeroTheme.tabularTypography
     val scope = rememberCoroutineScope()
 
     var hasLocationPermission by remember {
@@ -720,13 +727,20 @@ fun AtlasThemeView(
     val primaryText = if (isMapDark) Color(0xFFF3F4F6) else Color(0xFF111827)
     val secondaryText = if (isMapDark) Color(0xFF9CA3AF) else Color(0xFF6B7280)
 
+    var toolbarHeightPx by remember { mutableIntStateOf(0) }
+    var bottomContentHeightPx by remember { mutableIntStateOf(0) }
+    val bottomChromeOffset = bottomModeBarHeight + 8.dp
+
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val isWideScreen = maxWidth >= 600.dp
-
-        val statusTopPx = WindowInsets.statusBars.getTop(density)
+        val statusTopPx = WindowInsets.safeDrawing.getTop(density)
         val navBottomPx = WindowInsets.navigationBars.getBottom(density)
-        val mapTopPadPx = with(density) { 58.dp.roundToPx() } + statusTopPx
-        val mapBottomPadPx = with(density) { (bottomModeBarHeight + 112.dp).roundToPx() } + navBottomPx
+        val mapTopPadPx = toolbarHeightPx + statusTopPx
+        val mapBottomPadPx = with(density) {
+            val desiredPadding = (bottomChromeOffset + 10.dp).roundToPx() + navBottomPx + bottomContentHeightPx
+            val availablePadding = (constraints.maxHeight - mapTopPadPx - 48.dp.roundToPx()).coerceAtLeast(0)
+            desiredPadding.coerceAtMost(availablePadding)
+        }
         LaunchedEffect(googleMapRef, mapTopPadPx, mapBottomPadPx) {
             googleMapRef?.setPadding(0, mapTopPadPx, 0, mapBottomPadPx)
         }
@@ -832,324 +846,129 @@ fun AtlasThemeView(
             modifier = Modifier.fillMaxSize()
         )
 
-        // 3. Minimal Floating Top Bar (spring float-in entrance)
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .graphicsLayer {
-                    alpha = chromeMotion
-                    translationY = (1f - chromeMotion) * -14.dp.toPx()
-                }
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .height(38.dp)
-                            .shadow(8.dp, ZeroCapsuleShape, clip = false)
-                            .clip(ZeroCapsuleShape)
-                            .background(surfaceBg)
-                            .hairlineBorder(shape = ZeroCapsuleShape, color = surfaceBorder)
-                            .padding(horizontal = 13.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(colors.accent.copy(alpha = statusDotPulse))
-                        )
-                        Text(
-                            text = "ATLAS",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = primaryText
-                        )
-                        Text(
-                            text = "·",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = secondaryText
-                        )
-                        Text(
-                            text = stringResource(R.string.atlas_places_count, snapshot.markers.size),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = secondaryText
-                        )
-                        selectedMarker?.distanceMeters?.let { dist ->
-                            Text(
-                                text = AtlasQuestBuilder.formatDistance(dist),
-                                style = tabular.dateCompact,
-                                color = colors.accent
-                            )
-                        }
-                    }
-
-                    if (snapshot.anywhereTasks.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier
-                                .height(38.dp)
-                                .shadow(8.dp, ZeroCapsuleShape, clip = false)
-                                .clip(ZeroCapsuleShape)
-                                .background(surfaceBg)
-                                .hairlineBorder(shape = ZeroCapsuleShape, color = surfaceBorder)
-                                .clickable {
-                                    haptics.reorderTick()
-                                    showAnywhereSheet = true
-                                }
-                                .padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.atlas_anywhere_chip, snapshot.anywhereTasks.size),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = primaryText
-                            )
-                        }
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .height(44.dp)
-                        .clip(ZeroCapsuleShape)
-                        .background(surfaceBg)
-                        .hairlineBorder(shape = ZeroCapsuleShape, color = surfaceBorder)
-                        .clickable(role = Role.Button) {
-                            haptics.reorderTick()
-                            showOnlyToday = !showOnlyToday
-                        }
-                        .padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        stringResource(if (showOnlyToday) R.string.atlas_scope_today else R.string.atlas_scope_all),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = primaryText
-                    )
-                }
-
-                if (!hasLocationPermission) {
-                    Row(
-                        modifier = Modifier
-                            .shadow(6.dp, ZeroCapsuleShape, clip = false)
-                            .clip(ZeroCapsuleShape)
-                            .background(surfaceBg)
-                            .hairlineBorder(shape = ZeroCapsuleShape, color = colors.priorityMedium.copy(alpha = 0.55f))
-                            .clickable {
-                                locationPermissionLauncher.launch(
-                                    arrayOf(
-                                        Manifest.permission.ACCESS_FINE_LOCATION,
-                                        Manifest.permission.ACCESS_COARSE_LOCATION
-                                    )
-                                )
-                            }
-                            .padding(horizontal = 11.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.MyLocation,
-                            contentDescription = null,
-                            tint = colors.priorityMedium,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.atlas_gps_need_perm),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = primaryText
-                        )
-                        Text(
-                            text = stringResource(R.string.atlas_grant_gps),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.accent
-                        )
-                    }
-                }
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (state.triageCount > 0) {
-                    Row(
-                        modifier = Modifier
-                            .height(38.dp)
-                            .shadow(8.dp, ZeroCapsuleShape, clip = false)
-                            .clip(ZeroCapsuleShape)
-                            .background(surfaceBg)
-                            .hairlineBorder(shape = ZeroCapsuleShape, color = surfaceBorder)
-                            .clickable {
-                                haptics.confirm()
-                                onOpenTriage()
-                            }
-                            .padding(horizontal = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Layers,
-                            contentDescription = null,
-                            tint = colors.accent,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = state.triageCount.toString(),
-                            style = tabular.dateCompact,
-                            color = colors.accent
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .height(38.dp)
-                        .shadow(8.dp, ZeroCapsuleShape, clip = false)
-                        .clip(ZeroCapsuleShape)
-                        .background(surfaceBg)
-                        .hairlineBorder(shape = ZeroCapsuleShape, color = surfaceBorder)
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    TopIconAction(
-                        onClick = {
-                            haptics.reorderTick()
-                            onToggleQuickInput()
-                        }
-                    ) {
-                        Icon(
-                            imageVector = if (isQuickInputExpanded) Icons.Rounded.Close else Icons.Rounded.Add,
-                            contentDescription = stringResource(R.string.shortcut_quick_input),
-                            tint = if (isQuickInputExpanded) colors.accent else primaryText,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    TopIconAction(
-                        onClick = {
-                            haptics.reorderTick()
-                            onOpenThemePicker()
-                        }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Palette,
-                            contentDescription = stringResource(R.string.cd_switch_execute_theme),
-                            tint = colors.accent,
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
-                    TopIconAction(
-                        onClick = {
-                            haptics.reorderTick()
-                            onOpenSettings()
-                        }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Settings,
-                            contentDescription = stringResource(R.string.cd_open_settings),
-                            tint = secondaryText,
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        // 4. Right-Edge Minimalist Map Control Pill
-        AtlasControlDock(
-            isMapDark = isMapDark,
-            is3DMode = is3DMode,
-            showQuestRoute = showQuestRoute,
+        AtlasTopChrome(
+            placeCount = snapshot.markers.size,
+            distance = selectedMarker?.distanceMeters?.let(AtlasQuestBuilder::formatDistance),
+            statusDotAlpha = statusDotPulse,
+            anywhereCount = snapshot.anywhereTasks.size,
+            triageCount = state.triageCount,
+            showOnlyToday = showOnlyToday,
+            hasLocationPermission = hasLocationPermission,
+            isQuickInputExpanded = isQuickInputExpanded,
             bg = surfaceBg,
             border = surfaceBorder,
             primaryText = primaryText,
             secondaryText = secondaryText,
-            accentColor = colors.accent,
-            onToggleMapDark = {
+            accent = colors.accent,
+            locationBorder = colors.priorityMedium,
+            onToggleScope = {
                 haptics.reorderTick()
-                onToggleMapDark()
+                showOnlyToday = !showOnlyToday
             },
-            onToggle3D = {
+            onOpenAnywhere = {
                 haptics.reorderTick()
-                is3DMode = !is3DMode
+                showAnywhereSheet = true
             },
-            onToggleRoute = {
-                haptics.reorderTick()
-                showQuestRoute = !showQuestRoute
+            onOpenTriage = {
+                haptics.confirm()
+                onOpenTriage()
             },
-            onRecenter = {
+            onRequestLocation = {
+                locationPermissionLauncher.launch(
+                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                )
+            },
+            onToggleQuickInput = {
                 haptics.reorderTick()
-                if (!hasLocationPermission) {
-                    locationPermissionLauncher.launch(
-                        arrayOf(
-                            Manifest.permission.ACCESS_FINE_LOCATION,
-                            Manifest.permission.ACCESS_COARSE_LOCATION
-                        )
-                    )
-                    return@AtlasControlDock
+                onToggleQuickInput()
+            },
+            onOpenThemePicker = {
+                haptics.reorderTick()
+                onOpenThemePicker()
+            },
+            onOpenSettings = {
+                haptics.reorderTick()
+                onOpenSettings()
+            },
+            onToolbarHeightChanged = { toolbarHeightPx = it },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .graphicsLayer {
+                    alpha = chromeMotion
+                    translationY = (1f - chromeMotion) * -14.dp.toPx()
                 }
-                val location = userLocation
-                if (location != null) {
-                    animateCameraTo(location.latitude, location.longitude)
-                } else {
-                    scope.launch {
-                        PlaceSearchEngine.fetchCurrentLocation(context)?.let { (lat, lng) ->
-                            val resolvedLocation = userLocation ?: LatLng(lat, lng).also { userLocation = it }
-                            animateCameraTo(resolvedLocation.latitude, resolvedLocation.longitude)
+        ) {
+            AtlasControlDock(
+                isMapDark = isMapDark,
+                is3DMode = is3DMode,
+                showQuestRoute = showQuestRoute,
+                bg = surfaceBg,
+                border = surfaceBorder,
+                primaryText = primaryText,
+                secondaryText = secondaryText,
+                accentColor = colors.accent,
+                onToggleMapDark = {
+                    haptics.reorderTick()
+                    onToggleMapDark()
+                },
+                onToggle3D = {
+                    haptics.reorderTick()
+                    is3DMode = !is3DMode
+                },
+                onToggleRoute = {
+                    haptics.reorderTick()
+                    showQuestRoute = !showQuestRoute
+                },
+                onRecenter = {
+                    haptics.reorderTick()
+                    if (!hasLocationPermission) {
+                        locationPermissionLauncher.launch(
+                            arrayOf(
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_COARSE_LOCATION
+                            )
+                        )
+                        return@AtlasControlDock
+                    }
+                    val location = userLocation
+                    if (location != null) {
+                        animateCameraTo(location.latitude, location.longitude)
+                    } else {
+                        scope.launch {
+                            PlaceSearchEngine.fetchCurrentLocation(context)?.let { (lat, lng) ->
+                                val resolvedLocation = userLocation ?: LatLng(lat, lng).also { userLocation = it }
+                                animateCameraTo(resolvedLocation.latitude, resolvedLocation.longitude)
+                            }
                         }
                     }
                 }
-            },
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .statusBarsPadding()
-                .graphicsLayer {
-                    alpha = chromeMotion
-                    translationX = (1f - chromeMotion) * 14.dp.toPx()
-                }
-                .padding(end = 14.dp, top = 62.dp)
-        )
+            )
+        }
 
-        // 5. Slim Responsive Quest Mission Card
         val showMissionCard = !isQuickInputExpanded
-        val cardAlignment = if (isWideScreen) Alignment.BottomStart else Alignment.BottomCenter
-        val cardWidthMod = if (isWideScreen) {
-            Modifier.width(312.dp)
-        } else {
-            Modifier
-                .widthIn(max = 380.dp)
-                .fillMaxWidth()
-        }
-        val cardPadding = if (isWideScreen) {
-            Modifier.padding(start = 14.dp, bottom = bottomModeBarHeight + 10.dp)
-        } else {
-            Modifier.padding(horizontal = 14.dp).padding(bottom = bottomModeBarHeight + 6.dp)
-        }
-
-        AnimatedVisibility(
-            visible = showMissionCard,
-            enter = fadeIn(tween(180)),
-            exit = fadeOut(tween(140)),
+        val cardWidth = if (isWideScreen) 312.dp else 380.dp
+        Column(
             modifier = Modifier
-                .align(cardAlignment)
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
                 .navigationBarsPadding()
-                .graphicsLayer {
-                    alpha = chromeMotion
-                    translationY = (1f - chromeMotion) * 18.dp.toPx()
-                }
-                .then(cardPadding)
+                .padding(start = 14.dp, end = 14.dp, bottom = bottomChromeOffset)
+                .onSizeChanged { bottomContentHeightPx = it.height }
         ) {
-            Box(modifier = cardWidthMod) {
+            AnimatedVisibility(
+                visible = showMissionCard,
+                enter = fadeIn(tween(180)),
+                exit = fadeOut(tween(140)),
+                modifier = Modifier
+                    .align(if (isWideScreen) Alignment.Start else Alignment.CenterHorizontally)
+                    .widthIn(max = cardWidth)
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        alpha = chromeMotion
+                        translationY = (1f - chromeMotion) * 18.dp.toPx()
+                    }
+            ) {
                 if (selectedMarker != null) {
                     val requestedIndex = selectedMarker.tasks.indexOfFirst { it.id == requestedMarkerTask }
                     val safeTaskIdx = if (requestedIndex >= 0) {
@@ -1209,6 +1028,14 @@ fun AtlasThemeView(
                         onOpenVault = onSwitchToVault
                     )
                 }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = if (showMissionCard && state.undoBanner != null) 8.dp else 0.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                bottomPanel()
             }
         }
     }
@@ -1399,6 +1226,208 @@ private fun AtlasSpatialMotionOverlay(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun AtlasTopChrome(
+    placeCount: Int,
+    distance: String?,
+    statusDotAlpha: Float,
+    anywhereCount: Int,
+    triageCount: Int,
+    showOnlyToday: Boolean,
+    hasLocationPermission: Boolean,
+    isQuickInputExpanded: Boolean,
+    bg: Color,
+    border: Color,
+    primaryText: Color,
+    secondaryText: Color,
+    accent: Color,
+    locationBorder: Color,
+    onToggleScope: () -> Unit,
+    onOpenAnywhere: () -> Unit,
+    onOpenTriage: () -> Unit,
+    onRequestLocation: () -> Unit,
+    onToggleQuickInput: () -> Unit,
+    onOpenThemePicker: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onToolbarHeightChanged: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    mapControls: @Composable () -> Unit
+) {
+    val statusCount = stringResource(R.string.atlas_places_count, placeCount)
+    val distanceStyle = ZeroTheme.tabularTypography.dateCompact.toSpanStyle().copy(color = accent)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .onSizeChanged { onToolbarHeightChanged(it.height) }
+                .padding(top = 10.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier
+                            .atlasToolbarCapsule(bg, border)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(accent.copy(alpha = statusDotAlpha)))
+                        Text(
+                            text = stringResource(R.string.atlas_brand),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = primaryText,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = buildAnnotatedString {
+                                append("· ")
+                                append(statusCount)
+                                if (distance != null) {
+                                    append("  ")
+                                    withStyle(distanceStyle) { append(distance) }
+                                }
+                            },
+                            modifier = Modifier.weight(1f, fill = false),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = secondaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.atlasToolbarCapsule(bg, border).padding(horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TopIconAction(onToggleQuickInput) {
+                        Icon(
+                            imageVector = if (isQuickInputExpanded) Icons.Rounded.Close else Icons.Rounded.Add,
+                            contentDescription = stringResource(R.string.shortcut_quick_input),
+                            tint = if (isQuickInputExpanded) accent else primaryText,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    TopIconAction(onOpenThemePicker) {
+                        Icon(
+                            imageVector = Icons.Rounded.Palette,
+                            contentDescription = stringResource(R.string.cd_switch_execute_theme),
+                            tint = accent,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                    TopIconAction(onOpenSettings) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = stringResource(R.string.cd_open_settings),
+                            tint = secondaryText,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+            }
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                AtlasToolbarChip(bg, border, onToggleScope) {
+                    Text(
+                        text = stringResource(if (showOnlyToday) R.string.atlas_scope_today else R.string.atlas_scope_all),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = primaryText
+                    )
+                }
+                if (anywhereCount > 0) {
+                    AtlasToolbarChip(bg, border, onOpenAnywhere) {
+                        Text(
+                            text = stringResource(R.string.atlas_anywhere_chip, anywhereCount),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = primaryText
+                        )
+                    }
+                }
+                if (triageCount > 0) {
+                    AtlasToolbarChip(bg, border, onOpenTriage) {
+                        Icon(
+                            imageVector = Icons.Rounded.Layers,
+                            contentDescription = stringResource(R.string.triage_title),
+                            tint = accent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = triageCount.toString(),
+                            style = ZeroTheme.tabularTypography.dateCompact,
+                            color = accent
+                        )
+                    }
+                }
+                if (!hasLocationPermission) {
+                    AtlasToolbarChip(bg, locationBorder.copy(alpha = 0.55f), onRequestLocation) {
+                        Icon(
+                            imageVector = Icons.Rounded.MyLocation,
+                            contentDescription = null,
+                            tint = locationBorder,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.atlas_gps_need_perm),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = primaryText
+                        )
+                        Text(
+                            text = stringResource(R.string.atlas_grant_gps),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = accent
+                        )
+                    }
+                }
+            }
+        }
+        Box(Modifier.align(Alignment.End)) {
+            mapControls()
+        }
+    }
+}
+
+private fun Modifier.atlasToolbarCapsule(bg: Color, border: Color): Modifier = this
+    .heightIn(min = 44.dp)
+    .shadow(8.dp, ZeroCapsuleShape, clip = false)
+    .clip(ZeroCapsuleShape)
+    .background(bg)
+    .hairlineBorder(shape = ZeroCapsuleShape, color = border)
+
+@Composable
+private fun AtlasToolbarChip(
+    bg: Color,
+    border: Color,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .atlasToolbarCapsule(bg, border)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        content()
+    }
+}
+
 @Composable
 private fun TopIconAction(
     onClick: () -> Unit,
@@ -1406,9 +1435,9 @@ private fun TopIconAction(
 ) {
     Box(
         modifier = Modifier
-            .size(32.dp)
+            .size(44.dp)
             .clip(CircleShape)
-            .clickable(onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         content()
@@ -1416,7 +1445,7 @@ private fun TopIconAction(
 }
 
 @Composable
-private fun AtlasControlDock(
+internal fun AtlasControlDock(
     isMapDark: Boolean,
     is3DMode: Boolean,
     showQuestRoute: Boolean,
@@ -1434,7 +1463,7 @@ private fun AtlasControlDock(
     val shape = RoundedCornerShape(14.dp)
     Column(
         modifier = modifier
-            .width(38.dp)
+            .width(44.dp)
             .shadow(8.dp, shape, clip = false)
             .clip(shape)
             .background(bg)
@@ -1486,8 +1515,8 @@ private fun DockButton(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(38.dp)
-            .clickable(onClick = onClick),
+            .heightIn(min = 44.dp)
+            .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         content()

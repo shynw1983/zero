@@ -3,13 +3,13 @@
 > **给 AI 的强制指令**：
 > 1. **禁止全盘扫描项目**。先阅读本文件，仅根据下方列出的“当前涉及文件”按需读取代码。
 > 2. 忽略 `build/`、`app/build/`、`.gradle/`、`.kotlin/`、`.codex-attachments/` 等构建、缓存与附件目录。
-> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.20.1）。
+> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.20.2）。
 
 ---
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.20.1`（`versionCode = 60`）。发布提交使用 `git rev-parse 'v2.20.1^{commit}'` 查询，当前分支 HEAD 使用 `git rev-parse --short HEAD` 查询。
+* **本轮版本**：`v2.20.2`（`versionCode = 61`）。发布提交使用 `git rev-parse 'v2.20.2^{commit}'` 查询，当前分支 HEAD 使用 `git rev-parse --short HEAD` 查询。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -18,7 +18,7 @@
     --no-daemon --max-workers=4 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m"
   ```
   * v2.19.0 完整构建约 14 分钟，含 Mapbox SDK、R8 和资源压缩。发布构建使用 `--no-daemon` 和 4G 堆。
-  * 测试结果汇总：解析 `app/build/test-results/testDebugUnitTest/TEST-*.xml`（v2.20.1 基线：`TESTS=155 ERRORS=0 FAILURES=0 SKIPPED=0`）。
+  * 测试结果汇总：解析 `app/build/test-results/testDebugUnitTest/TEST-*.xml`（v2.20.2：`TESTS=158 ERRORS=0 FAILURES=0 SKIPPED=0`）。
   * Android SDK：`/Users/wushengyin/Library/Android/sdk`。
 
 ## 2. 核心目录与关键文件（无需扫盘，直接定位）
@@ -71,11 +71,13 @@
 * [x] **v2.20.0 收集与整理**：支持普通系统分享、组合筛选、批量改期/移动/加标签、本周回顾、整理页完整文件夹和撤销放弃。优先级看板、状态栏和地图触控同步调整。
 * [x] **v2.20.1 日期与执行**：快录及 30 秒整理可直接安排计划，改截止使用独立入口。「立即做」只临时切换 NOW，保留原计划。列表、侧栏、简报和小组件统一当天规则，定时任务超过截止时刻即算逾期。
 * [x] **v2.20.1 高频操作**：批量操作后保留符合条件的勾选，列表可一键打开已保存筛选。日历日视图支持空白时段排任务和就地改计划。普通分享显示保存提示，快捷归类优先显示最近三个文件夹。
+* [x] **v2.20.2 ATLAS 折叠屏排版**：快录、主题和设置固定在顶栏首行，任务范围、「どこでも」、整理和定位权限入口可换行。右侧地图工具条跟随顶栏高度。底部任务卡、快录和撤销条的实测高度决定 Google Maps 与 Mapbox 标识的留白。
 
 ## 4. 当前进度与待解决问题
-* **当前进度**：v2.20.1 已发布到 GitHub Release 和 App Labs。155 项测试通过，覆盖临时立即做、同日定时逾期、今日计划统计和分享保存。两份 APK 的应用代码与资源相同，签名与 v2.20.0 一致，16 KB ZIP 对齐通过。GitHub 和门户的两个 SHA-256 均已核对。
+* **当前进度**：v2.20.2 的 158 项测试通过。新增日语 320dp 外屏、700dp 展开屏和 1.6 倍字体布局用例，检查顶栏入口和地图工具条的位置及点击行为。
 * **发布记录**：应用标签 `v2.20.1` 指向 `43aca98`，ARM64 为 28,426,798 字节，通用版为 96,087,834 字节。App Labs 生产部署来自 `shynw1983/app-hub` 的 `d3164c6`，Vercel 状态 `READY`。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.20.1) · [App Labs](https://app-hub-eight-flax.vercel.app)
 * **当前涉及的核心文件**：
+  * `feature/execute/AtlasThemeView.kt`、`ExecuteHostScreen.kt`（折叠屏顶栏、地图工具条和底部区域测量）；`AtlasMapboxSurface.kt`（Mapbox 标识与镜头留白）；回归测试 `feature/execute/AtlasChromeLayoutTest.kt`。
   * `core/common/TaskSchedule.kt`、`feature/main/MainViewModel.kt`、`core/notification/ZeroReminderReceiver.kt`、`widget/WidgetTaskQueryEngine.kt`（计划和截止字段分离，统一当天及逾期范围）。
   * `feature/tasklist/QuickInputCapsule.kt`、`VaultReviewDialogs.kt`、`TaskListPane.kt`（快录计划、已保存筛选入口、连续批量操作）。
   * `feature/calendar/CalendarPlanPicker.kt`、`CalendarPane.kt`（空白时段选任务和时间块编辑）；`feature/triage/TriageDeckOverlay.kt`、`data/preferences/UserPreferencesRepository.kt`（常用文件夹）；`feature/main/ZeroAppRoot.kt`（分享保存提示）。
@@ -110,6 +112,7 @@
   * `feature/ai/AiAssistantDialogs.kt`（AI 提取/拆解及预编辑）
   * `feature/tasklist/QuickInputCapsule.kt`（快速输入、语音识别回填）
 * **卡点 / 已知问题**：
+  * ATLAS 顶栏已有日语 320dp、700dp 和大字号布局回归用例。待折叠屏真机核对日夜底图、底部地图标识，以及任务卡切换到快录或撤销时的位置。
   * 日视图排程、快捷归类和分享保存提示待日语折叠屏真机验收。
   * v2.20.0 的通知投递、应用重启后恢复、系统分享的 URI 授权及新版 ATLAS 行为待日语折叠屏真机验收。旧循环任务用迁移时的当前截止日期建立锚点。
   * 30 秒卡片整理待日语折叠屏真机验收，覆盖跳过最后一张、归类逾期任务以及关闭重开后的恢复。
@@ -118,7 +121,6 @@
   * Mapbox 在线底图待用有效公开令牌在折叠屏验收。检查标准和卫星样式的中英日韩地名、任务点点击、路线、底部 Mapbox 标识与版权按钮。
   * ATLAS 启动镜头待折叠屏真机验收，覆盖定位快速返回、定位晚到、未授权和手动拖图四种情况。
   * 文件夹与标签拖动待折叠屏真机验收。重点检查插入线、目标高亮、靠边滚动，以及抓起和切换有效落点时的轻振是否随全局开关启停。
-  * 用户真机为折叠屏（日语系统界面），ATLAS 页需注意快速输入胶囊、Google 水印与任务卡片的遮挡问题（v2.14.2 已修过一次，改动该区域时需回归检查）。
 
 ## 5. 核心约束（绝对不能忘的规矩）
 * **UI / 设计规范**：
@@ -140,8 +142,8 @@
 本轮 ZERO 功能或修复完成并通过验证后，按既有流程在同一轮发布。途中用户转向新任务时，优先按新指示处理。
 
 1. 在日语折叠屏上分别验收外屏抽屉与展开双栏的系统返回手势、文件夹和标签拖动、轻振及长按菜单。
-2. 原地升级到 v2.20.1，验收同日定时逾期、今日计划统计、卡片归类、连续批量整理、时间块直排及普通分享保存提示。
-3. 在折叠屏外屏和展开状态验收 ATLAS 的 Google 夜间黑灰配色、Mapbox 样式和应用语言切换、冷启动首帧、定位晚到时居中及光晕，再回归地点通知、地址换行、2 小时负荷、循环任务撤销和 AI 弹窗。
+2. 原地升级到 v2.20.2，验收折叠屏外屏和展开状态的 ATLAS 顶栏、工具条和地图标识，再验收同日定时逾期、今日计划统计、卡片归类、连续批量整理、时间块直排及普通分享保存提示。
+3. 在折叠屏上验收 ATLAS 的 Google 夜间黑灰配色、Mapbox 样式和应用语言切换、冷启动首帧、定位晚到时居中及光晕，再回归地点通知、地址换行、2 小时负荷、循环任务撤销和 AI 弹窗。
 4. 发布新版本时按流程：`app/build.gradle.kts` 递增 `versionCode`/`versionName` → 运行测试与 `assembleRelease` → 复制通用 APK 到 `/tmp/ZERO-v<VER>-release.apk` → 用 `-PzeroArm64Only=true` 另构建 `/tmp/ZERO-v<VER>-arm64.apk` → 校验两包与各自的 `shasum -a 256` → 推送 `main` → `gh release create v<VER> ... -R shynw1983/zero` 同时上传两包 → 在 `/tmp/app-hub-push` 更新 `data/apps.json`（`latestVersion`、`updatedAt`、`fileSize`、`fileName`、`downloadUrl`、`sha256`、`downloads` 的通用与 ARM64 项、`releases` 头部插入中文更新说明）→ 推送并验证 HTTP 200。
 5. 每次发布或改动数据库/架构后，同步更新本文件与 `AGENTS.md` 的版本号、数据库版本及关键文件说明。
 

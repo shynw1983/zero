@@ -193,24 +193,13 @@ fun ExecuteHostScreen(
                 onOpenTaskDetail = onOpenTaskDetail,
                 onSwitchToVault = onSwitchToVault,
                 modifier = Modifier.fillMaxSize()
-            )
-
-            // Layer 2: Collapsible Quick Capture & Standalone Undo Dock
-            ZeroTheme(
-                darkTheme = isAtlasMapDark,
-                accent = atlasAccent,
-                accentOverride = SignalOrange
             ) {
-                if (state.undoBanner != null && !showAtlasQuickInput) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(bottom = atlasBottomModeBarHeight + 8.dp)
-                            .padding(horizontal = 14.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
+                ZeroTheme(
+                    darkTheme = isAtlasMapDark,
+                    accent = atlasAccent,
+                    accentOverride = SignalOrange
+                ) {
+                    if (state.undoBanner != null && !showAtlasQuickInput) {
                         Box(
                             modifier = Modifier
                                 .widthIn(max = 520.dp)
@@ -223,20 +212,12 @@ fun ExecuteHostScreen(
                             )
                         }
                     }
-                }
 
-                AnimatedVisibility(
-                    visible = showAtlasQuickInput,
-                    enter = fadeIn(tween(180)) + slideInVertically(tween(200)) { it / 3 },
-                    exit = fadeOut(tween(150)) + slideOutVertically(tween(160)) { it / 3 },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(bottom = atlasBottomModeBarHeight + 8.dp)
-                        .padding(horizontal = 14.dp)
-                ) {
-                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    AnimatedVisibility(
+                        visible = showAtlasQuickInput,
+                        enter = fadeIn(tween(180)) + slideInVertically(tween(200)) { it / 3 },
+                        exit = fadeOut(tween(150)) + slideOutVertically(tween(160)) { it / 3 }
+                    ) {
                         Column(
                             modifier = Modifier
                                 .widthIn(max = 520.dp)
