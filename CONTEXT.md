@@ -9,7 +9,7 @@
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **本轮版本**：`v2.20.2`（`versionCode = 61`）。发布提交使用 `git rev-parse 'v2.20.2^{commit}'` 查询，当前分支 HEAD 使用 `git rev-parse --short HEAD` 查询。
+* **当前发布版本**：`v2.20.2`（`versionCode = 61`）。发布提交使用 `git rev-parse 'v2.20.2^{commit}'` 查询，当前分支 HEAD 使用 `git rev-parse --short HEAD` 查询。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -74,8 +74,8 @@
 * [x] **v2.20.2 ATLAS 折叠屏排版**：快录、主题和设置固定在顶栏首行，任务范围、「どこでも」、整理和定位权限入口可换行。右侧地图工具条跟随顶栏高度。底部任务卡、快录和撤销条的实测高度决定 Google Maps 与 Mapbox 标识的留白。
 
 ## 4. 当前进度与待解决问题
-* **当前进度**：v2.20.2 的 158 项测试通过。新增日语 320dp 外屏、700dp 展开屏和 1.6 倍字体布局用例，检查顶栏入口和地图工具条的位置及点击行为。
-* **发布记录**：应用标签 `v2.20.1` 指向 `43aca98`，ARM64 为 28,426,798 字节，通用版为 96,087,834 字节。App Labs 生产部署来自 `shynw1983/app-hub` 的 `d3164c6`，Vercel 状态 `READY`。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.20.1) · [App Labs](https://app-hub-eight-flax.vercel.app)
+* **当前进度**：v2.20.2 已发布。158 项测试通过，新增日语 320dp 外屏、700dp 展开屏和 1.6 倍字体布局用例，检查顶栏入口和地图工具条的位置及点击行为。两份 APK 的应用代码与资源相同，与上版签名一致，16 KB ZIP 对齐通过。
+* **发布记录**：应用标签 `v2.20.2` 指向 `65708b4`，ARM64 为 28,427,246 字节，通用版为 96,088,282 字节。App Labs 生产部署来自 `shynw1983/app-hub` 的 `0da5544`，Vercel 状态 `READY`。GitHub 和门户的两个 SHA-256 均已核对。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.20.2) · [App Labs](https://app-hub-eight-flax.vercel.app)
 * **当前涉及的核心文件**：
   * `feature/execute/AtlasThemeView.kt`、`ExecuteHostScreen.kt`（折叠屏顶栏、地图工具条和底部区域测量）；`AtlasMapboxSurface.kt`（Mapbox 标识与镜头留白）；回归测试 `feature/execute/AtlasChromeLayoutTest.kt`。
   * `core/common/TaskSchedule.kt`、`feature/main/MainViewModel.kt`、`core/notification/ZeroReminderReceiver.kt`、`widget/WidgetTaskQueryEngine.kt`（计划和截止字段分离，统一当天及逾期范围）。
