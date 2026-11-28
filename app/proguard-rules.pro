@@ -14,3 +14,7 @@
 
 # Hilt EntryPoints
 -keep @dagger.hilt.EntryPoint interface * { *; }
+
+# AMap's map SDK and native entry points.
+-keep class com.amap.api.maps.** { *; }
+-keep class com.autonavi.** { *; }

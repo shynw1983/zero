@@ -607,6 +607,14 @@
     <string name="atlas_mapbox_load_error">Mapbox 地图加载失败，请检查网络连接和访问令牌。</string>
     <string name="atlas_mapbox_imagery_error">Mapbox 未能加载卫星影像。请检查网络连接和访问令牌。</string>
     <string name="atlas_mapbox_retry">重试</string>
+    <string name="atlas_amap_title">中国大陆高德地图</string>
+    <string name="atlas_amap_privacy_detail">地图中心位于中国大陆时，ATLAS 会自动使用高德地图。为显示地图，高德可能处理地图坐标、IP 地址、设备及网络信息。</string>
+    <string name="atlas_amap_privacy_policy">高德隐私政策</string>
+    <string name="atlas_amap_consent">我同意在中国大陆使用高德地图</string>
+    <string name="atlas_amap_key">高德 Android SDK Key</string>
+    <string name="atlas_amap_key_hint">请输入为 %1$s 注册的 Android SDK Key。</string>
+    <string name="atlas_amap_setup">设置高德地图</string>
+    <string name="atlas_amap_retry">重试高德地图</string>
     <string name="restore_date_unknown">未知</string>
     <string name="restore_preview_title">预览备份恢复</string>
     <string name="restore_backup_date">备份时间 %1$s</string>

@@ -19,7 +19,7 @@
   - Triage cards show why each task is included. Skipping and successful filing advance the current session. Skipped tasks and tasks that are still overdue can reappear in a new session.
   - Tasks have a work plan separate from the deadline. VAULT can send a task directly into NOW, set a calendar time block, and review or update multiple tasks.
   - Triage planning and VAULT planning share plan dates. The temporary NOW action leaves the stored plan and deadline intact. Timed deadlines can become overdue during the current day.
-  - ATLAS offers Google Maps and Mapbox in `feature/execute/AtlasMapSettingsSheet.kt`. Mapbox uses a public token entered in the app and supports Standard and Satellite styles in `AtlasMapboxSurface.kt`.
+  - ATLAS offers Google Maps and Mapbox in `feature/execute/AtlasMapSettingsSheet.kt`. Mapbox uses a public token entered in the app and supports Standard and Satellite styles. On supported ARM devices, AMap takes over when the map center is in mainland China after the user supplies an Android SDK key and consents. Camera handoffs and stored coordinates use WGS84. AMap display coordinates use the SDK conversion.
 - **Multi-Form-Factor Layout (`ZeroAdaptiveShell.kt`)**:
   - **Compact (<600dp)**: Single pane + left modal drawer (`ListDetailPaneScaffold`).
   - **Medium (600–840dp, unfolded foldable)**: **Smart Dynamic Full-Height Two-Pane** — when no task is selected: `[Full-Height Folder Tree | Full-Height Task List]`; when a task is selected: `[Full-Height Task List | Full-Height Task Detail]` + left modal drawer. **NEVER vertically stack the folder tree above the task list.**
@@ -72,4 +72,4 @@ Whenever adding or modifying ANY feature, screen, dialog, snackbar/capsule, widg
   3. Copy the universal build to `/tmp/ZERO-v<VER>-release.apk`. Build again with `-PzeroArm64Only=true assembleRelease` and copy it to `/tmp/ZERO-v<VER>-arm64.apk`. Verify the package, certificate and SHA-256 of both files, push `main`, and attach both APKs to the same GitHub Release.
 - **App Labs Release Portal**: `https://github.com/shynw1983/app-hub` (auto-deploys to `https://app-hub-eight-flax.vercel.app`).
   - **CRITICAL macOS Pitfall**: Do NOT run `git push`/`git fetch` inside `/Users/wushengyin/Desktop/VC/release-portal` (iCloud Desktop causes `fatal: mmap failed`). Always clone cleanly to `/tmp/app-hub-push`, update `data/apps.json` (`latestVersion`, `fileSize`, `fileName`, `downloadUrl`, `sha256`, `downloads`, `releases`), commit, push, and `rm -rf /tmp/app-hub-push`.
-- **Secrets**: NEVER commit `local.properties` or any `AIzaSy…` Maps API key (verify `git diff --cached | grep -E 'AIzaSy[0-9A-Za-z_-]{30,}'` prints nothing), and never stage `.codex-attachments/` or `.kotlin/`.
+- **Secrets**: NEVER commit `local.properties`, an AMap Android SDK key, or any `AIzaSy…` Maps API key (verify `git diff --cached | grep -E 'AIzaSy[0-9A-Za-z_-]{30,}'` prints nothing), and never stage `.codex-attachments/` or `.kotlin/`.

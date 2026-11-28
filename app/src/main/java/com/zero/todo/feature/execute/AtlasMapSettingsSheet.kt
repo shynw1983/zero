@@ -12,15 +12,18 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,11 +32,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.zero.todo.BuildConfig
 import com.zero.todo.R
 import com.zero.todo.core.designsystem.ZeroTheme
 import com.zero.todo.domain.model.AtlasMapProvider
@@ -50,9 +56,14 @@ internal fun AtlasMapSettingsSheet(
     var provider by remember { mutableStateOf(settings.provider) }
     var style by remember { mutableStateOf(settings.mapboxStyle) }
     var token by remember { mutableStateOf(settings.mapboxToken) }
+    var amapKey by remember { mutableStateOf(settings.amapKey) }
+    var amapPrivacyAccepted by remember { mutableStateOf(settings.amapPrivacyAccepted) }
     val selectingMapbox = provider == AtlasMapProvider.MAPBOX
     val validToken = AtlasMapSettings.acceptsMapboxToken(token)
+    val validAmapKey = amapKey.isBlank() || AtlasMapSettings.acceptsAmapKey(amapKey)
     val colors = ZeroTheme.colors
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -109,11 +120,44 @@ internal fun AtlasMapSettingsSheet(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
+            Text(stringResource(R.string.atlas_amap_title), style = MaterialTheme.typography.titleSmall)
+            Text(
+                stringResource(R.string.atlas_amap_privacy_detail),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textMuted
+            )
+            TextButton(
+                onClick = { uriHandler.openUri("https://lbs.amap.com/pages/privacy/") },
+                modifier = Modifier.heightIn(min = 44.dp)
+            ) {
+                Text(stringResource(R.string.atlas_amap_privacy_policy))
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .toggleable(amapPrivacyAccepted, role = Role.Checkbox, onValueChange = { amapPrivacyAccepted = it }),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Checkbox(amapPrivacyAccepted, onCheckedChange = null)
+                Text(stringResource(R.string.atlas_amap_consent), style = MaterialTheme.typography.bodyMedium)
+            }
+            OutlinedTextField(
+                value = amapKey,
+                onValueChange = { amapKey = it },
+                label = { Text(stringResource(R.string.atlas_amap_key)) },
+                supportingText = { Text(stringResource(R.string.atlas_amap_key_hint, BuildConfig.APPLICATION_ID)) },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                singleLine = true,
+                isError = !validAmapKey,
+                modifier = Modifier.fillMaxWidth()
+            )
             Button(
-                enabled = !selectingMapbox || validToken,
+                enabled = validAmapKey && (!selectingMapbox || validToken),
                 onClick = {
                     val savedToken = if (validToken || token.isBlank()) token.trim() else settings.mapboxToken
-                    onSave(AtlasMapSettings(provider, style, savedToken))
+                    if (settings.amapPrivacyAccepted && !amapPrivacyAccepted) revokeAtlasAmapPrivacy(context)
+                    onSave(AtlasMapSettings(provider, style, savedToken, amapKey.trim(), amapPrivacyAccepted))
                 },
                 modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp)
             ) {

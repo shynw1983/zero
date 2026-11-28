@@ -607,6 +607,14 @@
     <string name="atlas_mapbox_load_error">Mapbox couldn’t load the map. Check your connection and access token.</string>
     <string name="atlas_mapbox_imagery_error">Mapbox couldn’t load the satellite imagery. Check your connection and access token.</string>
     <string name="atlas_mapbox_retry">Retry</string>
+    <string name="atlas_amap_title">AMap in mainland China</string>
+    <string name="atlas_amap_privacy_detail">ATLAS automatically uses AMap when the map center is in mainland China. AMap may process map coordinates, IP address, and device and network information to display the map.</string>
+    <string name="atlas_amap_privacy_policy">AMap privacy policy</string>
+    <string name="atlas_amap_consent">I agree to use AMap in mainland China</string>
+    <string name="atlas_amap_key">AMap Android SDK key</string>
+    <string name="atlas_amap_key_hint">Use the Android SDK key registered for %1$s.</string>
+    <string name="atlas_amap_setup">Set up AMap</string>
+    <string name="atlas_amap_retry">Retry AMap</string>
     <string name="restore_date_unknown">Unknown</string>
     <string name="restore_preview_title">Preview backup restore</string>
     <string name="restore_backup_date">Backup created %1$s</string>

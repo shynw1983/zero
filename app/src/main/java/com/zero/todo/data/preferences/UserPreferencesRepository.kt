@@ -154,6 +154,8 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
             .putString(KEY_ATLAS_MAP_PROVIDER, settings.provider.name)
             .putString(KEY_ATLAS_MAPBOX_STYLE, settings.mapboxStyle.name)
             .putString(KEY_ATLAS_MAPBOX_TOKEN, settings.mapboxToken)
+            .putString(KEY_ATLAS_AMAP_KEY, settings.amapKey)
+            .putBoolean(KEY_ATLAS_AMAP_PRIVACY_ACCEPTED, settings.amapPrivacyAccepted)
             .apply()
         _preferences.update { it.copy(atlasMapSettings = settings) }
     }
@@ -322,7 +324,9 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
                 mapboxStyle = AtlasMapStyle.entries.firstOrNull {
                     it.name == prefs.getString(KEY_ATLAS_MAPBOX_STYLE, null)
                 } ?: AtlasMapStyle.STANDARD,
-                mapboxToken = prefs.getString(KEY_ATLAS_MAPBOX_TOKEN, null).orEmpty()
+                mapboxToken = prefs.getString(KEY_ATLAS_MAPBOX_TOKEN, null).orEmpty(),
+                amapKey = prefs.getString(KEY_ATLAS_AMAP_KEY, null).orEmpty(),
+                amapPrivacyAccepted = prefs.getBoolean(KEY_ATLAS_AMAP_PRIVACY_ACCEPTED, false)
             )
         )
     }
@@ -342,6 +346,8 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
         private const val KEY_ATLAS_MAP_PROVIDER = "atlas_map_provider"
         private const val KEY_ATLAS_MAPBOX_STYLE = "atlas_mapbox_style"
         private const val KEY_ATLAS_MAPBOX_TOKEN = "atlas_mapbox_token"
+        private const val KEY_ATLAS_AMAP_KEY = "atlas_amap_key"
+        private const val KEY_ATLAS_AMAP_PRIVACY_ACCEPTED = "atlas_amap_privacy_accepted"
         private const val KEY_DAILY_CAPACITY_MINUTES = "daily_capacity_minutes"
         private const val KEY_FOLDER_PATH_DISPLAY_MODE = "folder_path_display_mode"
         private const val KEY_PRIORITY_DISPLAY_STYLE = "priority_display_style"

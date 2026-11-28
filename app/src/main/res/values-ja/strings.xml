@@ -607,6 +607,14 @@
     <string name="atlas_mapbox_load_error">Mapbox の地図を読み込めませんでした。通信環境とアクセストークンを確認してください。</string>
     <string name="atlas_mapbox_imagery_error">Mapbox の衛星画像を読み込めませんでした。通信状況とアクセストークンを確認してください。</string>
     <string name="atlas_mapbox_retry">再試行</string>
+    <string name="atlas_amap_title">中国本土の高徳地図</string>
+    <string name="atlas_amap_privacy_detail">地図の中心が中国本土にあると、ATLAS は高徳地図に自動で切り替えます。地図の表示にあたり、高徳は地図の座標、IP アドレス、端末やネットワークの情報を処理する場合があります。</string>
+    <string name="atlas_amap_privacy_policy">高徳のプライバシーポリシー</string>
+    <string name="atlas_amap_consent">中国本土での高徳地図の利用に同意する</string>
+    <string name="atlas_amap_key">高徳 Android SDK キー</string>
+    <string name="atlas_amap_key_hint">%1$s に登録された Android SDK キーを入力してください。</string>
+    <string name="atlas_amap_setup">高徳地図を設定</string>
+    <string name="atlas_amap_retry">高徳地図を再試行</string>
     <string name="restore_date_unknown">不明</string>
     <string name="restore_preview_title">復元内容の確認</string>
     <string name="restore_backup_date">バックアップ日時 %1$s</string>

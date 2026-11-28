@@ -35,6 +35,9 @@ android {
             ?: System.getenv("MAPS_API_KEY")
             ?: ""
         manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
+        val amapApiKey = (localProps.getProperty("AMAP_API_KEY") ?: System.getenv("AMAP_API_KEY"))
+            ?.trim()?.takeIf { it.matches(Regex("[a-fA-F0-9]{32}")) }.orEmpty()
+        buildConfigField("String", "AMAP_API_KEY", "\"$amapApiKey\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -121,6 +124,9 @@ dependencies {
     implementation(libs.play.services.location)
     implementation(libs.play.services.maps)
     implementation(libs.mapbox.maps)
+    implementation(libs.amap.maps)
+    // AMap's Maven JAR references FastMath without declaring it as a dependency.
+    implementation(libs.jafama)
 
     // Unit Tests (JVM + Robolectric for in-memory Room DB verification)
     testImplementation(libs.junit)

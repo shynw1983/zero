@@ -24,6 +24,7 @@ class AtlasMapPreferencesTest {
 
         assertEquals(AtlasMapProvider.GOOGLE_MAPS, settings.provider)
         assertFalse(settings.useMapbox)
+        assertFalse(settings.amapPrivacyAccepted)
     }
 
     @Test
@@ -48,5 +49,23 @@ class AtlasMapPreferencesTest {
         assertFalse(settings.useMapbox)
         assertFalse(settings.copy(mapboxToken = "sk.test.sample").useMapbox)
         assertTrue(settings.copy(mapboxToken = "pk.test.sample").useMapbox)
+    }
+
+    @Test
+    fun `Amap key and consent persist independently of the preferred provider`() {
+        val settings = AtlasMapSettings(
+            provider = AtlasMapProvider.MAPBOX,
+            mapboxToken = "pk.test.sample",
+            amapKey = "a1".repeat(16),
+            amapPrivacyAccepted = true
+        )
+        val repository = SharedPrefsUserPreferencesRepository(context)
+        repository.setAtlasMapSettings(settings)
+        assertEquals(settings, SharedPrefsUserPreferencesRepository(context).preferences.value.atlasMapSettings)
+
+        val revoked = settings.copy(amapPrivacyAccepted = false)
+        repository.setAtlasMapSettings(revoked)
+        assertEquals(revoked, SharedPrefsUserPreferencesRepository(context).preferences.value.atlasMapSettings)
+        assertTrue(revoked.useMapbox)
     }
 }

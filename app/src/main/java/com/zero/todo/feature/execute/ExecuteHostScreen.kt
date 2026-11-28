@@ -132,6 +132,7 @@ fun ExecuteHostScreen(
 
     var showThemePicker by remember { mutableStateOf(false) }
     var showAtlasMapSettings by remember { mutableStateOf(false) }
+    var returnToThemePicker by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.focusState.hapticSignalId, state.isInlineFlowActive) {
         if (!state.isInlineFlowActive || state.focusState.hapticSignalId == 0L) return@LaunchedEffect
@@ -189,6 +190,10 @@ fun ExecuteHostScreen(
                 onOpenTriage = onOpenTriage,
                 onOpenThemePicker = { showThemePicker = true },
                 onOpenSettings = onOpenSettings,
+                onOpenMapSettings = {
+                    returnToThemePicker = false
+                    showAtlasMapSettings = true
+                },
                 onCompleteTask = onCompleteTask,
                 onOpenTaskDetail = onOpenTaskDetail,
                 onSwitchToVault = onSwitchToVault,
@@ -389,6 +394,7 @@ fun ExecuteHostScreen(
             },
             onOpenAtlasSettings = {
                 showThemePicker = false
+                returnToThemePicker = true
                 showAtlasMapSettings = true
             },
             onDismiss = { showThemePicker = false }
@@ -400,11 +406,11 @@ fun ExecuteHostScreen(
             onSave = {
                 onSetAtlasMapSettings(it)
                 showAtlasMapSettings = false
-                showThemePicker = true
+                showThemePicker = returnToThemePicker
             },
             onDismiss = {
                 showAtlasMapSettings = false
-                showThemePicker = true
+                showThemePicker = returnToThemePicker
             }
         )
     }

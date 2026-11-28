@@ -18,7 +18,7 @@
     --no-daemon --max-workers=4 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m"
   ```
   * v2.19.0 完整构建约 14 分钟，含 Mapbox SDK、R8 和资源压缩。发布构建使用 `--no-daemon` 和 4G 堆。
-  * 测试结果汇总：解析 `app/build/test-results/testDebugUnitTest/TEST-*.xml`（v2.20.3：`TESTS=162 ERRORS=0 FAILURES=0 SKIPPED=0`）。
+  * 测试结果汇总：解析 `app/build/test-results/testDebugUnitTest/TEST-*.xml`（v2.20.3：`TESTS=166 ERRORS=0 FAILURES=0 SKIPPED=0`）。
   * Android SDK：`/Users/wushengyin/Library/Android/sdk`。
 
 ## 2. 核心目录与关键文件（无需扫盘，直接定位）
@@ -41,7 +41,7 @@
   * 地理围栏：`core/geofence/GeofenceSyncController.kt`（`GeofenceEvaluator` + `AndroidGeofenceSyncController`）、`core/geofence/ZeroGeofenceReceiver.kt`
   * 本地 NLP 快速输入解析：`core/nlp/`；日期/重复格式化：`core/common/`
 * **配置文件**：
-  * `app/build.gradle.kts`（版本号、签名、`MAPS_API_KEY` 从 `local.properties` 注入 `manifestPlaceholders`）
+  * `app/build.gradle.kts`（版本号、签名和地图 SDK。Google `MAPS_API_KEY`、可选高德 `AMAP_API_KEY` 由本地配置或环境变量提供）
   * `app/schemas/com.zero.todo.data.local.ZeroDatabase/*.json`（Room 导出 schema，当前最新 `7.json`）
   * 资源：`app/src/main/res/values{,-zh,-ja,-ko}/strings.xml`
 * **测试**：`app/src/test/java/com/zero/todo/`（含 `LocalizationCompletenessTest`、`MainViewModelStateTest`、`core/geofence/PlaceGeofenceTest.kt`）
@@ -73,11 +73,13 @@
 * [x] **v2.20.1 高频操作**：批量操作后保留符合条件的勾选，列表可一键打开已保存筛选。日历日视图支持空白时段排任务和就地改计划。普通分享显示保存提示，快捷归类优先显示最近三个文件夹。
 * [x] **v2.20.2 ATLAS 折叠屏排版**：快录、主题和设置固定在顶栏首行，任务范围、「どこでも」、整理和定位权限入口可换行。右侧地图工具条跟随顶栏高度。底部任务卡、快录和撤销条的实测高度决定 Google Maps 与 Mapbox 标识的留白。
 * [x] **v2.20.3 ATLAS 卫星影像**：Mapbox 卫星选项直接使用 Satellite Streets 的栅格影像和地名。切换样式及更新留白保留镜头目标。首次影像请求失败时显示四语提示和重试，地图标注和路线继续使用既有任务数据。
+* [x] **v2.20.3 ATLAS 中国大陆高德地图**：支持高德 SDK 的 ARM 设备在保存 Android SDK Key 和隐私同意后，根据镜头中心自动切换。边界在本机判断。离开中国大陆时回到偏好地图。高德绘制使用 GCJ-02，任务存储和地图间镜头使用 WGS84。
 
 ## 4. 当前进度与待解决问题
-* **当前进度**：v2.20.3 的 162 项测试通过。新增卫星样式映射、首次影像失败及成功恢复、无影像源和无关矢量瓦片失败用例。
+* **当前进度**：v2.20.3 的 166 项测试通过。新增卫星影像失败和恢复、中国大陆及港澳台边界、自动切换所需 Key 和同意状态、设置持久化用例。
 * **发布记录**：应用标签 `v2.20.2` 指向 `65708b4`，ARM64 为 28,427,246 字节，通用版为 96,088,282 字节。App Labs 生产部署来自 `shynw1983/app-hub` 的 `0da5544`，Vercel 状态 `READY`。GitHub 和门户的两个 SHA-256 均已核对。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.20.2) · [App Labs](https://app-hub-eight-flax.vercel.app)
 * **当前涉及的核心文件**：
+  * `feature/execute/AtlasAmapSurface.kt`（高德加载、坐标转换和覆盖物）、`AtlasMainlandBoundary.kt`、`res/raw/atlas_mainland_boundary.json`（Natural Earth 本地区域判断）、`AtlasThemeView.kt`（镜头交接）、`AtlasMapSettingsSheet.kt` 和 `domain/model/AtlasMapSettings.kt`（Key 和隐私选项）；回归测试 `feature/execute/AtlasMainlandBoundaryTest.kt` 与 `data/preferences/AtlasMapPreferencesTest.kt`。
   * `feature/execute/AtlasMapboxSurface.kt`（Mapbox 栅格影像、样式切换、镜头留白与重试）；回归测试 `feature/execute/AtlasMapboxImageryTest.kt`。
   * `feature/execute/AtlasThemeView.kt`、`ExecuteHostScreen.kt`（折叠屏顶栏、地图工具条和底部区域测量）；回归测试 `feature/execute/AtlasChromeLayoutTest.kt`。
   * `core/common/TaskSchedule.kt`、`feature/main/MainViewModel.kt`、`core/notification/ZeroReminderReceiver.kt`、`widget/WidgetTaskQueryEngine.kt`（计划和截止字段分离，统一当天及逾期范围）。
@@ -114,6 +116,7 @@
   * `feature/ai/AiAssistantDialogs.kt`（AI 提取/拆解及预编辑）
   * `feature/tasklist/QuickInputCapsule.kt`（快速输入、语音识别回填）
 * **卡点 / 已知问题**：
+  * 高德在线底图和坐标对齐待 ARM 真机验收。高德 Android SDK Key 必须绑定 `com.zero.todo` 的 APK 签名。地图加载失败可回到偏好地图并从顶栏重试。
   * ATLAS 顶栏已有日语 320dp、700dp 和大字号布局回归用例。待折叠屏真机核对日夜底图、底部地图标识，以及任务卡切换到快录或撤销时的位置。
   * 日视图排程、快捷归类和分享保存提示待日语折叠屏真机验收。
   * v2.20.0 的通知投递、应用重启后恢复、系统分享的 URI 授权及新版 ATLAS 行为待日语折叠屏真机验收。旧循环任务用迁移时的当前截止日期建立锚点。

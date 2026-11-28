@@ -111,10 +111,12 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -162,6 +164,7 @@ import com.google.android.gms.maps.model.MapStyleOptions
 import com.google.android.gms.maps.model.Marker
 import com.google.android.gms.maps.model.MarkerOptions
 import com.zero.todo.R
+import com.zero.todo.BuildConfig
 import com.zero.todo.core.designsystem.ZeroCapsuleShape
 import com.zero.todo.core.designsystem.ZeroSmallShape
 import com.zero.todo.core.designsystem.ZeroTheme
@@ -170,9 +173,14 @@ import com.zero.todo.core.designsystem.rememberZeroHaptics
 import com.zero.todo.core.geofence.PlaceSearchEngine
 import com.zero.todo.domain.model.TaskItem
 import com.zero.todo.domain.model.TaskPriority
+import com.zero.todo.domain.model.AtlasMapStyle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.hypot
@@ -200,6 +208,7 @@ fun AtlasThemeView(
     onOpenTriage: () -> Unit = {},
     onOpenThemePicker: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
+    onOpenMapSettings: () -> Unit = {},
     onCompleteTask: (TaskItem) -> Unit,
     onOpenTaskDetail: (TaskItem) -> Unit,
     onSwitchToVault: () -> Unit,
@@ -239,13 +248,6 @@ fun AtlasThemeView(
     var lastNowTaskRequest by rememberSaveable { mutableStateOf<Long?>(null) }
     var requestedMarkerTask by remember { mutableStateOf<String?>(null) }
 
-    val mapboxToken = state.atlasMapSettings.mapboxToken.takeIf { state.atlasMapSettings.useMapbox }
-    var googleMapRef by remember(mapboxToken) { mutableStateOf<GoogleMap?>(null) }
-    var mapboxCamera by remember(mapboxToken) { mutableStateOf<AtlasMapCamera?>(null) }
-    val googleCamera = remember(googleMapRef) { googleMapRef?.let(::AtlasGoogleMapCamera) }
-    val mapCamera = if (mapboxToken == null) googleCamera else mapboxCamera
-    var playerMarkerRef by remember { mutableStateOf<Marker?>(null) }
-    var headingOverlayRef by remember { mutableStateOf<GroundOverlay?>(null) }
     var cameraMoveTick by remember { mutableLongStateOf(0L) }
 
     // 60fps Organic Breathing & Spatial Choreography states
@@ -452,11 +454,56 @@ fun AtlasThemeView(
 
     val taskLocation = snapshot.markers.firstOrNull()?.place?.let { LatLng(it.latitude, it.longitude) }
     val startupTarget = atlasStartupCameraTarget(userLocation, taskLocation, waitingForInitialLocation)
-    val initialTarget = if (startupTarget != null) remember(mapboxToken) { startupTarget } else null
+    val initialTarget = if (startupTarget != null) remember { startupTarget } else null
+    var settledCamera by remember { mutableStateOf<CameraPosition?>(null) }
+    val amapSupported = remember { isAtlasAmapSupported() }
+    val boundary by produceState<AtlasMainlandBoundary?>(null, context.applicationContext, amapSupported) {
+        if (amapSupported) {
+            value = withContext(Dispatchers.IO) {
+                context.resources.openRawResource(R.raw.atlas_mainland_boundary).bufferedReader().use(AtlasMainlandBoundary::read)
+            }
+        }
+    }
+    val regionTarget = settledCamera?.target ?: startupTarget?.point
+    val inMainland = remember(boundary, regionTarget) {
+        regionTarget?.let { boundary?.contains(it) } == true
+    }
+    val amapKey = remember(state.atlasMapSettings.amapKey) {
+        state.atlasMapSettings.effectiveAmapKey(BuildConfig.AMAP_API_KEY)
+    }
+    var failedAmapKey by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(inMainland) {
+        if (!inMainland) failedAmapKey = null
+    }
+    val amapStatus = atlasAmapStatus(inMainland, amapKey, state.atlasMapSettings.amapPrivacyAccepted, failedAmapKey)
+    val activeAmapKey = amapKey.takeIf { amapStatus == AtlasAmapStatus.READY }
+    val mapboxToken = state.atlasMapSettings.mapboxToken.takeIf {
+        activeAmapKey == null && state.atlasMapSettings.useMapbox
+    }
+    val amapAction = when (amapStatus) {
+        AtlasAmapStatus.SETUP -> R.string.atlas_amap_setup
+        AtlasAmapStatus.RETRY -> R.string.atlas_amap_retry
+        else -> null
+    }
+
+    var googleMapRef by remember(mapboxToken, activeAmapKey) { mutableStateOf<GoogleMap?>(null) }
+    var mapboxCamera by remember(mapboxToken) { mutableStateOf<AtlasMapCamera?>(null) }
+    var amapCamera by remember(activeAmapKey) { mutableStateOf<AtlasMapCamera?>(null) }
+    val googleCamera = remember(googleMapRef) { googleMapRef?.let(::AtlasGoogleMapCamera) }
+    val mapCamera = when {
+        activeAmapKey != null -> amapCamera
+        mapboxToken != null -> mapboxCamera
+        else -> googleCamera
+    }
+    var playerMarkerRef by remember(googleMapRef) { mutableStateOf<Marker?>(null) }
+    var headingOverlayRef by remember(googleMapRef) { mutableStateOf<GroundOverlay?>(null) }
+
     val initialCamera = if (initialTarget != null) {
-        remember(mapboxToken, initialTarget) { initialTarget.cameraPosition(is3DMode) }
+        remember(mapboxToken, activeAmapKey, initialTarget) {
+            settledCamera ?: (startupTarget ?: initialTarget).cameraPosition(is3DMode)
+        }
     } else null
-    val mapView = if (mapboxToken == null && initialCamera != null) {
+    val mapView = if (mapboxToken == null && activeAmapKey == null && initialCamera != null) {
         remember(initialCamera) {
             runCatching { MapsInitializer.initialize(context, MapsInitializer.Renderer.LATEST) {} }
             MapView(context, GoogleMapOptions().camera(initialCamera))
@@ -464,9 +511,18 @@ fun AtlasThemeView(
     } else {
         null
     }
-    var appliedCameraSource by remember(mapboxToken, initialTarget) { mutableStateOf(initialTarget?.source) }
-    var applied3DMode by remember(mapboxToken, initialTarget) { mutableStateOf(is3DMode) }
-    var hasCameraInteraction by remember(mapboxToken, initialTarget) { mutableStateOf(false) }
+    var appliedCameraSource by remember(initialTarget) { mutableStateOf(initialTarget?.source) }
+    var applied3DMode by remember(initialTarget) { mutableStateOf(is3DMode) }
+    var hasCameraInteraction by remember(initialTarget) { mutableStateOf(false) }
+
+    LaunchedEffect(mapCamera, boundary) {
+        val camera = mapCamera ?: return@LaunchedEffect
+        // Camera change events also arrive during pans and animations. Hand off when the position settles.
+        snapshotFlow { cameraMoveTick }.drop(1).collectLatest {
+            delay(250)
+            runCatching { camera.position }.getOrNull()?.let { settledCamera = it }
+        }
+    }
 
     DisposableEffect(lifecycleOwner, mapView) {
         if (mapView == null) return@DisposableEffect onDispose {}
@@ -538,8 +594,7 @@ fun AtlasThemeView(
         zoom: Float? = null,
         orbitParallax: Boolean = false
     ) {
-        val camera = if (mapboxToken == null) googleMapRef?.let(::AtlasGoogleMapCamera) else mapboxCamera
-        if (camera == null) return
+        val camera = mapCamera ?: return
         hasCameraInteraction = true
         val targetZoom = zoom ?: if (is3DMode) 17.2f else 15.2f
         val curBearing = camera.position.bearing
@@ -746,7 +801,38 @@ fun AtlasThemeView(
         }
 
         // 1. 3D map surface
-        if (mapboxToken != null && initialCamera != null) {
+        val mainlandBoundary = boundary
+        if (activeAmapKey != null && initialCamera != null && mainlandBoundary != null) {
+            key(activeAmapKey) {
+                AtlasAmapSurface(
+                    apiKey = activeAmapKey,
+                    boundary = mainlandBoundary,
+                    initialCamera = initialCamera,
+                    isSatellite = state.atlasMapSettings.useMapbox && state.atlasMapSettings.mapboxStyle == AtlasMapStyle.SATELLITE,
+                    isDark = isMapDark,
+                    is3DMode = is3DMode,
+                    topPadding = mapTopPadPx,
+                    bottomPadding = mapBottomPadPx,
+                    markers = snapshot.markers,
+                    selectedPlaceId = selectedMarker?.place?.id,
+                    routeWaypoints = snapshot.routeWaypoints,
+                    showQuestRoute = showQuestRoute,
+                    userLocation = userLocation,
+                    accent = accentArgb,
+                    urgent = urgentArgb,
+                    glow = deepGlowArgb,
+                    onReady = { amapCamera = it },
+                    onCameraMove = { cameraMoveTick++ },
+                    onInteraction = { hasCameraInteraction = true },
+                    onSelectPlace = { id, point ->
+                        haptics.reorderTick()
+                        selectedPlaceId = id
+                        animateCameraTo(point.latitude, point.longitude, orbitParallax = true)
+                    },
+                    onFailure = { failedAmapKey = activeAmapKey }
+                )
+            }
+        } else if (mapboxToken != null && initialCamera != null) {
             key(mapboxToken) {
                 AtlasMapboxSurface(
                     accessToken = mapboxToken,
@@ -889,6 +975,11 @@ fun AtlasThemeView(
             onOpenSettings = {
                 haptics.reorderTick()
                 onOpenSettings()
+            },
+            amapAction = amapAction,
+            onAmapAction = {
+                haptics.reorderTick()
+                if (amapStatus == AtlasAmapStatus.RETRY) failedAmapKey = null else onOpenMapSettings()
             },
             onToolbarHeightChanged = { toolbarHeightPx = it },
             modifier = Modifier
@@ -1251,6 +1342,8 @@ internal fun AtlasTopChrome(
     onOpenThemePicker: () -> Unit,
     onOpenSettings: () -> Unit,
     onToolbarHeightChanged: (Int) -> Unit,
+    amapAction: Int? = null,
+    onAmapAction: () -> Unit = {},
     modifier: Modifier = Modifier,
     mapControls: @Composable () -> Unit
 ) {
@@ -1389,6 +1482,15 @@ internal fun AtlasTopChrome(
                         )
                         Text(
                             text = stringResource(R.string.atlas_grant_gps),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = accent
+                        )
+                    }
+                }
+                if (amapAction != null) {
+                    AtlasToolbarChip(bg, border, onAmapAction) {
+                        Text(
+                            text = stringResource(amapAction),
                             style = MaterialTheme.typography.labelMedium,
                             color = accent
                         )
