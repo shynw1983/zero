@@ -2,6 +2,7 @@ package com.zero.todo.feature.taskdetail
 
 import android.Manifest
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -58,7 +59,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -74,6 +74,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -83,6 +84,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.zero.todo.R
 import com.zero.todo.core.common.RecurrenceRule
@@ -252,8 +254,7 @@ fun TaskDetailPane(
     var titleDraft by rememberSaveable(task.id) { mutableStateOf(task.title) }
     var descriptionDraft by rememberSaveable(task.id) { mutableStateOf(task.description) }
     var pendingDescription by remember(task.id) { mutableStateOf<String?>(null) }
-    var markdownPreviewMode by rememberSaveable(task.id) { mutableStateOf(false) }
-    var checklistItemDraft by rememberSaveable(task.id) { mutableStateOf("") }
+    var markdownPreviewMode by rememberSaveable(task.id) { mutableStateOf(task.description.isNotBlank()) }
     var newSubtaskDraft by rememberSaveable(task.id) { mutableStateOf("") }
     var showTaskActions by rememberSaveable(task.id) { mutableStateOf(false) }
     var newTagDraft by rememberSaveable(task.id) { mutableStateOf("") }
@@ -300,12 +301,16 @@ fun TaskDetailPane(
         onUpdateTitleAndDescription(task, titleDraft.ifBlank { task.title }, updated)
     }
 
-    fun addChecklistItem() {
-        val label = checklistItemDraft.lines().joinToString(" ").trim()
-        if (label.isEmpty()) return
-        val separator = if (descriptionDraft.isEmpty() || descriptionDraft.endsWith('\n')) "" else "\n"
-        checklistItemDraft = ""
-        updateDescription("$descriptionDraft$separator- [ ] $label")
+    fun editChecklist(transform: (String) -> String) {
+        val updated = transform(descriptionDraft)
+        if (updated != descriptionDraft) updateDescription(updated)
+    }
+
+    val uriHandler = LocalUriHandler.current
+    fun openNoteLink(url: String) {
+        runCatching { uriHandler.openUri(url) }.onFailure {
+            Toast.makeText(context, R.string.detail_link_open_failed, Toast.LENGTH_SHORT).show()
+        }
     }
 
     Column(
@@ -1678,7 +1683,16 @@ fun TaskDetailPane(
                 }
             }
 
-            // Markdown Notes Editor + Preview Switcher
+            TaskChecklistSection(
+                taskId = task.id,
+                items = remember(descriptionDraft) { markdownChecklistItems(descriptionDraft) },
+                onAdd = { label -> editChecklist { appendMarkdownChecklistItem(it, label) } },
+                onToggle = { line -> editChecklist { toggleMarkdownChecklistItem(it, line) } },
+                onRename = { line, label -> editChecklist { renameMarkdownChecklistItem(it, line, label) } },
+                onRemove = { line -> editChecklist { removeMarkdownChecklistItem(it, line) } },
+                onOpenLink = ::openNoteLink
+            )
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1707,16 +1721,24 @@ fun TaskDetailPane(
                         ModeSegmentChip(
                             label = stringResource(R.string.detail_mode_edit),
                             selected = !markdownPreviewMode,
-                            onClick = { markdownPreviewMode = false }
+                            onClick = { markdownPreviewMode = false },
+                            minHeight = 44.dp
                         )
                         ModeSegmentChip(
                             label = stringResource(R.string.detail_mode_preview),
                             selected = markdownPreviewMode,
-                            onClick = { markdownPreviewMode = true }
+                            onClick = { markdownPreviewMode = true },
+                            minHeight = 44.dp
                         )
                     }
                 }
 
+                if (!markdownPreviewMode) {
+                    MarkdownNoteLinkRows(
+                        links = remember(descriptionDraft) { markdownNoteLinks(descriptionDraft) },
+                        onOpenLink = ::openNoteLink
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1726,12 +1748,7 @@ fun TaskDetailPane(
                         .padding(12.dp)
                 ) {
                     if (markdownPreviewMode) {
-                        ZeroMarkdownPreview(markdown = descriptionDraft, onToggleChecklistItem = { lineIndex ->
-                            val updated = toggleMarkdownChecklistItem(descriptionDraft, lineIndex)
-                            if (updated != descriptionDraft) {
-                                updateDescription(updated)
-                            }
-                        })
+                        ZeroMarkdownPreview(markdown = descriptionDraft, onOpenLink = ::openNoteLink)
                     } else {
                         if (descriptionDraft.isEmpty()) {
                             Text(
@@ -1745,26 +1762,10 @@ fun TaskDetailPane(
                             onValueChange = ::updateDescription,
                             textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
                             cursorBrush = SolidColor(colors.accent),
-                            minLines = 5,
+                            minLines = 3,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-                }
-                if (markdownPreviewMode) {
-                    OutlinedTextField(
-                        value = checklistItemDraft,
-                        onValueChange = { checklistItemDraft = it },
-                        singleLine = true,
-                        placeholder = { Text(stringResource(R.string.detail_add_checklist_item)) },
-                        trailingIcon = {
-                            IconButton(onClick = ::addChecklistItem, enabled = checklistItemDraft.isNotBlank()) {
-                                Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.detail_add_checklist_item))
-                            }
-                        },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { addChecklistItem() }),
-                        modifier = Modifier.fillMaxWidth()
-                    )
                 }
             }
 
@@ -1859,6 +1860,7 @@ private fun QuickDateOptionTile(
 private fun ModeSegmentChip(
     label: String,
     selected: Boolean,
+    minHeight: Dp = 0.dp,
     onClick: () -> Unit
 ) {
     val colors = ZeroTheme.colors
@@ -1867,7 +1869,9 @@ private fun ModeSegmentChip(
             .clip(ZeroSmallShape)
             .background(if (selected) colors.surfaceElevated else colors.background)
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .heightIn(min = minHeight)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,

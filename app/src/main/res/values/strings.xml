@@ -121,12 +121,19 @@
     <string name="cd_delete_subtask">Delete subtask</string>
     <string name="detail_add_child_subtask_placeholder">Add subtask under \"%1$s\"…</string>
     <string name="detail_add_subtask_placeholder">Add subtask (supports #tag, tomorrow, !1)…</string>
-    <string name="detail_markdown_notes">MARKDOWN NOTES</string>
+    <string name="detail_markdown_notes">NOTES</string>
     <string name="detail_mode_edit">Edit</string>
     <string name="detail_mode_preview">Preview</string>
     <string name="detail_add_checklist_item">Add checklist item</string>
     <string name="detail_markdown_placeholder">Markdown supported (# Heading / - [ ] Checklist / **Bold** / `Code` / > Quote)…</string>
-    <string name="detail_markdown_empty">No Markdown notes yet</string>
+    <string name="detail_markdown_empty">No notes yet</string>
+    <string name="detail_checklist_title">CHECKLIST</string>
+    <string name="detail_checklist_progress">%1$d of %2$d checklist items completed</string>
+    <string name="detail_checklist_item_actions">Checklist item actions</string>
+    <string name="detail_edit_checklist_item">Edit checklist item</string>
+    <string name="detail_remove_checklist_item">Remove checklist item</string>
+    <string name="detail_link_open_failed">Could not open this link</string>
+    <string name="detail_checklist_count">%1$d/%2$d</string>
 
     <!-- Calendar -->
     <string name="cal_mode_month">M</string>

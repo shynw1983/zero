@@ -3,7 +3,7 @@
 > **给 AI 的强制指令**：
 > 1. **禁止全盘扫描项目**。先阅读本文件，仅根据下方列出的“当前涉及文件”按需读取代码。
 > 2. 忽略 `build/`、`app/build/`、`.gradle/`、`.kotlin/`、`.codex-attachments/` 等构建、缓存与附件目录。
-> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.21.0）。
+> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.21.1）。
 
 ---
 
@@ -76,11 +76,13 @@
 * [x] **v2.20.3 ATLAS 中国大陆高德地图**：支持高德 SDK 的 ARM 设备在保存 Android SDK Key 和隐私同意后，根据镜头中心自动切换。边界在本机判断。离开中国大陆时回到偏好地图。高德绘制使用 GCJ-02，任务存储和地图间镜头使用 WGS84。
 * [x] **v2.20.4 任务详情作业计划**：将作业计划移出截止日和通知卡，采用 ZERO 的细边框、等宽日期和可点击信息行。详情和日历共用的编辑弹窗沿用相同的样式，保留日期、时段与清除操作。
 * [x] **v2.21.0 项目起始年月**：文件夹用于整理，项目由顶层任务与其子任务表达。顶层任务可从详情菜单设置起始年月，初次预选创建月。文件夹及全部列表的已设置顶层任务显示等宽年月，并可按年月排序。降为子任务时隐藏年月，升回顶层后恢复显示。Room 8 和备份 v7 持久化该字段。
+* [x] **v2.21.1 任务清单与备注链接**：任务详情在层级子任务下显示清单，可新增、勾选、编辑和移除，显示完成数。旧备注中的 Markdown 勾选项和 AI 拆解生成的勾选项沿用原数据。备注预览可打开纯网址和 Markdown 链接，编辑框上方显示可点击的网址入口。
 
 ## 4. 当前进度与待解决问题
-* **当前进度**：v2.21.0 已发布，173 项测试通过，覆盖年月排序、子任务隐藏及恢复、JSON 备份、旧库迁移和窄栏大字号。两包沿用上一版签名，16 KB 对齐通过。
+* **当前进度**：v2.21.1 任务清单和备注链接已实现，179 项测试通过，覆盖 URL 解析、窄栏链接入口、清单操作和四语文案。签名发布流程进行中。继续使用 Room 8 和备份 v7。
 * **发布记录**：应用标签 `v2.21.0` 指向 `3324d91`，ARM64 为 72,987,126 字节，通用版为 164,781,957 字节。App Labs 生产部署来自 `shynw1983/app-hub` 的 `3af64c2`，Vercel 状态 `READY`。GitHub 和门户的 SHA-256 均已核对，两个公网链接均可下载。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.21.0) · [App Labs](https://app-hub-eight-flax.vercel.app)
 * **当前涉及的核心文件**：
+  * `feature/taskdetail/TaskDetailPane.kt`（详情入口与打开网址）、`TaskChecklistSection.kt`（清单）、`TaskMarkdown.kt`（旧清单及链接解析）、`MarkdownPreview.kt`（预览和编辑时的网址入口）；回归测试 `feature/taskdetail/MarkdownChecklistTest.kt`、`TaskPlanRowTest.kt`。
   * `feature/taskdetail/TaskProjectMonthDialog.kt`、`TaskDetailPane.kt`、`feature/tasklist/AntiMisclickTaskCard.kt`、`TaskListPane.kt`（年月编辑和列表）；`TaskItem.kt`、`TaskDao.kt`、`ZeroDatabase.kt`、`ZeroBackupManager.kt`（存储、迁移及恢复）；`MainViewModel.kt`（排序）。
   * `feature/taskdetail/TaskDetailPane.kt`、`TaskPlanDialog.kt`（独立计划行和编辑界面）；回归测试 `feature/taskdetail/TaskPlanRowTest.kt`。
   * `feature/execute/AtlasAmapSurface.kt`（高德加载、坐标转换和覆盖物）、`AtlasMainlandBoundary.kt`、`res/raw/atlas_mainland_boundary.json`（Natural Earth 本地区域判断）、`AtlasThemeView.kt`（镜头交接）、`AtlasMapSettingsSheet.kt` 和 `domain/model/AtlasMapSettings.kt`（Key 和隐私选项）；回归测试 `feature/execute/AtlasMainlandBoundaryTest.kt` 与 `data/preferences/AtlasMapPreferencesTest.kt`。
@@ -120,6 +122,7 @@
   * `feature/ai/AiAssistantDialogs.kt`（AI 提取/拆解及预编辑）
   * `feature/tasklist/QuickInputCapsule.kt`（快速输入、语音识别回填）
 * **卡点 / 已知问题**：
+  * 备注的浏览器跳转、软键盘开启时的入口位置和清单操作待日语折叠屏真机验收。
   * 项目月选择器与列表在日语折叠屏真机上的显示和触控仍待验收。
   * 作业计划的日语详情窄栏与大字号由布局回归用例覆盖，待折叠屏真机核对编辑弹窗与系统日期、时间选择器。
   * 高德在线底图和坐标对齐待 ARM 真机验收。高德 Android SDK Key 必须绑定 `com.zero.todo` 的 APK 签名。地图加载失败可回到偏好地图并从顶栏重试。
@@ -153,7 +156,7 @@
 本轮 ZERO 功能或修复完成并通过验证后，按既有流程在同一轮发布。途中用户转向新任务时，优先按新指示处理。
 
 1. 在日语折叠屏上分别验收外屏抽屉与展开双栏的系统返回手势、文件夹和标签拖动、轻振及长按菜单。
-2. 原地升级到 v2.21.0，验收顶层任务的年月设置、窄栏排版、排序和备份恢复。再核对作业计划行、ATLAS 顶栏和今日计划统计。
+2. 原地升级到 v2.21.1，验收备注链接、清单操作和旧备注，再核对项目年月、作业计划、ATLAS 顶栏及今日计划统计。
 3. 在折叠屏上验收 ATLAS 的 Mapbox 卫星影像和样式切换，覆盖日夜模式、改语言、断网后重试及保持镜头。再验收 Google 夜间配色、冷启动首帧、定位晚到时居中、光晕和地点通知。
 4. 发布新版本时按流程：`app/build.gradle.kts` 递增 `versionCode`/`versionName` → 运行测试与 `assembleRelease` → 复制通用 APK 到 `/tmp/ZERO-v<VER>-release.apk` → 用 `-PzeroArm64Only=true` 另构建 `/tmp/ZERO-v<VER>-arm64.apk` → 校验两包与各自的 `shasum -a 256` → 推送 `main` → `gh release create v<VER> ... -R shynw1983/zero` 同时上传两包 → 在 `/tmp/app-hub-push` 更新 `data/apps.json`（`latestVersion`、`updatedAt`、`fileSize`、`fileName`、`downloadUrl`、`sha256`、`downloads` 的通用与 ARM64 项、`releases` 头部插入中文更新说明）→ 推送并验证 HTTP 200。
 5. 每次发布或改动数据库/架构后，同步更新本文件与 `AGENTS.md` 的版本号、数据库版本及关键文件说明。

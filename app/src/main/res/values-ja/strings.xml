@@ -122,11 +122,18 @@
     <string name="cd_delete_subtask">サブタスクを削除</string>
     <string name="detail_add_child_subtask_placeholder">「%1$s」の下にサブタスクを追加…</string>
     <string name="detail_add_subtask_placeholder">サブタスクを追加（#タグ・明日・!1 対応）…</string>
-    <string name="detail_markdown_notes">MARKDOWN メモ</string>
+    <string name="detail_markdown_notes">メモ</string>
     <string name="detail_mode_edit">編集</string>
     <string name="detail_mode_preview">プレビュー</string>
     <string name="detail_markdown_placeholder">Markdown 対応 (# 見出し / - [ ] チェック / **太字** / `コード` / > 引用)…</string>
-    <string name="detail_markdown_empty">Markdown メモはまだありません</string>
+    <string name="detail_markdown_empty">メモはまだありません</string>
+    <string name="detail_checklist_title">チェックリスト</string>
+    <string name="detail_checklist_progress">%2$d 件中 %1$d 件完了</string>
+    <string name="detail_checklist_item_actions">チェック項目の操作</string>
+    <string name="detail_edit_checklist_item">チェック項目を編集</string>
+    <string name="detail_remove_checklist_item">チェック項目を削除</string>
+    <string name="detail_link_open_failed">リンクを開けませんでした</string>
+    <string name="detail_checklist_count">%1$d/%2$d</string>
 
     <!-- Calendar -->
     <string name="cal_mode_month">月</string>

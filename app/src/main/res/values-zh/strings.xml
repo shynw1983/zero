@@ -122,11 +122,18 @@
     <string name="cd_delete_subtask">删除子任务</string>
     <string name="detail_add_child_subtask_placeholder">在「%1$s」下新增子任务…</string>
     <string name="detail_add_subtask_placeholder">添加子任务（支持 #标签、明天、!1）…</string>
-    <string name="detail_markdown_notes">MARKDOWN 笔记</string>
+    <string name="detail_markdown_notes">备注</string>
     <string name="detail_mode_edit">编辑</string>
     <string name="detail_mode_preview">预览</string>
     <string name="detail_markdown_placeholder">支持 Markdown (# 标题 / - [ ] 清单 / **加粗** / `代码` / > 引用)…</string>
-    <string name="detail_markdown_empty">暂无 Markdown 笔记内容</string>
+    <string name="detail_markdown_empty">暂无备注</string>
+    <string name="detail_checklist_title">检查清单</string>
+    <string name="detail_checklist_progress">已完成 %1$d 项，共 %2$d 项</string>
+    <string name="detail_checklist_item_actions">检查项操作</string>
+    <string name="detail_edit_checklist_item">编辑检查项</string>
+    <string name="detail_remove_checklist_item">移除检查项</string>
+    <string name="detail_link_open_failed">无法打开此链接</string>
+    <string name="detail_checklist_count">%1$d/%2$d</string>
 
     <!-- Calendar -->
     <string name="cal_mode_month">月</string>

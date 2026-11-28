@@ -20,6 +20,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.SemanticsOwner
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import com.zero.todo.R
@@ -89,6 +91,52 @@ class TaskPlanRowTest {
     @Config(qualifiers = "ja-w240dp-h780dp-mdpi")
     fun `large project title keeps space in the narrow detail column`() {
         checkProjectMonth(width = 240, fontScale = 1.8f, belowTitle = true)
+    }
+
+    @Test
+    @Config(qualifiers = "ja-w240dp-h780dp-mdpi")
+    fun `a long note link fits and opens from a narrow editor shortcut`() {
+        val url = "https://example.org/events/maizuru-flea-market-2027-01-10/"
+        var opened: String? = null
+        withRow(240, 1.8f, darkTheme = true, content = {
+            MarkdownNoteLinkRows(markdownNoteLinks(url)) { opened = it }
+        }) { _, semantics ->
+            val link = semantics.getAllSemanticsNodes(mergingEnabled = true).single {
+                it.config.getOrNull(SemanticsProperties.Role) == Role.Button
+            }
+            assertEquals(url, link.config.getOrNull(SemanticsProperties.Text)?.single()?.text)
+            assertTrue(link.boundsInRoot.right <= 240f)
+            assertTrue(link.boundsInRoot.height >= 44f)
+            assertTrue(link.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true)
+            assertEquals(url, opened)
+        }
+    }
+
+    @Test
+    fun `task checklist responds to touch targets while notes are being edited`() {
+        val original = "訪問先の情報\n- [ ] 日程を確認する"
+        var saved = original
+        withRow(320, 1f, darkTheme = false, content = {
+            TaskChecklistSection(
+                taskId = "task",
+                items = markdownChecklistItems(original),
+                onAdd = { saved = appendMarkdownChecklistItem(saved, it) },
+                onToggle = { saved = toggleMarkdownChecklistItem(saved, it) },
+                onRename = { _, _ -> },
+                onRemove = {},
+                onOpenLink = {}
+            )
+        }) { _, semantics ->
+            val nodes = semantics.getAllSemanticsNodes(mergingEnabled = true)
+            val checkbox = nodes.single { it.config.getOrNull(SemanticsProperties.Role) == Role.Checkbox }
+            assertTrue(checkbox.boundsInRoot.width >= 48f && checkbox.boundsInRoot.height >= 48f)
+            assertEquals(ToggleableState.Off, checkbox.config.getOrNull(SemanticsProperties.ToggleableState))
+            assertTrue(checkbox.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true)
+            val input = nodes.single { it.config.getOrNull(SemanticsActions.SetText) != null }
+            assertTrue(input.config.getOrNull(SemanticsActions.SetText)?.action?.invoke(AnnotatedString("地図を保存する")) == true)
+            assertTrue(input.config.getOrNull(SemanticsActions.OnImeAction)?.action?.invoke() == true)
+            assertEquals("訪問先の情報\n- [x] 日程を確認する\n- [ ] 地図を保存する", saved)
+        }
     }
 
     private fun checkProjectMonth(width: Int, fontScale: Float, belowTitle: Boolean) {

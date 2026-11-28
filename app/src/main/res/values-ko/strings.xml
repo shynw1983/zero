@@ -122,11 +122,18 @@
     <string name="cd_delete_subtask">하위 작업 삭제</string>
     <string name="detail_add_child_subtask_placeholder">「%1$s」 아래에 하위 작업 추가…</string>
     <string name="detail_add_subtask_placeholder">하위 할 일 추가 (#태그, 내일, !1 지원)…</string>
-    <string name="detail_markdown_notes">MARKDOWN 노트</string>
+    <string name="detail_markdown_notes">메모</string>
     <string name="detail_mode_edit">편집</string>
     <string name="detail_mode_preview">미리보기</string>
     <string name="detail_markdown_placeholder">Markdown 지원 (# 제목 / - [ ] 체크 / **굵게** / `코드` / > 인용)…</string>
-    <string name="detail_markdown_empty">Markdown 노트가 비어 있습니다</string>
+    <string name="detail_markdown_empty">아직 메모가 없습니다</string>
+    <string name="detail_checklist_title">체크리스트</string>
+    <string name="detail_checklist_progress">%2$d개 항목 중 %1$d개 완료</string>
+    <string name="detail_checklist_item_actions">체크리스트 항목 작업</string>
+    <string name="detail_edit_checklist_item">체크리스트 항목 편집</string>
+    <string name="detail_remove_checklist_item">체크리스트 항목 삭제</string>
+    <string name="detail_link_open_failed">링크를 열 수 없습니다</string>
+    <string name="detail_checklist_count">%1$d/%2$d</string>
 
     <!-- Calendar -->
     <string name="cal_mode_month">월</string>
