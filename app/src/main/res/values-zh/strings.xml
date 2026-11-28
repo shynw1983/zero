@@ -625,6 +625,10 @@
     <string name="map_settings_scope">ATLAS 和地理围栏共用的默认地图</string>
     <string name="map_settings_bundled">已内置</string>
     <string name="map_settings_configure">配置</string>
+    <string name="map_settings_default_provider">默认地图</string>
+    <string name="map_settings_not_configured">未配置</string>
+    <string name="map_settings_unavailable">不可用</string>
+    <string name="map_settings_back">返回地图设置</string>
     <string name="map_settings_configured">已配置</string>
     <string name="map_settings_amap_unsupported">此设备无法在 ZERO 内显示高德地图，仍可打开外部高德导航。</string>
     <string name="map_settings_amap_bundled_hint">已内置密钥。需要覆盖时，填写为 %1$s 注册的 Android SDK Key。</string>

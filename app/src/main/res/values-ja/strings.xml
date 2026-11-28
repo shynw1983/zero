@@ -625,10 +625,14 @@
     <string name="map_settings_scope">ATLAS とジオフェンス設定で使う既定の地図</string>
     <string name="map_settings_bundled">内蔵</string>
     <string name="map_settings_configure">設定</string>
+    <string name="map_settings_default_provider">既定の地図</string>
+    <string name="map_settings_not_configured">未設定</string>
+    <string name="map_settings_unavailable">利用不可</string>
+    <string name="map_settings_back">マップ設定に戻る</string>
     <string name="map_settings_configured">設定済み</string>
     <string name="map_settings_amap_unsupported">この端末では ZERO 内に高徳地図を表示できません。外部の高徳地図で経路を開くことはできます。</string>
     <string name="map_settings_amap_bundled_hint">キーは内蔵されています。上書きするには、%1$s に登録した Android SDK キーを入力してください。</string>
-    <string name="map_settings_amap_automatic">中国本土では自動的に高徳地図を使う</string>
+    <string name="map_settings_amap_automatic">中国本土で高徳地図に自動切替</string>
     <string name="map_settings_navigation_hint">高徳地図の適用時は、高徳地図で経路を開きます。それ以外では、Mapbox を選択した場合も Google マップで開きます。</string>
     <string name="map_navigation_unavailable">この場所への経路を開けませんでした。</string>
     <string name="map_settings_configure_provider">%1$s を設定</string>

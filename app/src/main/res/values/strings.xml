@@ -624,7 +624,11 @@
     <string name="atlas_amap_retry">Retry AMap</string>
     <string name="map_settings_scope">Default map for ATLAS and geofence setup</string>
     <string name="map_settings_bundled">Built in</string>
-    <string name="map_settings_configure">Set up</string>
+    <string name="map_settings_configure">Configure</string>
+    <string name="map_settings_default_provider">Default map</string>
+    <string name="map_settings_not_configured">Not configured</string>
+    <string name="map_settings_unavailable">Unavailable</string>
+    <string name="map_settings_back">Back to map settings</string>
     <string name="map_settings_configured">Configured</string>
     <string name="map_settings_amap_unsupported">This device cannot display AMap in ZERO. External AMap navigation is still available.</string>
     <string name="map_settings_amap_bundled_hint">A key is built in. To override it, enter the Android SDK key registered for %1$s.</string>
