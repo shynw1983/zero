@@ -629,6 +629,9 @@
     <string name="restore_previous_unavailable">No local recovery point yet.</string>
     <string name="triage_more_folders">More folders</string>
     <string name="plan_task_title">Plan work</string>
+    <string name="plan_unset">Not set</string>
+    <string name="plan_date_label">Work date</string>
+    <string name="plan_start_time_label">Start time</string>
     <string name="plan_independent_hint">The work date is separate from the deadline.</string>
     <string name="plan_choose_start">Add a start time</string>
     <string name="plan_clear_start">Clear time</string>

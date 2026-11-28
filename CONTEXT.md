@@ -3,13 +3,13 @@
 > **给 AI 的强制指令**：
 > 1. **禁止全盘扫描项目**。先阅读本文件，仅根据下方列出的“当前涉及文件”按需读取代码。
 > 2. 忽略 `build/`、`app/build/`、`.gradle/`、`.kotlin/`、`.codex-attachments/` 等构建、缓存与附件目录。
-> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.20.3）。
+> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.20.4）。
 
 ---
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.20.3`（`versionCode = 62`）。发布提交使用 `git rev-parse 'v2.20.3^{commit}'` 查询，当前分支 HEAD 使用 `git rev-parse --short HEAD` 查询。
+* **本轮版本**：`v2.20.4`（`versionCode = 63`）。发布提交使用 `git rev-parse 'v2.20.4^{commit}'` 查询，当前分支 HEAD 使用 `git rev-parse --short HEAD` 查询。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -74,11 +74,13 @@
 * [x] **v2.20.2 ATLAS 折叠屏排版**：快录、主题和设置固定在顶栏首行，任务范围、「どこでも」、整理和定位权限入口可换行。右侧地图工具条跟随顶栏高度。底部任务卡、快录和撤销条的实测高度决定 Google Maps 与 Mapbox 标识的留白。
 * [x] **v2.20.3 ATLAS 卫星影像**：Mapbox 卫星选项直接使用 Satellite Streets 的栅格影像和地名。切换样式及更新留白保留镜头目标。首次影像请求失败时显示四语提示和重试，地图标注和路线继续使用既有任务数据。
 * [x] **v2.20.3 ATLAS 中国大陆高德地图**：支持高德 SDK 的 ARM 设备在保存 Android SDK Key 和隐私同意后，根据镜头中心自动切换。边界在本机判断。离开中国大陆时回到偏好地图。高德绘制使用 GCJ-02，任务存储和地图间镜头使用 WGS84。
+* [x] **v2.20.4 任务详情作业计划**：将作业计划移出截止日和通知卡，采用 ZERO 的细边框、等宽日期和可点击信息行。详情和日历共用的编辑弹窗沿用相同的样式，保留日期、时段与清除操作。
 
 ## 4. 当前进度与待解决问题
-* **当前进度**：v2.20.3 已发布。166 项测试通过，新增卫星影像失败和恢复、大陆区域、自动切换和设置持久化用例。两包沿用上一版签名。APK 和 ARM64 高德库通过 16 KB 对齐检查。
+* **当前进度**：v2.20.4 已调整任务详情与日历的作业计划界面，新增未设置、已设日期与时段，以及窄栏大字号的排版测试。
 * **发布记录**：应用标签 `v2.20.3` 指向 `19a4367`，ARM64 为 72,965,350 字节，通用版为 164,760,181 字节。App Labs 生产部署来自 `shynw1983/app-hub` 的 `6497823`，Vercel 状态 `READY`。GitHub 和门户的 SHA-256 均已核对，两个公网链接均可下载。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.20.3) · [App Labs](https://app-hub-eight-flax.vercel.app)
 * **当前涉及的核心文件**：
+  * `feature/taskdetail/TaskDetailPane.kt`、`TaskPlanDialog.kt`（独立计划行和编辑界面）；回归测试 `feature/taskdetail/TaskPlanRowTest.kt`。
   * `feature/execute/AtlasAmapSurface.kt`（高德加载、坐标转换和覆盖物）、`AtlasMainlandBoundary.kt`、`res/raw/atlas_mainland_boundary.json`（Natural Earth 本地区域判断）、`AtlasThemeView.kt`（镜头交接）、`AtlasMapSettingsSheet.kt` 和 `domain/model/AtlasMapSettings.kt`（Key 和隐私选项）；回归测试 `feature/execute/AtlasMainlandBoundaryTest.kt` 与 `data/preferences/AtlasMapPreferencesTest.kt`。
   * `feature/execute/AtlasMapboxSurface.kt`（Mapbox 栅格影像、样式切换、镜头留白与重试）；回归测试 `feature/execute/AtlasMapboxImageryTest.kt`。
   * `feature/execute/AtlasThemeView.kt`、`ExecuteHostScreen.kt`（折叠屏顶栏、地图工具条和底部区域测量）；回归测试 `feature/execute/AtlasChromeLayoutTest.kt`。
@@ -116,6 +118,7 @@
   * `feature/ai/AiAssistantDialogs.kt`（AI 提取/拆解及预编辑）
   * `feature/tasklist/QuickInputCapsule.kt`（快速输入、语音识别回填）
 * **卡点 / 已知问题**：
+  * 作业计划的日语详情窄栏与大字号由布局回归用例覆盖，待折叠屏真机核对编辑弹窗与系统日期、时间选择器。
   * 高德在线底图和坐标对齐待 ARM 真机验收。高德 Android SDK Key 必须绑定 `com.zero.todo` 的 APK 签名。地图加载失败可回到偏好地图并从顶栏重试。
   * ATLAS 顶栏已有日语 320dp、700dp 和大字号布局回归用例。待折叠屏真机核对日夜底图、底部地图标识，以及任务卡切换到快录或撤销时的位置。
   * 日视图排程、快捷归类和分享保存提示待日语折叠屏真机验收。
@@ -147,7 +150,7 @@
 本轮 ZERO 功能或修复完成并通过验证后，按既有流程在同一轮发布。途中用户转向新任务时，优先按新指示处理。
 
 1. 在日语折叠屏上分别验收外屏抽屉与展开双栏的系统返回手势、文件夹和标签拖动、轻振及长按菜单。
-2. 原地升级到 v2.20.3，验收折叠屏外屏和展开状态的 ATLAS 顶栏、工具条和地图标识，再验收同日定时逾期、今日计划统计、卡片归类、连续批量整理、时间块直排及普通分享保存提示。
+2. 原地升级到 v2.20.4，验收折叠屏内外屏的作业计划行，以及从任务详情和日历编辑计划。再验收 ATLAS 顶栏、工具条和地图标识、今日计划统计、卡片归类与时间块直排。
 3. 在折叠屏上验收 ATLAS 的 Mapbox 卫星影像和样式切换，覆盖日夜模式、改语言、断网后重试及保持镜头。再验收 Google 夜间配色、冷启动首帧、定位晚到时居中、光晕和地点通知。
 4. 发布新版本时按流程：`app/build.gradle.kts` 递增 `versionCode`/`versionName` → 运行测试与 `assembleRelease` → 复制通用 APK 到 `/tmp/ZERO-v<VER>-release.apk` → 用 `-PzeroArm64Only=true` 另构建 `/tmp/ZERO-v<VER>-arm64.apk` → 校验两包与各自的 `shasum -a 256` → 推送 `main` → `gh release create v<VER> ... -R shynw1983/zero` 同时上传两包 → 在 `/tmp/app-hub-push` 更新 `data/apps.json`（`latestVersion`、`updatedAt`、`fileSize`、`fileName`、`downloadUrl`、`sha256`、`downloads` 的通用与 ARM64 项、`releases` 头部插入中文更新说明）→ 推送并验证 HTTP 200。
 5. 每次发布或改动数据库/架构后，同步更新本文件与 `AGENTS.md` 的版本号、数据库版本及关键文件说明。

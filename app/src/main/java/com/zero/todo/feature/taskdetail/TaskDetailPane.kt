@@ -259,6 +259,9 @@ fun TaskDetailPane(
     var customRruleDraft by rememberSaveable(task.id) { mutableStateOf(task.recurrenceRule ?: "FREQ=DAILY;INTERVAL=2") }
     var showMiniCalendar by rememberSaveable(task.id) { mutableStateOf(false) }
     var showPlanDialog by rememberSaveable(task.id) { mutableStateOf(false) }
+    val plannedDate = remember(task.plannedDate) {
+        task.plannedDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    }
     var showFolderPicker by rememberSaveable(task.id) { mutableStateOf(false) }
 
     LaunchedEffect(task.id, task.title, task.description) {
@@ -985,34 +988,6 @@ fun TaskDetailPane(
                     )
                 }
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 44.dp)
-                        .clip(ZeroSmallShape)
-                        .clickable { showPlanDialog = true }
-                        .padding(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(stringResource(R.string.plan_task_title), color = colors.textPrimary)
-                    val date = task.plannedDate?.let(LocalDate::parse)
-                    val minute = task.plannedStartMinute
-                    val time = minute?.let {
-                        java.time.LocalTime.of(it / 60, it % 60).format(
-                            java.time.format.DateTimeFormatter.ofLocalizedTime(java.time.format.FormatStyle.SHORT)
-                                .withLocale(activeLocale)
-                        )
-                    }
-                    if (date != null) {
-                        val dateLabel = ZeroDateFormatter.formatMonthDayWeekday(date, activeLocale)
-                        Text(
-                            if (time != null) stringResource(R.string.plan_date_and_time, dateLabel, time) else dateLabel,
-                            color = colors.accent
-                        )
-                    }
-                }
-
                 if (task.dueDate != null) {
                     val defaultReminderTime = LocalTime.of(
                         (defaultAllDayReminderMinutes / 60).coerceIn(0, 23),
@@ -1154,6 +1129,15 @@ fun TaskDetailPane(
                     }
                 }
             }
+
+            TaskPlanRow(
+                plannedDate = plannedDate,
+                startMinute = task.plannedStartMinute,
+                onClick = {
+                    haptics.reorderTick()
+                    showPlanDialog = true
+                }
+            )
 
             // Recurrence Rule (RRULE) Section
             Column(
@@ -1771,7 +1755,7 @@ fun TaskDetailPane(
 
     if (showPlanDialog) {
         TaskPlanDialog(
-            initialDate = task.plannedDate?.let(LocalDate::parse) ?: currentDate,
+            initialDate = plannedDate ?: currentDate,
             initialStartMinute = task.plannedStartMinute,
             estimatedMinutes = task.estimatedMinutes,
             onSave = { date, minute ->

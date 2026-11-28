@@ -629,6 +629,9 @@
     <string name="restore_previous_unavailable">로컬 복원 지점이 아직 없습니다.</string>
     <string name="triage_more_folders">폴더 더 보기</string>
     <string name="plan_task_title">할 일 계획</string>
+    <string name="plan_unset">미설정</string>
+    <string name="plan_date_label">예정일</string>
+    <string name="plan_start_time_label">시작 시간</string>
     <string name="plan_independent_hint">작업 예정일과 마감일은 따로 설정할 수 있어요.</string>
     <string name="plan_choose_start">시작 시간 추가</string>
     <string name="plan_clear_start">시간 지우기</string>

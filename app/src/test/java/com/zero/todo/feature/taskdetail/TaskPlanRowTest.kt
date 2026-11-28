@@ -1,0 +1,153 @@
+package com.zero.todo.feature.taskdetail
+
+import android.os.Looper
+import android.os.SystemClock
+import android.view.View
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.BroadcastFrameClock
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Recomposer
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import com.zero.todo.R
+import com.zero.todo.core.common.ZeroDateFormatter
+import com.zero.todo.core.designsystem.ZeroAccent
+import com.zero.todo.core.designsystem.ZeroTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowChoreographer
+import java.time.Duration
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "ja-w320dp-h780dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class TaskPlanRowTest {
+    @Test
+    fun `Japanese detail shows an unset plan as a single compact action`() {
+        checkRow(320, 1f, false, null, null) { getString(R.string.plan_unset) }
+    }
+
+    @Test
+    fun `Japanese detail displays the saved date and start time`() {
+        val date = LocalDate.now().withMonth(11).withDayOfMonth(29)
+        checkRow(320, 1f, false, date, 18 * 60 + 45) {
+            val locale = resources.configuration.locales[0]
+            val displayDate = ZeroDateFormatter.formatMonthDayWeekday(date, locale)
+            val displayTime = LocalTime.of(18, 45).format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale))
+            getString(R.string.plan_date_and_time, displayDate, displayTime)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w240dp-h780dp-mdpi")
+    fun `narrow dark detail gives a full scheduled date room at large font scale`() {
+        val date = LocalDate.now().plusYears(1).withMonth(11).withDayOfMonth(29)
+        checkRow(240, 1.8f, true, date, 18 * 60 + 45) {
+            val locale = resources.configuration.locales[0]
+            val displayDate = date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale))
+            val displayTime = LocalTime.of(18, 45).format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale))
+            getString(R.string.plan_date_and_time, displayDate, displayTime)
+        }
+    }
+
+    private fun checkRow(
+        width: Int,
+        fontScale: Float,
+        darkTheme: Boolean,
+        date: LocalDate?,
+        startMinute: Int?,
+        expectedSummary: ComponentActivity.() -> String
+    ) {
+        ShadowChoreographer.setPaused(true)
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val frameClock = BroadcastFrameClock()
+        val uiContext = Dispatchers.Main.immediate + frameClock
+        val recomposer = Recomposer(uiContext)
+        val job = CoroutineScope(uiContext).launch { recomposer.runRecomposeAndApplyChanges() }
+        try {
+            val activity = controller.get()
+            var edits = 0
+            val view = ComposeView(activity).apply {
+                setParentCompositionContext(recomposer)
+                setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
+                        ZeroTheme(darkTheme = darkTheme, accent = ZeroAccent.Sage, hapticsEnabled = false) {
+                            Column(Modifier.fillMaxWidth()) {
+                                TaskPlanRow(date, startMinute) { edits++ }
+                            }
+                        }
+                    }
+                }
+            }
+            activity.setContentView(view)
+            view.measure(
+                View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(780, View.MeasureSpec.EXACTLY)
+            )
+            view.layout(0, 0, width, 780)
+            val looper = shadowOf(Looper.getMainLooper())
+            repeat(10) {
+                looper.idleFor(Duration.ofMillis(16))
+                frameClock.sendFrame(SystemClock.uptimeMillis() * 1_000_000)
+                looper.idle()
+            }
+
+            val semantics = (view.getChildAt(0) as ViewRootForTest).semanticsOwner
+            val button = semantics.getAllSemanticsNodes(mergingEnabled = true).single {
+                it.config.getOrNull(SemanticsActions.OnClick) != null
+            }
+            val title = activity.getString(R.string.plan_task_title)
+            val summary = activity.expectedSummary()
+            assertEquals(Role.Button, button.config.getOrNull(SemanticsProperties.Role))
+            assertEquals(listOf(title, summary), button.config.getOrNull(SemanticsProperties.Text)?.map { it.text })
+            assertTrue(button.boundsInRoot.height >= 48f)
+            val nodes = semantics.getAllSemanticsNodes(mergingEnabled = false)
+            val (titleNode, summaryNode) = listOf(title, summary).map { text ->
+                nodes.single { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true }
+            }
+            val titleBounds = titleNode.boundsInRoot
+            val summaryBounds = summaryNode.boundsInRoot
+            assertTrue(summaryBounds.right <= width && summaryBounds.bottom <= button.boundsInRoot.bottom)
+            assertTrue(summaryBounds.left >= titleBounds.right || summaryBounds.top >= titleBounds.bottom)
+            if (fontScale == 1f) {
+                assertTrue("Plan button ${button.boundsInRoot}, title $titleBounds, value $summaryBounds", button.boundsInRoot.height <= 54f)
+                assertTrue("Title $titleBounds and value $summaryBounds should share a line", summaryBounds.top < titleBounds.bottom)
+            }
+            val textLayouts = mutableListOf<TextLayoutResult>()
+            assertTrue(summaryNode.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(textLayouts) == true)
+            assertTrue("Value $summary at $summaryBounds must fit: $textLayouts", textLayouts.none { it.hasVisualOverflow })
+            assertTrue(button.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true)
+            assertEquals(1, edits)
+        } finally {
+            controller.pause().stop().destroy()
+            job.cancel()
+            recomposer.cancel()
+            ShadowChoreographer.setPaused(false)
+        }
+    }
+}

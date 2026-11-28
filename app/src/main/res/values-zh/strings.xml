@@ -629,6 +629,9 @@
     <string name="restore_previous_unavailable">还没有本机恢复点。</string>
     <string name="triage_more_folders">更多文件夹</string>
     <string name="plan_task_title">计划执行</string>
+    <string name="plan_unset">未设置</string>
+    <string name="plan_date_label">计划日期</string>
+    <string name="plan_start_time_label">开始时间</string>
     <string name="plan_independent_hint">计划执行日期与截止日期分开记录。</string>
     <string name="plan_choose_start">添加开始时间</string>
     <string name="plan_clear_start">清除时间</string>

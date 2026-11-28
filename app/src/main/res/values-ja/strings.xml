@@ -629,6 +629,9 @@
     <string name="restore_previous_unavailable">復元ポイントはまだありません。</string>
     <string name="triage_more_folders">他のフォルダ</string>
     <string name="plan_task_title">作業予定</string>
+    <string name="plan_unset">未設定</string>
+    <string name="plan_date_label">予定日</string>
+    <string name="plan_start_time_label">開始時刻</string>
     <string name="plan_independent_hint">作業予定日と締め切りは別々に設定できます。</string>
     <string name="plan_choose_start">開始時刻を追加</string>
     <string name="plan_clear_start">時刻を消去</string>
