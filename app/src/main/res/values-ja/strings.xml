@@ -316,7 +316,13 @@
     <string name="triage_action_today">今日</string>
     <string name="triage_action_tomorrow">明日</string>
     <string name="triage_action_let_go">手放す</string>
-    <string name="triage_gesture_hint">上スワイプ今日 · 右明日 · 左手放す · 下でフォルダ分類</string>
+    <string name="triage_gesture_hint">上スワイプで今日 · 右で明日 · 左で手放す</string>
+    <string name="triage_reason_unfiled">未分類</string>
+    <string name="triage_reason_overdue">期限切れ · %1$s</string>
+    <string name="triage_action_skip">今回はスキップ</string>
+    <string name="triage_session_done_title">今回の仕分けは終了</string>
+    <string name="triage_session_done_desc">仕分けが必要なタスクは、次に開いたときに表示されます。</string>
+    <string name="triage_file_failed">タスクを移動できませんでした。もう一度お試しください。</string>
     <string name="triage_file_to_folder">フォルダへワンタップ分類</string>
     <string name="triage_banner_prompt">未整理・期限切れ %1$d 件を30秒で仕分け</string>
     <string name="triage_start_short">仕分け</string>

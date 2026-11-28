@@ -316,7 +316,13 @@
     <string name="triage_action_today">오늘</string>
     <string name="triage_action_tomorrow">내일</string>
     <string name="triage_action_let_go">비우기</string>
-    <string name="triage_gesture_hint">위로 오늘 · 오른쪽 내일 · 왼쪽 비우기 · 아래 폴더 분류</string>
+    <string name="triage_gesture_hint">위로 오늘 · 오른쪽으로 내일 · 왼쪽으로 비우기</string>
+    <string name="triage_reason_unfiled">미분류</string>
+    <string name="triage_reason_overdue">기한 지남 · %1$s</string>
+    <string name="triage_action_skip">이번에 건너뛰기</string>
+    <string name="triage_session_done_title">이번 정리가 끝났어요</string>
+    <string name="triage_session_done_desc">정리가 필요한 할 일은 다음에 열 때 다시 표시돼요.</string>
+    <string name="triage_file_failed">할 일을 폴더로 옮기지 못했어요. 다시 시도해 주세요.</string>
     <string name="triage_file_to_folder">폴더로 원탭 분류</string>
     <string name="triage_banner_prompt">정리할 항목 %1$d개 (30초 트리아지)</string>
     <string name="triage_start_short">정리</string>

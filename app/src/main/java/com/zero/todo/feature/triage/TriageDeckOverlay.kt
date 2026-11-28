@@ -32,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,12 +46,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.zero.todo.R
+import com.zero.todo.core.common.ZeroDateFormatter
 import com.zero.todo.core.designsystem.ZeroCapsuleShape
 import com.zero.todo.core.designsystem.ZeroCardShape
 import com.zero.todo.core.designsystem.ZeroMotion
@@ -64,6 +67,7 @@ import com.zero.todo.domain.model.Folder
 import com.zero.todo.domain.model.FolderBadgeDisplay
 import com.zero.todo.domain.model.TaskItem
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -74,15 +78,21 @@ import kotlin.math.roundToInt
  * - Swipe RIGHT / Tap "Tomorrow" -> Defer cleanly to Tomorrow
  * - Swipe LEFT / Tap "Let Go" -> Guilt-free discard to Trash
  * - Tap any Folder pill below -> File directly into that folder
+ * - Tap "Skip for now" -> Continue with the next card in this session
  */
 @Composable
 fun TriageDeckOverlay(
     queue: List<TaskItem>,
+    hasRemainingTasks: Boolean,
+    currentDate: LocalDate,
+    isFiling: Boolean,
+    filingFailed: Boolean,
     quickFolders: List<Folder>,
     folderBadgeById: Map<String, FolderBadgeDisplay> = emptyMap(),
     onScheduleToday: (TaskItem) -> Unit,
     onDeferTomorrow: (TaskItem) -> Unit,
     onMoveToFolder: (TaskItem, String) -> Unit,
+    onSkip: (TaskItem) -> Unit,
     onDiscardTask: (TaskItem) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
@@ -102,7 +112,7 @@ fun TriageDeckOverlay(
     val latestDeferTomorrow by rememberUpdatedState(onDeferTomorrow)
     val latestDiscard by rememberUpdatedState(onDiscardTask)
 
-    LaunchedEffect(currentTask?.id) {
+    LaunchedEffect(currentTask?.id, isFiling) {
         offsetX.snapTo(0f)
         offsetY.snapTo(0f)
     }
@@ -170,7 +180,6 @@ fun TriageDeckOverlay(
             }
 
             if (currentTask == null) {
-                // Zero-Inbox Celebration State
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -195,13 +204,21 @@ fun TriageDeckOverlay(
                             color = colors.accent
                         )
                         Text(
-                            text = stringResource(R.string.triage_all_clear_title),
+                            text = if (hasRemainingTasks) {
+                                stringResource(R.string.triage_session_done_title)
+                            } else {
+                                stringResource(R.string.triage_all_clear_title)
+                            },
                             style = MaterialTheme.typography.titleLarge,
                             color = colors.textPrimary,
                             textAlign = TextAlign.Center
                         )
                         Text(
-                            text = stringResource(R.string.triage_all_clear_desc),
+                            text = if (hasRemainingTasks) {
+                                stringResource(R.string.triage_session_done_desc)
+                            } else {
+                                stringResource(R.string.triage_all_clear_desc)
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textSecondary,
                             textAlign = TextAlign.Center
@@ -220,7 +237,9 @@ fun TriageDeckOverlay(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = stringResource(R.string.triage_enter_now),
+                                text = stringResource(
+                                    if (hasRemainingTasks) R.string.action_close else R.string.triage_enter_now
+                                ),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = colors.onAccent
                             )
@@ -230,6 +249,7 @@ fun TriageDeckOverlay(
             } else {
                 // Live Gesture Hint Banner
                 val activeGestureLabel = when {
+                    filingFailed -> stringResource(R.string.triage_file_failed) to colors.priorityUrgent
                     offsetY.value < -110f && abs(offsetY.value) > abs(offsetX.value) ->
                         stringResource(R.string.triage_action_today) to colors.accent
                     offsetX.value > 110f ->
@@ -243,7 +263,8 @@ fun TriageDeckOverlay(
                     text = activeGestureLabel.first,
                     style = MaterialTheme.typography.labelMedium,
                     color = activeGestureLabel.second,
-                    modifier = Modifier.padding(top = 14.dp, bottom = 6.dp)
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 6.dp)
                 )
 
                 // Draggable Triage Card
@@ -272,7 +293,8 @@ fun TriageDeckOverlay(
                                     colors.hairlineBorder
                                 }
                             )
-                            .pointerInput(currentTask.id) {
+                            .pointerInput(currentTask.id, isFiling) {
+                                if (isFiling) return@pointerInput
                                 detectDragGestures(
                                     onDragEnd = {
                                         val dx = offsetX.value
@@ -320,6 +342,24 @@ fun TriageDeckOverlay(
                             text = currentTask.title,
                             style = MaterialTheme.typography.headlineSmall,
                             color = colors.textPrimary
+                        )
+                        val dueDate = currentTask.dueDate
+                        Text(
+                            text = if (dueDate == null) {
+                                stringResource(R.string.triage_reason_unfiled)
+                            } else {
+                                stringResource(
+                                    R.string.triage_reason_overdue,
+                                    ZeroDateFormatter.formatDueDateWithContext(
+                                        dueDateMillis = dueDate,
+                                        isAllDay = currentTask.isAllDay,
+                                        now = currentDate.atStartOfDay(),
+                                        locale = LocalConfiguration.current.locales[0]
+                                    )
+                                )
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (dueDate == null) colors.textSecondary else colors.priorityUrgent
                         )
                         if (currentTask.description.isNotBlank()) {
                             Text(
@@ -377,7 +417,7 @@ fun TriageDeckOverlay(
                                         .clip(ZeroSmallShape)
                                         .background(colors.surface)
                                         .hairlineBorder(shape = ZeroSmallShape)
-                                        .clickable {
+                                        .clickable(enabled = !isFiling) {
                                             haptics.confirm()
                                             onMoveToFolder(currentTask, folder.id)
                                         }
@@ -411,18 +451,32 @@ fun TriageDeckOverlay(
                     }
                 }
 
-                // Bottom 3 Large Thumb Action Buttons (56dp height!)
+                TextButton(
+                    onClick = {
+                        haptics.reorderTick()
+                        onSkip(currentTask)
+                    },
+                    enabled = !isFiling,
+                    modifier = Modifier.heightIn(min = 44.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.triage_action_skip),
+                        color = if (isFiling) colors.textMuted else colors.textSecondary
+                    )
+                }
+
                 Row(
                     modifier = Modifier
                         .widthIn(max = 560.dp)
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(start = 16.dp, top = 2.dp, end = 16.dp, bottom = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     TriageActionButton(
                         icon = Icons.Rounded.DeleteOutline,
                         label = stringResource(R.string.triage_action_let_go),
                         accent = colors.priorityUrgent,
+                        enabled = !isFiling,
                         onClick = {
                             haptics.confirm()
                             onDiscardTask(currentTask)
@@ -434,6 +488,7 @@ fun TriageDeckOverlay(
                         label = stringResource(R.string.triage_action_today),
                         accent = colors.accent,
                         filled = true,
+                        enabled = !isFiling,
                         onClick = {
                             haptics.confirm()
                             onScheduleToday(currentTask)
@@ -444,6 +499,7 @@ fun TriageDeckOverlay(
                         icon = Icons.Rounded.Schedule,
                         label = stringResource(R.string.triage_action_tomorrow),
                         accent = colors.priorityHigh,
+                        enabled = !isFiling,
                         onClick = {
                             haptics.reorderTick()
                             onDeferTomorrow(currentTask)
@@ -462,6 +518,7 @@ private fun TriageActionButton(
     label: String,
     accent: Color,
     filled: Boolean = false,
+    enabled: Boolean = true,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -475,7 +532,7 @@ private fun TriageActionButton(
                 shape = ZeroCapsuleShape,
                 color = if (filled) accent else accent.copy(alpha = 0.55f)
             )
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically

@@ -316,7 +316,13 @@
     <string name="triage_action_today">今天</string>
     <string name="triage_action_tomorrow">明天</string>
     <string name="triage_action_let_go">放弃</string>
-    <string name="triage_gesture_hint">上滑今天 · 右滑明天 · 左滑体面放弃 · 下方一键归档</string>
+    <string name="triage_gesture_hint">上滑今天 · 右滑明天 · 左滑放弃</string>
+    <string name="triage_reason_unfiled">待归类</string>
+    <string name="triage_reason_overdue">已逾期 · %1$s</string>
+    <string name="triage_action_skip">本轮跳过</string>
+    <string name="triage_session_done_title">本轮整理结束</string>
+    <string name="triage_session_done_desc">仍待整理的任务会在下次打开时显示。</string>
+    <string name="triage_file_failed">任务未能移入文件夹，请重试。</string>
     <string name="triage_file_to_folder">一键归档进文件夹</string>
     <string name="triage_banner_prompt">有 %1$d 条积压待清仓（30 秒滑完）</string>
     <string name="triage_start_short">去清仓</string>

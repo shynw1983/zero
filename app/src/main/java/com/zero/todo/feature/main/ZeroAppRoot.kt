@@ -193,6 +193,7 @@ fun ZeroAppRoot(
             onTriageScheduleToday = viewModel::triageScheduleToday,
             onTriageDeferTomorrow = viewModel::triageDeferTomorrow,
             onTriageMoveToFolder = viewModel::triageMoveToFolder,
+            onTriageSkip = viewModel::triageSkip,
             onCreateTag = viewModel::createTag,
             onToggleTagExpanded = viewModel::toggleTagExpanded,
             onRenameTag = viewModel::renameTag,

@@ -89,6 +89,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import com.zero.todo.domain.model.TagTreeBuilder
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -106,6 +107,9 @@ data class MainUiState(
     val runwayQueue: List<TaskItem> = emptyList(),
     val focusedRunwayTaskId: String? = null,
     val triageQueue: List<TaskItem> = emptyList(),
+    val triageSessionQueue: List<TaskItem> = emptyList(),
+    val isTriageFiling: Boolean = false,
+    val triageFilingFailed: Boolean = false,
     val quickFolders: List<Folder> = emptyList(),
     val isTriageOpen: Boolean = false,
     val selectedDestination: NavigationDestination = NavigationDestination.Inbox,
@@ -234,7 +238,7 @@ class MainViewModel @Inject constructor(
     private val backupStatusFlow = MutableStateFlow<BackupUiStatus?>(null)
     private val webDavStatusFlow = MutableStateFlow<WebDavUiStatus?>(null)
     private val quickInputFocusRequestTickFlow = MutableStateFlow(0L)
-    private val triageOpenFlow = MutableStateFlow(false)
+    private val triageSessionFlow = MutableStateFlow<TriageSession?>(null)
     private val skippedRunwayIdsFlow = MutableStateFlow<List<String>>(emptyList())
     private val pinnedRunwayTaskIdFlow = MutableStateFlow<String?>(null)
     private val focusedRunwayTaskIdFlow = MutableStateFlow<String?>(null)
@@ -389,12 +393,20 @@ class MainViewModel @Inject constructor(
         val calendarViewMode: CalendarViewMode
     )
 
+    private data class TriageSession(
+        val identity: Any = Any(),
+        val isOpen: Boolean = true,
+        val setAsideTaskIds: Set<String> = emptySet(),
+        val filingTaskId: String? = null,
+        val failedFilingTaskId: String? = null
+    )
+
     private data class SearchAndTrashBundle(
         val searchQuery: String,
         val isSearchOpen: Boolean,
         val deletedTasks: List<TaskItem>,
         val webDavStatus: WebDavUiStatus?,
-        val isTriageOpen: Boolean,
+        val triageSession: TriageSession?,
         val skippedRunwayIds: List<String>,
         val pinnedRunwayTaskId: String?,
         val focusedRunwayTaskId: String?
@@ -456,7 +468,7 @@ class MainViewModel @Inject constructor(
         searchOpenFlow,
         deletedTasksFlow,
         webDavStatusFlow,
-        triageOpenFlow,
+        triageSessionFlow,
         skippedRunwayIdsFlow,
         pinnedRunwayTaskIdFlow,
         focusedRunwayTaskIdFlow
@@ -466,12 +478,12 @@ class MainViewModel @Inject constructor(
         @Suppress("UNCHECKED_CAST")
         val deleted = values[2] as List<TaskItem>
         val webDavStatus = values[3] as WebDavUiStatus?
-        val isTriageOpen = values[4] as Boolean
+        val triageSession = values[4] as TriageSession?
         @Suppress("UNCHECKED_CAST")
         val skippedIds = values[5] as List<String>
         val pinnedId = values[6] as String?
         val focusedId = values[7] as String?
-        SearchAndTrashBundle(query, isOpen, deleted, webDavStatus, isTriageOpen, skippedIds, pinnedId, focusedId)
+        SearchAndTrashBundle(query, isOpen, deleted, webDavStatus, triageSession, skippedIds, pinnedId, focusedId)
     }
 
     private val inputAndUiBundleFlow: Flow<InputAndUiBundle> = combine(
@@ -623,6 +635,10 @@ class MainViewModel @Inject constructor(
             val isUnfiledInbox = task.parentTaskId == null && task.folderId == null && task.dueDate == null
             isOverdue || isUnfiledInbox
         }.sortedWith(compareBy<TaskItem>({ it.dueDate ?: Long.MAX_VALUE }, { it.createdAt }))
+        val triageSession = searchTrash.triageSession
+        val triageSessionQueue = triageSession?.let { session ->
+            triageQueue.filterNot { it.id in session.setAsideTaskIds }
+        }.orEmpty()
 
         val resolvedFocusedId = searchTrash.focusedRunwayTaskId
             ?.takeIf { id -> runwayQueue.any { it.id == id } }
@@ -639,8 +655,13 @@ class MainViewModel @Inject constructor(
             runwayQueue = runwayQueue,
             focusedRunwayTaskId = resolvedFocusedId,
             triageQueue = triageQueue,
+            triageSessionQueue = triageSessionQueue,
+            isTriageFiling = triageSession?.filingTaskId != null,
+            triageFilingFailed = triageSessionQueue.firstOrNull()?.let {
+                it.id == triageSession?.failedFilingTaskId
+            } ?: false,
             quickFolders = nav.activeFolders.take(10),
-            isTriageOpen = searchTrash.isTriageOpen,
+            isTriageOpen = triageSession?.isOpen == true,
             selectedDestination = nav.destination,
             destinationTitle = destinationTitle,
             breadcrumbs = breadcrumbs,
@@ -941,11 +962,11 @@ class MainViewModel @Inject constructor(
     }
 
     override fun openTriage() {
-        triageOpenFlow.value = true
+        triageSessionFlow.update { if (it?.isOpen == true) it else TriageSession() }
     }
 
     fun closeTriage() {
-        triageOpenFlow.value = false
+        triageSessionFlow.update { it?.copy(isOpen = false) }
     }
 
     override fun selectFocusedRunwayTask(taskId: String) {
@@ -1052,10 +1073,36 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    fun triageSkip(task: TaskItem) {
+        triageSessionFlow.update { session ->
+            if (session?.isOpen != true || session.filingTaskId != null) return@update session
+            session.copy(setAsideTaskIds = session.setAsideTaskIds + task.id, failedFilingTaskId = null)
+        }
+    }
+
     fun triageMoveToFolder(task: TaskItem, folderId: String) {
+        val session = triageSessionFlow.value?.takeIf { it.isOpen } ?: return
+        if (session.filingTaskId != null || task.id in session.setAsideTaskIds) return
+        val filing = session.copy(filingTaskId = task.id, failedFilingTaskId = null)
+        if (!triageSessionFlow.compareAndSet(session, filing)) return
+
         viewModelScope.launch {
-            taskRepository.moveTaskToFolder(task.id, folderId)
-            widgetRefresher.refreshAll()
+            val moved = try {
+                taskRepository.moveTaskToFolder(task.id, folderId)
+                true
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                false
+            }
+            val finished = if (moved) {
+                session.copy(setAsideTaskIds = session.setAsideTaskIds + task.id, failedFilingTaskId = null)
+            } else {
+                session.copy(failedFilingTaskId = task.id)
+            }
+            // A save can finish after the user has closed or reopened the deck.
+            triageSessionFlow.compareAndSet(filing, finished)
+            if (moved) widgetRefresher.refreshAll()
         }
     }
 

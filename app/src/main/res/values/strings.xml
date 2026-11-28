@@ -316,7 +316,13 @@
     <string name="triage_action_today">Today</string>
     <string name="triage_action_tomorrow">Tomorrow</string>
     <string name="triage_action_let_go">Let Go</string>
-    <string name="triage_gesture_hint">Swipe ↑ Today · → Tomorrow · ← Let Go · or file below</string>
+    <string name="triage_gesture_hint">Swipe ↑ Today · → Tomorrow · ← Let Go</string>
+    <string name="triage_reason_unfiled">Unfiled</string>
+    <string name="triage_reason_overdue">Overdue · %1$s</string>
+    <string name="triage_action_skip">Skip for now</string>
+    <string name="triage_session_done_title">This round is done</string>
+    <string name="triage_session_done_desc">Tasks still awaiting triage will appear next time you open it.</string>
+    <string name="triage_file_failed">Couldn’t move the task. Try again.</string>
     <string name="triage_file_to_folder">File directly into folder</string>
     <string name="triage_banner_prompt">%1$d items ready for 30s Triage</string>
     <string name="triage_start_short">Triage</string>

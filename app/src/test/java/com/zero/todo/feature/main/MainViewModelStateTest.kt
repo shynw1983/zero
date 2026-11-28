@@ -684,6 +684,84 @@ class MainViewModelStateTest {
     }
 
     @Test
+    fun `triage skip advances only within the open session`() = runBlocking {
+        val overdue = taskRepository.createTask(
+            "Overdue task",
+            dueDate = ZeroDateFormatter.startOfDayMillis(LocalDate.now().minusDays(1))
+        )
+        val unfiled = taskRepository.createTask("Inbox task")
+        val vm = newViewModel()
+
+        vm.openTriage()
+        withTimeout(5_000L) {
+            vm.uiState.first { it.triageSessionQueue.map(TaskItem::id) == listOf(overdue.id, unfiled.id) }
+        }
+        vm.triageSkip(overdue)
+        val afterSkip = withTimeout(5_000L) {
+            vm.uiState.first { it.triageSessionQueue.firstOrNull()?.id == unfiled.id }
+        }
+        assertEquals(2, afterSkip.triageQueue.size)
+        assertEquals(overdue, taskRepository.getTaskById(overdue.id))
+
+        vm.triageSkip(unfiled)
+        val sessionDone = withTimeout(5_000L) {
+            vm.uiState.first { it.isTriageOpen && it.triageSessionQueue.isEmpty() && it.triageQueue.size == 2 }
+        }
+        assertEquals(listOf(overdue.id, unfiled.id), sessionDone.triageQueue.map(TaskItem::id))
+        assertEquals(unfiled, taskRepository.getTaskById(unfiled.id))
+
+        vm.closeTriage()
+        vm.openTriage()
+        val reopened = withTimeout(5_000L) {
+            vm.uiState.first { it.isTriageOpen && it.triageSessionQueue.firstOrNull()?.id == overdue.id }
+        }
+        assertEquals(listOf(overdue.id, unfiled.id), reopened.triageSessionQueue.map(TaskItem::id))
+    }
+
+    @Test
+    fun `triage filing advances after success and leaves the overdue date intact`() = runBlocking {
+        val target = folderRepository.createFolder("Target")
+        val overdue = taskRepository.createTask(
+            "Overdue task",
+            dueDate = ZeroDateFormatter.startOfDayMillis(LocalDate.now().minusDays(1))
+        )
+        val unfiled = taskRepository.createTask("Inbox task")
+        val vm = newViewModel()
+
+        vm.openTriage()
+        withTimeout(5_000L) {
+            vm.uiState.first { it.triageSessionQueue.firstOrNull()?.id == overdue.id }
+        }
+        vm.triageMoveToFolder(overdue, "missing-folder")
+        val failed = withTimeout(5_000L) { vm.uiState.first { it.triageFilingFailed } }
+        assertEquals(overdue.id, failed.triageSessionQueue.first().id)
+        assertFalse(failed.isTriageFiling)
+
+        vm.triageMoveToFolder(overdue, target.id)
+        val filed = withTimeout(5_000L) {
+            vm.uiState.first { state ->
+                state.triageSessionQueue.firstOrNull()?.id == unfiled.id &&
+                    state.triageQueue.firstOrNull()?.folderId == target.id
+            }
+        }
+        assertFalse(filed.triageFilingFailed)
+        assertEquals(overdue.dueDate, filed.triageQueue.first().dueDate)
+
+        vm.triageMoveToFolder(unfiled, target.id)
+        val inboxFiled = withTimeout(5_000L) {
+            vm.uiState.first { it.triageQueue.map(TaskItem::id) == listOf(overdue.id) }
+        }
+        assertTrue(inboxFiled.triageSessionQueue.isEmpty())
+
+        vm.closeTriage()
+        vm.openTriage()
+        val reopened = withTimeout(5_000L) {
+            vm.uiState.first { it.isTriageOpen && it.triageSessionQueue.isNotEmpty() }
+        }
+        assertEquals(listOf(overdue.id), reopened.triageSessionQueue.map(TaskItem::id))
+    }
+
+    @Test
     fun `ZERO 2_0 NOW runway skip, first-step flow momentum, day budget, triage, and global tag delete work end-to-end`() = runBlocking {
         val todayMillis = ZeroDateFormatter.startOfDayMillis(LocalDate.now())
         val t1 = taskRepository.createTask("Write Q4 review", priority = TaskPriority.URGENT, dueDate = todayMillis)

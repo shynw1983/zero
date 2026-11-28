@@ -171,6 +171,7 @@ data class ZeroShellCallbacks(
     val onTriageScheduleToday: (TaskItem) -> Unit = {},
     val onTriageDeferTomorrow: (TaskItem) -> Unit = {},
     val onTriageMoveToFolder: (TaskItem, String) -> Unit = { _, _ -> },
+    val onTriageSkip: (TaskItem) -> Unit = {},
     val onCreateTag: (name: String, parentId: String?) -> Unit = { _, _ -> },
     val onToggleTagExpanded: (tagId: String, isExpanded: Boolean) -> Unit = { _, _ -> },
     val onRenameTag: (tagId: String, newName: String) -> Unit = { _, _ -> },
@@ -687,12 +688,17 @@ fun ZeroAdaptiveShell(
                 slideOutVertically(animationSpec = ZeroMotion.IntOffsetSpring) { it / 10 }
         ) {
             TriageDeckOverlay(
-                queue = uiState.triageQueue,
+                queue = uiState.triageSessionQueue,
+                hasRemainingTasks = uiState.triageQueue.isNotEmpty(),
+                currentDate = uiState.currentDate,
+                isFiling = uiState.isTriageFiling,
+                filingFailed = uiState.triageFilingFailed,
                 quickFolders = uiState.quickFolders,
                 folderBadgeById = uiState.folderBadgeById,
                 onScheduleToday = callbacks.onTriageScheduleToday,
                 onDeferTomorrow = callbacks.onTriageDeferTomorrow,
                 onMoveToFolder = callbacks.onTriageMoveToFolder,
+                onSkip = callbacks.onTriageSkip,
                 onDiscardTask = callbacks.onDeleteTask,
                 onDismiss = callbacks.onCloseTriage
             )
