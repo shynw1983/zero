@@ -26,7 +26,7 @@ import com.zero.todo.data.local.entity.TaskTagCrossRef
         TaskTagCrossRef::class,
         FocusSessionEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class ZeroDatabase : RoomDatabase() {
@@ -105,6 +105,12 @@ abstract class ZeroDatabase : RoomDatabase() {
                         "taskId TEXT NOT NULL PRIMARY KEY, jpeg BLOB NOT NULL, " +
                         "FOREIGN KEY(taskId) REFERENCES tasks(id) ON UPDATE NO ACTION ON DELETE CASCADE)"
                 )
+            }
+        }
+
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tasks ADD COLUMN projectStartMonth TEXT")
             }
         }
     }

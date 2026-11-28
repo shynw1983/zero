@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.BroadcastFrameClock
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Recomposer
 import androidx.compose.ui.Modifier
@@ -16,6 +17,7 @@ import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsOwner
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
@@ -24,6 +26,8 @@ import com.zero.todo.R
 import com.zero.todo.core.common.ZeroDateFormatter
 import com.zero.todo.core.designsystem.ZeroAccent
 import com.zero.todo.core.designsystem.ZeroTheme
+import com.zero.todo.domain.model.TaskItem
+import com.zero.todo.feature.tasklist.TaskCardTitleWithProjectMonth
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -40,6 +44,7 @@ import org.robolectric.shadows.ShadowChoreographer
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
@@ -75,6 +80,46 @@ class TaskPlanRowTest {
         }
     }
 
+    @Test
+    fun `project month stays to the right of the title when space permits`() {
+        checkProjectMonth(width = 320, fontScale = 1f, belowTitle = false)
+    }
+
+    @Test
+    @Config(qualifiers = "ja-w240dp-h780dp-mdpi")
+    fun `large project title keeps space in the narrow detail column`() {
+        checkProjectMonth(width = 240, fontScale = 1.8f, belowTitle = true)
+    }
+
+    private fun checkProjectMonth(width: Int, fontScale: Float, belowTitle: Boolean) {
+        val project = TaskItem(id = "project", title = "福岡新店の開店準備", projectStartMonth = YearMonth.of(2027, 1))
+        var edits = 0
+        withRow(width, fontScale, darkTheme = belowTitle, content = {
+            TaskCardTitleWithProjectMonth(project, checkNotNull(project.rootProjectStartMonth), enabled = true) {
+                edits++
+            }
+        }) { activity, semantics ->
+            val nodes = semantics.getAllSemanticsNodes(mergingEnabled = false)
+            val title = nodes.single {
+                it.config.getOrNull(SemanticsProperties.Text)?.any { label -> label.text == project.title } == true
+            }.boundsInRoot
+            val badge = nodes.single {
+                it.config.getOrNull(SemanticsProperties.ContentDescription) ==
+                    listOf(activity.getString(R.string.project_month_value, "2027/01"))
+            }
+            assertTrue(badge.boundsInRoot.height >= 44f)
+            assertTrue(badge.boundsInRoot.right <= width)
+            if (belowTitle) {
+                assertTrue(badge.boundsInRoot.top >= title.bottom)
+            } else {
+                assertTrue(badge.boundsInRoot.left >= title.right)
+                assertTrue(badge.boundsInRoot.top < title.bottom)
+            }
+            assertTrue(badge.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true)
+            assertEquals(1, edits)
+        }
+    }
+
     private fun checkRow(
         width: Int,
         fontScale: Float,
@@ -83,41 +128,8 @@ class TaskPlanRowTest {
         startMinute: Int?,
         expectedSummary: ComponentActivity.() -> String
     ) {
-        ShadowChoreographer.setPaused(true)
-        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-        val frameClock = BroadcastFrameClock()
-        val uiContext = Dispatchers.Main.immediate + frameClock
-        val recomposer = Recomposer(uiContext)
-        val job = CoroutineScope(uiContext).launch { recomposer.runRecomposeAndApplyChanges() }
-        try {
-            val activity = controller.get()
-            var edits = 0
-            val view = ComposeView(activity).apply {
-                setParentCompositionContext(recomposer)
-                setContent {
-                    CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
-                        ZeroTheme(darkTheme = darkTheme, accent = ZeroAccent.Sage, hapticsEnabled = false) {
-                            Column(Modifier.fillMaxWidth()) {
-                                TaskPlanRow(date, startMinute) { edits++ }
-                            }
-                        }
-                    }
-                }
-            }
-            activity.setContentView(view)
-            view.measure(
-                View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(780, View.MeasureSpec.EXACTLY)
-            )
-            view.layout(0, 0, width, 780)
-            val looper = shadowOf(Looper.getMainLooper())
-            repeat(10) {
-                looper.idleFor(Duration.ofMillis(16))
-                frameClock.sendFrame(SystemClock.uptimeMillis() * 1_000_000)
-                looper.idle()
-            }
-
-            val semantics = (view.getChildAt(0) as ViewRootForTest).semanticsOwner
+        var edits = 0
+        withRow(width, fontScale, darkTheme, content = { TaskPlanRow(date, startMinute) { edits++ } }) { activity, semantics ->
             val button = semantics.getAllSemanticsNodes(mergingEnabled = true).single {
                 it.config.getOrNull(SemanticsActions.OnClick) != null
             }
@@ -150,6 +162,51 @@ class TaskPlanRowTest {
             }
             assertTrue(button.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true)
             assertEquals(1, edits)
+        }
+    }
+
+    private fun withRow(
+        width: Int,
+        fontScale: Float,
+        darkTheme: Boolean,
+        content: @Composable () -> Unit,
+        check: (ComponentActivity, SemanticsOwner) -> Unit
+    ) {
+        ShadowChoreographer.setPaused(true)
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val frameClock = BroadcastFrameClock()
+        val uiContext = Dispatchers.Main.immediate + frameClock
+        val recomposer = Recomposer(uiContext)
+        val job = CoroutineScope(uiContext).launch { recomposer.runRecomposeAndApplyChanges() }
+        try {
+            val activity = controller.get()
+            val view = ComposeView(activity).apply {
+                setParentCompositionContext(recomposer)
+                setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
+                        ZeroTheme(darkTheme = darkTheme, accent = ZeroAccent.Sage, hapticsEnabled = false) {
+                            Column(Modifier.fillMaxWidth()) {
+                                content()
+                            }
+                        }
+                    }
+                }
+            }
+            activity.setContentView(view)
+            view.measure(
+                View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(780, View.MeasureSpec.EXACTLY)
+            )
+            view.layout(0, 0, width, 780)
+            val looper = shadowOf(Looper.getMainLooper())
+            repeat(10) {
+                looper.idleFor(Duration.ofMillis(16))
+                frameClock.sendFrame(SystemClock.uptimeMillis() * 1_000_000)
+                looper.idle()
+            }
+
+            val semantics = (view.getChildAt(0) as ViewRootForTest).semanticsOwner
+            check(activity, semantics)
         } finally {
             controller.pause().stop().destroy()
             job.cancel()

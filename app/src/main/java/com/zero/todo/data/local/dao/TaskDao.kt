@@ -287,6 +287,13 @@ interface TaskDao {
     @Update
     suspend fun updateTask(task: TaskEntity)
 
+    @Query("""
+        UPDATE tasks SET projectStartMonth = :month, updatedAt = :updatedAt
+        WHERE id = :taskId AND parentTaskId IS NULL AND isDeleted = 0
+          AND projectStartMonth IS NOT :month
+    """)
+    suspend fun updateProjectStartMonth(taskId: String, month: String?, updatedAt: Long)
+
     @Query(
         """
         UPDATE tasks

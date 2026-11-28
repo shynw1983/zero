@@ -116,6 +116,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 
@@ -182,6 +183,7 @@ fun TaskDetailPane(
     onSkipOccurrence: (TaskItem) -> Unit = {},
     onOpenAiBreakdown: (TaskItem) -> Unit = {},
     onPlanTask: (TaskItem, LocalDate?, Int?) -> Unit = { _, _, _ -> },
+    onSetProjectStartMonth: (TaskItem, YearMonth?) -> Unit = { _, _ -> },
     attachmentJpeg: ByteArray? = null,
     onStartTaskNow: (TaskItem) -> Unit = {},
     tagPathById: Map<String, String> = emptyMap(),
@@ -259,6 +261,7 @@ fun TaskDetailPane(
     var customRruleDraft by rememberSaveable(task.id) { mutableStateOf(task.recurrenceRule ?: "FREQ=DAILY;INTERVAL=2") }
     var showMiniCalendar by rememberSaveable(task.id) { mutableStateOf(false) }
     var showPlanDialog by rememberSaveable(task.id) { mutableStateOf(false) }
+    var showProjectMonthDialog by rememberSaveable(task.id, task.parentTaskId) { mutableStateOf(false) }
     val plannedDate = remember(task.plannedDate) {
         task.plannedDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
     }
@@ -478,6 +481,15 @@ fun TaskDetailPane(
                                         task, currentDate,
                                         task.plannedStartMinute.takeIf { task.plannedDate == currentDate.toString() }
                                     )
+                                }
+                            )
+                        }
+                        if (task.parentTaskId == null && task.rootProjectStartMonth == null) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.project_month_action)) },
+                                onClick = {
+                                    showTaskActions = false
+                                    showProjectMonthDialog = true
                                 }
                             )
                         }
@@ -1139,6 +1151,13 @@ fun TaskDetailPane(
                 }
             )
 
+            task.rootProjectStartMonth?.let { month ->
+                TaskProjectMonthRow(month) {
+                    haptics.reorderTick()
+                    showProjectMonthDialog = true
+                }
+            }
+
             // Recurrence Rule (RRULE) Section
             Column(
                 modifier = Modifier
@@ -1751,6 +1770,18 @@ fun TaskDetailPane(
 
             Spacer(modifier = Modifier.height(24.dp))
         }
+    }
+
+    if (showProjectMonthDialog && task.parentTaskId == null) {
+        TaskProjectMonthDialog(
+            task = task,
+            currentDate = currentDate,
+            onSave = { month ->
+                showProjectMonthDialog = false
+                onSetProjectStartMonth(task, month)
+            },
+            onDismiss = { showProjectMonthDialog = false }
+        )
     }
 
     if (showPlanDialog) {

@@ -77,6 +77,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.LocalDate
+import java.time.YearMonth
 import java.util.Locale
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -484,6 +485,41 @@ class MainViewModelStateTest {
         }
         assertEquals(1, stateAfter.smartViewCounts.overdue)
         collectJob.cancel()
+    }
+
+    @Test
+    fun `project months sort dated roots in the Vault and leave Today in its usual order`() = runBlocking<Unit> {
+        val ordinary = taskRepository.createTask("Ordinary task")
+        val older = taskRepository.createTask("Older project")
+        val newer = taskRepository.createTask("Newer project")
+        val vm = newViewModel()
+        val collectJob = launch(Dispatchers.Default) { vm.uiState.collect {} }
+        try {
+            vm.selectDestination(NavigationDestination.All)
+            vm.setProjectStartMonth(older, YearMonth.of(2026, 11))
+            vm.setProjectStartMonth(newer, YearMonth.of(2027, 1))
+            vm.setTaskSortMode(TaskSortMode.PROJECT_START_MONTH)
+
+            val sorted = withTimeout(5_000L) {
+                vm.uiState.first { state ->
+                    state.selectedDestination == NavigationDestination.All &&
+                        state.taskSortMode == TaskSortMode.PROJECT_START_MONTH &&
+                        state.tasks.count { it.rootProjectStartMonth != null } == 2
+                }
+            }
+            assertEquals(listOf(newer.id, older.id, ordinary.id), sorted.tasks.map { it.id })
+
+            vm.selectDestination(NavigationDestination.Today)
+            withTimeout(5_000L) {
+                vm.uiState.first { it.selectedDestination == NavigationDestination.Today && it.taskSortMode == TaskSortMode.MANUAL }
+            }
+            vm.selectDestination(NavigationDestination.All)
+            withTimeout(5_000L) {
+                vm.uiState.first { it.selectedDestination == NavigationDestination.All && it.taskSortMode == TaskSortMode.PROJECT_START_MONTH }
+            }
+        } finally {
+            collectJob.cancel()
+        }
     }
 
     @Test

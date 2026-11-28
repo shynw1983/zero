@@ -1,5 +1,6 @@
 package com.zero.todo.data.repository
 
+import com.zero.todo.core.common.ZeroDateFormatter
 import com.zero.todo.data.local.entity.FocusSessionEntity
 import com.zero.todo.data.local.entity.FolderEntity
 import com.zero.todo.data.local.entity.TagEntity
@@ -108,7 +109,8 @@ fun TaskEntity.toDomain(tags: List<TagItem> = emptyList()): TaskItem = TaskItem(
     recurrenceAnchor = recurrenceAnchor,
     plannedDate = plannedDate,
     plannedStartMinute = plannedStartMinute,
-    deferCount = deferCount
+    deferCount = deferCount,
+    projectStartMonth = ZeroDateFormatter.parseProjectMonth(projectStartMonth)
 )
 
 fun TaskWithTags.toDomain(): TaskItem = task.toDomain(
@@ -140,7 +142,8 @@ fun TaskItem.toEntity(): TaskEntity = TaskEntity(
     recurrenceAnchor = recurrenceAnchor,
     plannedDate = plannedDate,
     plannedStartMinute = plannedStartMinute,
-    deferCount = deferCount
+    deferCount = deferCount,
+    projectStartMonth = projectStartMonth?.toString()
 )
 
 fun FocusSessionEntity.toDomain(): FocusSession = FocusSession(

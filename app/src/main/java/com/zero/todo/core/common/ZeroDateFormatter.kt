@@ -4,6 +4,7 @@ import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -19,6 +20,13 @@ object ZeroDateFormatter {
 
     fun endOfDayExclusiveMillis(date: LocalDate, zoneId: ZoneId = ZoneId.systemDefault()): Long =
         date.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
+
+    fun formatProjectMonth(month: YearMonth, locale: Locale): String =
+        month.format(DateTimeFormatter.ofPattern("uuuu/MM", locale))
+
+    fun parseProjectMonth(value: String?): YearMonth? = value?.let {
+        runCatching { YearMonth.parse(it) }.getOrNull()?.takeIf { month -> month.year in 1..9999 }
+    }
 
     fun shortWeekday(dayOfWeek: DayOfWeek, locale: Locale = Locale.getDefault()): String {
         val lang = locale.language.lowercase(Locale.US)

@@ -50,5 +50,6 @@ data class TaskEntity(
     val recurrenceAnchor: Long? = null,
     val plannedDate: String? = null,
     val plannedStartMinute: Int? = null,
-    @ColumnInfo(defaultValue = "0") val deferCount: Int = 0
+    @ColumnInfo(defaultValue = "0") val deferCount: Int = 0,
+    val projectStartMonth: String? = null
 )

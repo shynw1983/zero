@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.map
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -186,6 +187,11 @@ class TaskRepositoryImpl @Inject constructor(
             completedAt = if (isCompleted) now else null,
             updatedAt = now
         )
+    }
+
+    override suspend fun setProjectStartMonth(taskId: String, month: YearMonth?) {
+        require(month == null || month.year in 1..9999)
+        taskDao.updateProjectStartMonth(taskId, month?.toString(), System.currentTimeMillis())
     }
 
     override suspend fun completeTask(taskId: String, today: LocalDate): List<TaskItem>? =

@@ -629,6 +629,13 @@
     <string name="restore_previous_unavailable">No local recovery point yet.</string>
     <string name="triage_more_folders">More folders</string>
     <string name="plan_task_title">Plan work</string>
+    <string name="project_month_title">Project start month</string>
+    <string name="project_month_action">Set project start month</string>
+    <string name="project_month_value">Project start month %1$s</string>
+    <string name="project_previous_year">Previous year</string>
+    <string name="project_next_year">Next year</string>
+    <string name="project_month_use_created">Use creation month</string>
+    <string name="sort_project_month">Project month</string>
     <string name="plan_unset">Not set</string>
     <string name="plan_date_label">Work date</string>
     <string name="plan_start_time_label">Start time</string>

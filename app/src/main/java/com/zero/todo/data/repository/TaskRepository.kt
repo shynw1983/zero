@@ -6,6 +6,7 @@ import com.zero.todo.domain.model.TaskPlacementChange
 import com.zero.todo.domain.model.TaskPriority
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
+import java.time.YearMonth
 
 data class TaskOccurrenceChange(val before: List<TaskItem>, val after: List<TaskItem>)
 
@@ -47,6 +48,7 @@ interface TaskRepository {
     ): TaskItem
 
     suspend fun updateTask(taskId: String, edit: (TaskItem) -> TaskItem): TaskItem?
+    suspend fun setProjectStartMonth(taskId: String, month: YearMonth?)
     suspend fun setTaskCompleted(taskId: String, isCompleted: Boolean)
     suspend fun completeTask(taskId: String, today: LocalDate = LocalDate.now()): List<TaskItem>?
     suspend fun skipTaskOccurrence(expected: TaskItem, today: LocalDate): TaskOccurrenceChange?

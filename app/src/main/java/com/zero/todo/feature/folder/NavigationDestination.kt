@@ -1,5 +1,7 @@
 package com.zero.todo.feature.folder
 
+import com.zero.todo.domain.model.TaskSortMode
+
 sealed interface NavigationDestination {
     data object Inbox : NavigationDestination
     data object Today : NavigationDestination
@@ -13,6 +15,14 @@ sealed interface NavigationDestination {
     data class TagView(val tagId: String) : NavigationDestination
 
     val showsTaskHierarchy: Boolean get() = this == Inbox || this == All || this is FolderView
+    val showsProjectStartMonths: Boolean get() = this == All || this is FolderView
+
+    fun taskSortMode(preferred: TaskSortMode): TaskSortMode =
+        if (preferred == TaskSortMode.PROJECT_START_MONTH && !showsProjectStartMonths) {
+            TaskSortMode.MANUAL
+        } else {
+            preferred
+        }
 
     fun toStorageKey(): String = when (this) {
         Inbox -> KEY_INBOX

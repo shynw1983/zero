@@ -90,7 +90,9 @@ import com.zero.todo.domain.model.TaskSwipeActions
 import com.zero.todo.feature.folder.IncludeSubfoldersPill
 import com.zero.todo.feature.folder.NavigationDestination
 import com.zero.todo.feature.now.DayCapacityRuler
+import com.zero.todo.feature.taskdetail.TaskProjectMonthDialog
 import java.time.LocalDate
+import java.time.YearMonth
 
 @Composable
 fun TaskListPane(
@@ -140,6 +142,7 @@ fun TaskListPane(
     onToggleSearch: (Boolean) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onSetSortMode: (TaskSortMode) -> Unit,
+    onSetProjectStartMonth: (TaskItem, YearMonth?) -> Unit = { _, _ -> },
     onPlanOverdueForToday: () -> Unit,
     onOpenTriage: () -> Unit,
     onSelectTag: (String) -> Unit,
@@ -180,6 +183,24 @@ fun TaskListPane(
     var showBatch by rememberSaveable { mutableStateOf(false) }
     var openSavedFilter by rememberSaveable { mutableStateOf(false) }
     var showWeekReview by rememberSaveable { mutableStateOf(false) }
+    var editingProjectMonthId by rememberSaveable(selectedDestination.toStorageKey()) { mutableStateOf<String?>(null) }
+    val onEditProjectMonth: ((TaskItem) -> Unit)? = if (selectedDestination.showsProjectStartMonths) {
+        { task -> editingProjectMonthId = task.id }
+    } else null
+    val projectMonthTask = editingProjectMonthId?.let { id ->
+        tasks.firstOrNull { it.id == id && it.rootProjectStartMonth != null }
+    }
+    projectMonthTask?.let { task ->
+        TaskProjectMonthDialog(
+            task = task,
+            currentDate = currentDate,
+            onSave = { month ->
+                editingProjectMonthId = null
+                onSetProjectStartMonth(task, month)
+            },
+            onDismiss = { editingProjectMonthId = null }
+        )
+    }
     if (showBatch) {
         VaultBatchDialog(
             scheduleNowMillis = scheduleNowMillis,
@@ -392,7 +413,9 @@ fun TaskListPane(
                                 )
                             }
                             DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
-                                TaskSortMode.entries.forEach { mode ->
+                                TaskSortMode.entries.filter { mode ->
+                                    selectedDestination.taskSortMode(mode) == mode
+                                }.forEach { mode ->
                                     DropdownMenuItem(
                                         text = { Text(stringResource(mode.labelRes)) },
                                         trailingIcon = {
@@ -812,6 +835,7 @@ fun TaskListPane(
                             onSelectTask = onSelectTask,
                             onOpenTaskActions = onOpenTaskActions,
                             onTagClick = onSelectTag,
+                            onEditProjectMonth = onEditProjectMonth,
                             reorderEnabled = reorderEnabled,
                             onReorderDragStart = {
                                 val measured = lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == task.id }
@@ -927,6 +951,7 @@ fun TaskListPane(
                                     onSelectTask = onSelectTask,
                                     onOpenTaskActions = onOpenTaskActions,
                                     onTagClick = onSelectTag,
+                                    onEditProjectMonth = onEditProjectMonth,
                                     modifier = Modifier.animateItem(placementSpec = ZeroMotion.IntOffsetSpring)
                                         .padding(start = taskIndent(row.depth))
                                 )

@@ -629,6 +629,13 @@
     <string name="restore_previous_unavailable">로컬 복원 지점이 아직 없습니다.</string>
     <string name="triage_more_folders">폴더 더 보기</string>
     <string name="plan_task_title">할 일 계획</string>
+    <string name="project_month_title">프로젝트 시작 연월</string>
+    <string name="project_month_action">프로젝트 시작 연월 설정</string>
+    <string name="project_month_value">프로젝트 시작 연월 %1$s</string>
+    <string name="project_previous_year">이전 연도</string>
+    <string name="project_next_year">다음 연도</string>
+    <string name="project_month_use_created">생성한 달 사용</string>
+    <string name="sort_project_month">프로젝트 연월</string>
     <string name="plan_unset">미설정</string>
     <string name="plan_date_label">예정일</string>
     <string name="plan_start_time_label">시작 시간</string>

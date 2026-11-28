@@ -629,6 +629,13 @@
     <string name="restore_previous_unavailable">復元ポイントはまだありません。</string>
     <string name="triage_more_folders">他のフォルダ</string>
     <string name="plan_task_title">作業予定</string>
+    <string name="project_month_title">プロジェクト開始年月</string>
+    <string name="project_month_action">プロジェクト開始年月を設定</string>
+    <string name="project_month_value">プロジェクト開始年月 %1$s</string>
+    <string name="project_previous_year">前年</string>
+    <string name="project_next_year">翌年</string>
+    <string name="project_month_use_created">作成月を使う</string>
+    <string name="sort_project_month">開始年月順</string>
     <string name="plan_unset">未設定</string>
     <string name="plan_date_label">予定日</string>
     <string name="plan_start_time_label">開始時刻</string>

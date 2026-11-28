@@ -29,6 +29,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.ZoneId
+import java.time.YearMonth
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -236,16 +237,41 @@ class ZeroBackupManagerTest {
     }
 
     @Test
+    fun `project month survives a backup and reparenting without becoming editable on a child`() = runBlocking {
+        val parent = taskRepository.createTask("Parent")
+        val planned = taskRepository.createTask("Launch", dueDate = 1_800_000_000_000L)
+        val start = YearMonth.of(2027, 1)
+
+        taskRepository.setProjectStartMonth(planned.id, start)
+        assertEquals(start, taskRepository.getTaskById(planned.id)?.rootProjectStartMonth)
+        assertTrue(taskRepository.moveTaskUnderParent(planned.id, parent.id))
+        taskRepository.setProjectStartMonth(planned.id, YearMonth.of(2028, 4))
+
+        val backup = backupManager.exportJson()
+        assertEquals(7, JSONObject(backup).getInt("schemaVersion"))
+        backupManager.importJson(backup)
+        val child = checkNotNull(taskRepository.getTaskById(planned.id))
+        assertEquals(start, child.projectStartMonth)
+        assertEquals(null, child.rootProjectStartMonth)
+        assertEquals(planned.dueDate, child.dueDate)
+        assertEquals(start, taskRepository.promoteSubtaskToTopLevel(planned.id)?.rootProjectStartMonth)
+        taskRepository.setProjectStartMonth(planned.id, null)
+        assertEquals(null, taskRepository.getTaskById(planned.id)?.projectStartMonth)
+    }
+
+    @Test
     fun `older backups can omit place data and a complete empty backup can replace tasks`() = runBlocking {
         val emptyBackup = backupManager.exportJson()
         val task = taskRepository.createTask("Legacy task")
         val currentBackup = backupManager.exportJson()
 
-        for (version in 1..2) {
+        for (version in listOf(1, 2, 6)) {
             val legacyBackup = JSONObject(currentBackup).apply {
                 put("schemaVersion", version)
                 remove("tagPlaces")
                 getJSONArray("tasks").getJSONObject(0).remove("placeTriggerOverride")
+                if (version == 6) put("tagPlaces", JSONArray())
+                getJSONArray("tasks").getJSONObject(0).remove("projectStartMonth")
             }.toString()
             assertEquals(1, backupManager.importJson(legacyBackup).tasksCount)
             assertEquals(task, taskRepository.getTaskById(task.id))

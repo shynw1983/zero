@@ -153,6 +153,7 @@ import com.zero.todo.feature.trash.TrashPane
 import com.zero.todo.feature.triage.TriageDeckOverlay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.YearMonth
 
 data class ZeroShellCallbacks(
     val onSetWorkspaceMode: (WorkspaceMode) -> Unit = {},
@@ -175,6 +176,7 @@ data class ZeroShellCallbacks(
     val onTriageMoveToFolder: (TaskItem, String?) -> Unit = { _, _ -> },
     val onTriageSkip: (TaskItem) -> Unit = {},
     val onPlanTask: (TaskItem, LocalDate?, Int?) -> Unit = { _, _, _ -> },
+    val onSetProjectStartMonth: (TaskItem, YearMonth?) -> Unit = { _, _ -> },
     val onStartTaskNow: (TaskItem) -> Unit = {},
     val onSaveVaultFilter: (String) -> Unit = {},
     val onBatchMove: suspend (List<String>, String?) -> Unit = { _, _ -> },
@@ -1259,6 +1261,7 @@ private fun CenterWorkspacePane(
                 onToggleSearch = callbacks.onToggleSearch,
                 onSearchQueryChange = callbacks.onSearchQueryChange,
                 onSetSortMode = callbacks.onSetTaskSortMode,
+                onSetProjectStartMonth = callbacks.onSetProjectStartMonth,
                 onPlanOverdueForToday = callbacks.onPlanOverdueForToday,
                 onOpenTriage = callbacks.onOpenTriage,
                 onSelectTag = { tagId -> callbacks.onSelectDestination(NavigationDestination.TagView(tagId)) },
@@ -1353,6 +1356,7 @@ private fun BoundTaskDetailPane(
         onToggleComplete = callbacks.onToggleTaskComplete,
         onStartFocus = { task, mode -> callbacks.onStartFocus(task, mode) },
         onPlanTask = callbacks.onPlanTask,
+        onSetProjectStartMonth = callbacks.onSetProjectStartMonth,
         onStartTaskNow = callbacks.onStartTaskNow,
         onMoveTaskToFolder = callbacks.onMoveTaskToFolder,
         onUpdateTitleAndDescription = callbacks.onUpdateTaskTitleAndDescription,

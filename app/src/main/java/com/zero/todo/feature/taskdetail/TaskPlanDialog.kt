@@ -69,7 +69,7 @@ internal fun TaskPlanRow(
         time == null -> dateLabel
         else -> stringResource(R.string.plan_date_and_time, dateLabel, time.format(planTimeFormatter(locale)))
     }
-    TaskPlanField(
+    TaskDetailValueRow(
         icon = Icons.Rounded.CalendarMonth,
         label = stringResource(R.string.plan_task_title),
         value = summary,
@@ -140,7 +140,7 @@ fun TaskPlanDialog(
                     .background(colors.surface)
                     .hairlineBorder(shape = ZeroSmallShape)
             ) {
-                TaskPlanField(
+                TaskDetailValueRow(
                     icon = Icons.Rounded.CalendarMonth,
                     label = stringResource(R.string.plan_date_label),
                     value = formatPlanDate(date, locale),
@@ -151,7 +151,7 @@ fun TaskPlanDialog(
                         }, date.year, date.monthValue - 1, date.dayOfMonth).show()
                     }
                 )
-                TaskPlanField(
+                TaskDetailValueRow(
                     icon = Icons.Rounded.Schedule,
                     label = stringResource(R.string.plan_start_time_label),
                     value = timeSummary,
@@ -219,7 +219,7 @@ fun TaskPlanDialog(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TaskPlanField(
+internal fun TaskDetailValueRow(
     icon: ImageVector,
     label: String,
     value: String,

@@ -166,7 +166,7 @@ class TagTreeAndHierarchyTest {
     }
 
     @Test
-    fun `v5 database migrates through v7 and keeps tag data and alphabetical fallback`() {
+    fun `v5 database migrates through v8 and keeps tag and task data`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "zero_tag_sort_migration.db"
         val schema = File("schemas/com.zero.todo.data.local.ZeroDatabase/5.json")
@@ -190,10 +190,15 @@ class TagTreeAndHierarchyTest {
                     "INSERT INTO tags (id, name, isExpanded, isPlaceTag, placeTriggerMode, createdAt, updatedAt, isDeleted) " +
                         "VALUES ('legacy', 'Office', 1, 1, 'EXIT', 1, 1, 0)"
                 )
+                sqlite.execSQL(
+                    "INSERT INTO tasks (id, title, description, priority, isCompleted, isAllDay, firstStepCompleted, " +
+                        "sortOrder, createdAt, updatedAt, isDeleted) " +
+                        "VALUES ('old-task', 'Existing task', '', 4, 0, 1, 0, 0, 1, 1, 0)"
+                )
                 sqlite.version = 5
             }
             val migrated = Room.databaseBuilder(context, ZeroDatabase::class.java, name)
-                .addMigrations(ZeroDatabase.MIGRATION_5_6, ZeroDatabase.MIGRATION_6_7)
+                .addMigrations(ZeroDatabase.MIGRATION_5_6, ZeroDatabase.MIGRATION_6_7, ZeroDatabase.MIGRATION_7_8)
                 .allowMainThreadQueries()
                 .build()
             try {
@@ -201,6 +206,9 @@ class TagTreeAndHierarchyTest {
                 assertEquals("Office", tag.name)
                 assertEquals("EXIT", tag.placeTriggerMode)
                 assertEquals(null, tag.sortOrder)
+                val task = runBlocking { checkNotNull(migrated.taskDao().getTaskById("old-task")) }
+                assertEquals("Existing task", task.title)
+                assertEquals(null, task.projectStartMonth)
             } finally {
                 migrated.close()
             }

@@ -98,6 +98,7 @@ import kotlinx.coroutines.flow.update
 import com.zero.todo.domain.model.TagTreeBuilder
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import javax.inject.Inject
 
@@ -654,7 +655,8 @@ class MainViewModel @Inject constructor(
             rawTasks
         }
 
-        val sortedTasks = applyTaskSort(effectiveTasks, ui.preferences.taskSortMode)
+        val effectiveSortMode = nav.destination.taskSortMode(ui.preferences.taskSortMode)
+        val sortedTasks = applyTaskSort(effectiveTasks, effectiveSortMode)
         val parsed = QuickInputParser.parse(ui.quickInputText)
         val suggestions = buildFolderSuggestions(nav.folderTree, parsed.activeFolderQuery)
 
@@ -743,7 +745,7 @@ class MainViewModel @Inject constructor(
             deletedTasks = searchTrash.deletedTasks,
             searchQuery = searchTrash.searchQuery,
             isSearchOpen = searchTrash.isSearchOpen,
-            taskSortMode = ui.preferences.taskSortMode,
+            taskSortMode = effectiveSortMode,
             calendarSelectedDate = nav.calendarSelectedDate,
             calendarViewMode = nav.calendarViewMode,
             selectedTaskId = selectedTaskId,
@@ -794,7 +796,7 @@ class MainViewModel @Inject constructor(
         taskSwipeActions = prefs.taskSwipeActions,
         hapticsEnabled = prefs.hapticsEnabled,
         appLanguage = prefs.appLanguage,
-        taskSortMode = prefs.taskSortMode,
+        taskSortMode = NavigationDestination.fromStorageKey(destinationKeyFlow.value).taskSortMode(prefs.taskSortMode),
         folderPathDisplayMode = prefs.folderPathDisplayMode,
         priorityDisplayStyle = prefs.priorityDisplayStyle,
         notificationPreferences = prefs.notifications,
@@ -880,6 +882,9 @@ class MainViewModel @Inject constructor(
             TaskSortMode.CREATED_DESC -> tasks.sortedWith(
                 compareBy<TaskItem>({ it.isCompleted })
                     .thenByDescending { it.createdAt }
+            )
+            TaskSortMode.PROJECT_START_MONTH -> tasks.sortedWith(
+                compareByDescending<TaskItem> { it.rootProjectStartMonth }
             )
         }
     }
@@ -1135,6 +1140,12 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch {
             saveTaskPlan(task.id, date, startMinute)
             widgetRefresher.refreshAll()
+        }
+    }
+
+    fun setProjectStartMonth(task: TaskItem, month: YearMonth?) {
+        viewModelScope.launch {
+            taskRepository.setProjectStartMonth(task.id, month)
         }
     }
 
@@ -1759,10 +1770,11 @@ class MainViewModel @Inject constructor(
     }
 
     fun reorderTask(task: TaskItem, parentTaskId: String?, beforeTaskId: String?) {
-        if (userPreferencesRepository.preferences.value.taskSortMode != TaskSortMode.MANUAL) return
         if (searchOpenFlow.value && searchQueryFlow.value.isNotBlank()) return
         val dest = NavigationDestination.fromStorageKey(destinationKeyFlow.value)
-        if (!dest.showsTaskHierarchy) return
+        if (!dest.showsTaskHierarchy ||
+            dest.taskSortMode(userPreferencesRepository.preferences.value.taskSortMode) != TaskSortMode.MANUAL
+        ) return
         val acrossFolders = dest == NavigationDestination.All ||
             (dest is NavigationDestination.FolderView && includeSubfoldersFlow.value)
         val targetFolderId = (dest as? NavigationDestination.FolderView)?.folderId

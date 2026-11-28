@@ -524,6 +524,7 @@ class ZeroBackupManager @Inject constructor(
         put("plannedDate", plannedDate ?: JSONObject.NULL)
         put("plannedStartMinute", plannedStartMinute ?: JSONObject.NULL)
         put("deferCount", deferCount)
+        put("projectStartMonth", projectStartMonth ?: JSONObject.NULL)
     }
 
     private fun JSONObject.toTaskEntity(): TaskEntity = TaskEntity(
@@ -558,7 +559,8 @@ class ZeroBackupManager @Inject constructor(
             runCatching { java.time.LocalDate.parse(it) }.isSuccess
         },
         plannedStartMinute = optNullableInt("plannedStartMinute")?.takeIf { it in 0..1439 },
-        deferCount = optInt("deferCount", 0).coerceAtLeast(0)
+        deferCount = optInt("deferCount", 0).coerceAtLeast(0),
+        projectStartMonth = ZeroDateFormatter.parseProjectMonth(optNullableString("projectStartMonth"))?.toString()
     )
 
     private fun TagEntity.toJson(): JSONObject = JSONObject().apply {
@@ -660,6 +662,6 @@ class ZeroBackupManager @Inject constructor(
         if (isNull(key) || !has(key)) null else optInt(key)
 
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 6
+        const val CURRENT_SCHEMA_VERSION = 7
     }
 }

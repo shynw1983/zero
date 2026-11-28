@@ -1,5 +1,7 @@
 package com.zero.todo.domain.model
 
+import java.time.YearMonth
+
 enum class TaskPriority(val value: Int) {
     URGENT(1),
     HIGH(2),
@@ -38,8 +40,12 @@ data class TaskItem(
     val recurrenceAnchor: Long? = null,
     val plannedDate: String? = null,
     val plannedStartMinute: Int? = null,
-    val deferCount: Int = 0
-)
+    val deferCount: Int = 0,
+    val projectStartMonth: YearMonth? = null
+) {
+    val rootProjectStartMonth: YearMonth?
+        get() = projectStartMonth.takeIf { parentTaskId == null }
+}
 
 enum class PlaceTriggerMode(val storageValue: String) {
     ENTER("ENTER"),

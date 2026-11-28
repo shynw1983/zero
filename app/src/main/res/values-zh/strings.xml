@@ -629,6 +629,13 @@
     <string name="restore_previous_unavailable">还没有本机恢复点。</string>
     <string name="triage_more_folders">更多文件夹</string>
     <string name="plan_task_title">计划执行</string>
+    <string name="project_month_title">项目起始年月</string>
+    <string name="project_month_action">设置项目起始年月</string>
+    <string name="project_month_value">项目起始年月 %1$s</string>
+    <string name="project_previous_year">上一年</string>
+    <string name="project_next_year">下一年</string>
+    <string name="project_month_use_created">使用创建月份</string>
+    <string name="sort_project_month">项目年月</string>
     <string name="plan_unset">未设置</string>
     <string name="plan_date_label">计划日期</string>
     <string name="plan_start_time_label">开始时间</string>

@@ -208,6 +208,7 @@ fun ZeroAppRoot(
             onTriageMoveToFolder = viewModel::triageMoveToFolder,
             onTriageSkip = viewModel::triageSkip,
             onPlanTask = viewModel::planTask,
+            onSetProjectStartMonth = viewModel::setProjectStartMonth,
             onStartTaskNow = viewModel::startTaskNow,
             onSaveVaultFilter = viewModel::saveVaultFilter,
             onBatchMove = viewModel::moveVaultTasks,

@@ -19,15 +19,18 @@ import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
@@ -63,6 +66,9 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
@@ -91,6 +97,7 @@ import com.zero.todo.domain.model.TaskSwipeActions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import java.time.YearMonth
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
@@ -131,6 +138,7 @@ fun AntiMisclickTaskCard(
     onSelectTask: (TaskItem) -> Unit,
     onOpenTaskActions: ((TaskItem) -> Unit)? = null,
     onTagClick: ((tagId: String) -> Unit)? = null,
+    onEditProjectMonth: ((TaskItem) -> Unit)? = null,
     reorderEnabled: Boolean = false,
     onReorderDragStart: () -> Unit = {},
     onReorderDragDelta: (Float) -> Unit = {},
@@ -142,6 +150,7 @@ fun AntiMisclickTaskCard(
     val tabular = ZeroTheme.tabularTypography
     val haptics = rememberZeroHaptics()
     val scope = rememberCoroutineScope()
+    val projectMonth = task.rootProjectStartMonth
 
     val currentTask by rememberUpdatedState(task)
     val scrollingLocked by rememberUpdatedState(isListScrolling)
@@ -446,18 +455,25 @@ fun AntiMisclickTaskCard(
                             }
                         }
                     )
-                    .padding(vertical = 12.dp, horizontal = 4.dp),
+                    .padding(
+                        vertical = if (projectMonth != null && onEditProjectMonth != null) 6.dp else 12.dp,
+                        horizontal = 4.dp
+                    ),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(
-                    text = task.title,
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None
-                    ),
-                    color = if (task.isCompleted) colors.textMuted else colors.textPrimary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (projectMonth != null && onEditProjectMonth != null) {
+                    TaskCardTitleWithProjectMonth(
+                        task = task,
+                        month = projectMonth,
+                        enabled = !isListScrolling && !isDragging,
+                        onEdit = {
+                            haptics.reorderTick()
+                            onEditProjectMonth(task)
+                        }
+                    )
+                } else {
+                    TaskCardTitle(task)
+                }
 
                 if (showPlanLabel && task.plannedDate != null) {
                     val locale = LocalConfiguration.current.locales[0]
@@ -615,6 +631,76 @@ fun AntiMisclickTaskCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TaskCardTitle(task: TaskItem, modifier: Modifier = Modifier) {
+    val colors = ZeroTheme.colors
+    Text(
+        text = task.title,
+        style = MaterialTheme.typography.bodyLarge.copy(
+            textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None
+        ),
+        color = if (task.isCompleted) colors.textMuted else colors.textPrimary,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+    )
+}
+
+@Composable
+internal fun TaskCardTitleWithProjectMonth(
+    task: TaskItem,
+    month: YearMonth,
+    enabled: Boolean,
+    onEdit: () -> Unit
+) {
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth >= 156.dp * fontScale.coerceAtLeast(1f)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TaskCardTitle(task, Modifier.weight(1f))
+                ProjectMonthBadge(month, enabled, onEdit)
+            }
+        } else {
+            Column(Modifier.fillMaxWidth()) {
+                TaskCardTitle(task)
+                ProjectMonthBadge(month, enabled, onEdit, Modifier.align(Alignment.End))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProjectMonthBadge(
+    month: YearMonth,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val label = ZeroDateFormatter.formatProjectMonth(month, LocalConfiguration.current.locales[0])
+    val description = stringResource(R.string.project_month_value, label)
+    Box(
+        modifier = modifier
+            .widthIn(min = 44.dp)
+            .heightIn(min = 44.dp)
+            .clip(ZeroSmallShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description }
+            .padding(horizontal = 6.dp),
+        contentAlignment = Alignment.CenterEnd
+    ) {
+        Text(
+            text = label,
+            style = ZeroTheme.tabularTypography.dateCompact,
+            color = ZeroTheme.colors.textMuted,
+            maxLines = 1
+        )
     }
 }
 
