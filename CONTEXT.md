@@ -9,7 +9,7 @@
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.19.4`（`versionCode = 58`）。发布提交使用 `git rev-parse 'v2.19.4^{commit}'` 查询，当前分支 HEAD 使用 `git rev-parse --short HEAD` 查询。
+* **当前发布版本**：`v2.20.0`（`versionCode = 59`）。发布提交使用 `git rev-parse 'v2.20.0^{commit}'` 查询，当前分支 HEAD 使用 `git rev-parse --short HEAD` 查询。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -18,7 +18,7 @@
     --no-daemon --max-workers=4 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m"
   ```
   * v2.19.0 完整构建约 14 分钟，含 Mapbox SDK、R8 和资源压缩。发布构建使用 `--no-daemon` 和 4G 堆。
-  * 测试结果汇总：解析 `app/build/test-results/testDebugUnitTest/TEST-*.xml`（v2.19.4 基线：`TESTS=147 ERRORS=0 FAILURES=0 SKIPPED=0`）。
+  * 测试结果汇总：解析 `app/build/test-results/testDebugUnitTest/TEST-*.xml`（v2.20.0 基线：`TESTS=152 ERRORS=0 FAILURES=0 SKIPPED=0`）。
   * Android SDK：`/Users/wushengyin/Library/Android/sdk`。
 
 ## 2. 核心目录与关键文件（无需扫盘，直接定位）
@@ -71,8 +71,8 @@
 * [x] **v2.20.0 收集与整理**：支持普通系统分享、组合筛选、批量改期/移动/加标签、本周回顾、整理页完整文件夹和撤销放弃。优先级看板、状态栏和地图触控同步调整。
 
 ## 4. 当前进度与待解决问题
-* **当前进度**：v2.19.4 已发布到 GitHub Release 和 App Labs。147 项测试通过，新增回归覆盖本轮跳过、关闭重开、归类失败及逾期日期保留。APK 签名与 v2.19.3 一致，16 KB ZIP 对齐通过。公开 APK 返回 HTTP 200，内容与本地逐字节一致，门户 SHA-256 已核对。
-* **发布记录**：应用标签 `v2.19.4` 指向 `146f246`，APK 为 95,951,934 字节。App Labs 生产部署来自 `shynw1983/app-hub` 的 `a84ed95`，Vercel 状态 `READY`。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.19.4) · [App Labs](https://app-hub-eight-flax.vercel.app)
+* **当前进度**：v2.20.0 已发布到 GitHub Release 和 App Labs。152 项测试通过，覆盖旧库迁移、含附件的备份回退、关闭提醒、月末循环、独立计划和专注重开。两份 APK 的应用代码与资源相同，签名与 v2.19.4 一致，16 KB ZIP 对齐通过。GitHub 和门户的两个 SHA-256 均已核对。
+* **发布记录**：应用标签 `v2.20.0` 指向 `738c1ba`，ARM64 为 28,395,926 字节，通用版为 96,056,962 字节。App Labs 生产部署来自 `shynw1983/app-hub` 的 `821a68b`，Vercel 状态 `READY`。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.20.0) · [App Labs](https://app-hub-eight-flax.vercel.app)
 * **当前涉及的核心文件**：
   * `data/backup/ZeroBackupManager.kt`、`feature/settings/SettingsOverlay.kt`（恢复差异预览、确认和设备恢复点）。
   * `domain/model/TaskItem.kt`、`data/local/ZeroDatabase.kt`、`data/repository/TaskRepositoryImpl.kt`、`core/common/RecurrenceRule.kt`（提醒开关、循环锚点、计划日期及时间块）。
