@@ -9,7 +9,7 @@
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.22.0`（`versionCode = 66`）。发布提交使用 `git rev-parse 'v2.22.0^{commit}'` 查询，当前分支 HEAD 使用 `git rev-parse --short HEAD` 查询。
+* **当前发布版本**：`v2.22.1`（`versionCode = 67`）。发布提交使用 `git rev-parse 'v2.22.1^{commit}'` 查询，当前分支 HEAD 使用 `git rev-parse --short HEAD` 查询。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -18,7 +18,7 @@
     --no-daemon --max-workers=4 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m"
   ```
   * v2.19.0 完整构建约 14 分钟，含 Mapbox SDK、R8 和资源压缩。发布构建使用 `--no-daemon` 和 4G 堆。
-  * 测试结果汇总：解析 `app/build/test-results/testDebugUnitTest/TEST-*.xml`（v2.22.0，`TESTS=183 ERRORS=0 FAILURES=0 SKIPPED=0`）。
+  * 测试结果汇总：解析 `app/build/test-results/testDebugUnitTest/TEST-*.xml`（v2.22.1，`TESTS=186 ERRORS=0 FAILURES=0 SKIPPED=0`）。
   * Android SDK：`/Users/wushengyin/Library/Android/sdk`。
 
 ## 2. 核心目录与关键文件（无需扫盘，直接定位）
@@ -83,8 +83,8 @@
 * [x] **v2.22.1 地图设置层级**：Google、Mapbox 和高德固定在同一组。选择供应商只更改默认项。Mapbox 和高德使用相同的独立配置入口，并将区域自动切换放在单独的一行。
 
 ## 4. 当前进度与待解决问题
-* **当前进度**：v2.22.1 地图设置布局已更新，正在通过日语窄屏和展开屏用例验证。继续使用 Room 8 和备份 v7。
-* **发布记录**：应用标签 `v2.22.0` 指向 `1b26a71`，ARM64 为 73,147,594 字节，通用版为 164,942,425 字节。App Labs 生产部署来自 `shynw1983/app-hub` 的 `bf48253`，Vercel 状态 `READY`。GitHub 和门户的 SHA-256 均已核对，两个公网链接均可下载。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.22.0) · [App Labs](https://app-hub-eight-flax.vercel.app)
+* **当前进度**：v2.22.1 已发布，186 项测试通过。已查看日语窄屏大字号及配置页渲染，并验证展开屏保存、返回和同级排列。两包沿用上一版签名，通过 16 KB 对齐验证。继续使用 Room 8 和备份 v7。
+* **发布记录**：应用标签 `v2.22.1` 指向 `757fb63`，ARM64 为 73,166,094 字节，通用版为 164,960,925 字节。App Labs 生产部署来自 `shynw1983/app-hub` 的 `dd0fc00`，Vercel 状态 `READY`。GitHub 和门户的 SHA-256 均已核对，两个公网链接均可下载。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.22.1) · [App Labs](https://app-hub-eight-flax.vercel.app)
 * **当前涉及的核心文件**：
   * `feature/execute/AtlasMapSettingsSheet.kt`（地图选择和独立配置页）；回归测试 `feature/execute/AtlasMapSettingsLayoutTest.kt`（日语窄屏、大字号、配置保存及系统返回）。
   * `feature/execute/AtlasMapSettingsSheet.kt`、`domain/model/AtlasMapSettings.kt`、`data/preferences/UserPreferencesRepository.kt`（全局偏好与原 Key 兼容）；`feature/settings/SettingsOverlay.kt`、`feature/execute/AtlasThemeView.kt`、`MapNavigation.kt`（入口和导航）。
