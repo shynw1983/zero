@@ -9,7 +9,7 @@
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **本轮版本**：`v2.20.4`（`versionCode = 63`）。发布提交使用 `git rev-parse 'v2.20.4^{commit}'` 查询，当前分支 HEAD 使用 `git rev-parse --short HEAD` 查询。
+* **当前发布版本**：`v2.20.4`（`versionCode = 63`）。发布提交使用 `git rev-parse 'v2.20.4^{commit}'` 查询，当前分支 HEAD 使用 `git rev-parse --short HEAD` 查询。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -18,7 +18,7 @@
     --no-daemon --max-workers=4 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m"
   ```
   * v2.19.0 完整构建约 14 分钟，含 Mapbox SDK、R8 和资源压缩。发布构建使用 `--no-daemon` 和 4G 堆。
-  * 测试结果汇总：解析 `app/build/test-results/testDebugUnitTest/TEST-*.xml`（v2.20.3：`TESTS=166 ERRORS=0 FAILURES=0 SKIPPED=0`）。
+  * 测试结果汇总：解析 `app/build/test-results/testDebugUnitTest/TEST-*.xml`（v2.20.4：`TESTS=169 ERRORS=0 FAILURES=0 SKIPPED=0`）。
   * Android SDK：`/Users/wushengyin/Library/Android/sdk`。
 
 ## 2. 核心目录与关键文件（无需扫盘，直接定位）
@@ -77,8 +77,8 @@
 * [x] **v2.20.4 任务详情作业计划**：将作业计划移出截止日和通知卡，采用 ZERO 的细边框、等宽日期和可点击信息行。详情和日历共用的编辑弹窗沿用相同的样式，保留日期、时段与清除操作。
 
 ## 4. 当前进度与待解决问题
-* **当前进度**：v2.20.4 已调整任务详情与日历的作业计划界面，新增未设置、已设日期与时段，以及窄栏大字号的排版测试。
-* **发布记录**：应用标签 `v2.20.3` 指向 `19a4367`，ARM64 为 72,965,350 字节，通用版为 164,760,181 字节。App Labs 生产部署来自 `shynw1983/app-hub` 的 `6497823`，Vercel 状态 `READY`。GitHub 和门户的 SHA-256 均已核对，两个公网链接均可下载。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.20.3) · [App Labs](https://app-hub-eight-flax.vercel.app)
+* **当前进度**：v2.20.4 已发布。169 项测试通过，新增日语未设置、已设日期与时段、240dp 窄栏大字号布局检查。两包沿用上一版签名，16 KB 对齐检查通过。
+* **发布记录**：应用标签 `v2.20.4` 指向 `cc07e1e`，ARM64 为 72,966,882 字节，通用版为 164,761,713 字节。App Labs 生产部署来自 `shynw1983/app-hub` 的 `15c4266`，Vercel 状态 `READY`。GitHub 和门户的 SHA-256 均已核对，两个公网链接均可下载。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.20.4) · [App Labs](https://app-hub-eight-flax.vercel.app)
 * **当前涉及的核心文件**：
   * `feature/taskdetail/TaskDetailPane.kt`、`TaskPlanDialog.kt`（独立计划行和编辑界面）；回归测试 `feature/taskdetail/TaskPlanRowTest.kt`。
   * `feature/execute/AtlasAmapSurface.kt`（高德加载、坐标转换和覆盖物）、`AtlasMainlandBoundary.kt`、`res/raw/atlas_mainland_boundary.json`（Natural Earth 本地区域判断）、`AtlasThemeView.kt`（镜头交接）、`AtlasMapSettingsSheet.kt` 和 `domain/model/AtlasMapSettings.kt`（Key 和隐私选项）；回归测试 `feature/execute/AtlasMainlandBoundaryTest.kt` 与 `data/preferences/AtlasMapPreferencesTest.kt`。
