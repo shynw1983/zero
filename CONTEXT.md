@@ -9,7 +9,7 @@
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.20.0`（`versionCode = 59`）。发布提交使用 `git rev-parse 'v2.20.0^{commit}'` 查询，当前分支 HEAD 使用 `git rev-parse --short HEAD` 查询。
+* **当前发布版本**：`v2.20.1`（`versionCode = 60`）。发布提交使用 `git rev-parse 'v2.20.1^{commit}'` 查询，当前分支 HEAD 使用 `git rev-parse --short HEAD` 查询。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -18,7 +18,7 @@
     --no-daemon --max-workers=4 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m"
   ```
   * v2.19.0 完整构建约 14 分钟，含 Mapbox SDK、R8 和资源压缩。发布构建使用 `--no-daemon` 和 4G 堆。
-  * 测试结果汇总：解析 `app/build/test-results/testDebugUnitTest/TEST-*.xml`（v2.20.0 基线：`TESTS=152 ERRORS=0 FAILURES=0 SKIPPED=0`）。
+  * 测试结果汇总：解析 `app/build/test-results/testDebugUnitTest/TEST-*.xml`（v2.20.1 基线：`TESTS=155 ERRORS=0 FAILURES=0 SKIPPED=0`）。
   * Android SDK：`/Users/wushengyin/Library/Android/sdk`。
 
 ## 2. 核心目录与关键文件（无需扫盘，直接定位）
@@ -73,8 +73,8 @@
 * [x] **v2.20.1 高频操作**：批量操作后保留符合条件的勾选，列表可一键打开已保存筛选。日历日视图支持空白时段排任务和就地改计划。普通分享显示保存提示，快捷归类优先显示最近三个文件夹。
 
 ## 4. 当前进度与待解决问题
-* **当前进度**：v2.20.0 已发布到 GitHub Release 和 App Labs。152 项测试通过，覆盖旧库迁移、含附件的备份回退、关闭提醒、月末循环、独立计划和专注重开。两份 APK 的应用代码与资源相同，签名与 v2.19.4 一致，16 KB ZIP 对齐通过。GitHub 和门户的两个 SHA-256 均已核对。
-* **发布记录**：应用标签 `v2.20.0` 指向 `738c1ba`，ARM64 为 28,395,926 字节，通用版为 96,056,962 字节。App Labs 生产部署来自 `shynw1983/app-hub` 的 `821a68b`，Vercel 状态 `READY`。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.20.0) · [App Labs](https://app-hub-eight-flax.vercel.app)
+* **当前进度**：v2.20.1 已发布到 GitHub Release 和 App Labs。155 项测试通过，覆盖临时立即做、同日定时逾期、今日计划统计和分享保存。两份 APK 的应用代码与资源相同，签名与 v2.20.0 一致，16 KB ZIP 对齐通过。GitHub 和门户的两个 SHA-256 均已核对。
+* **发布记录**：应用标签 `v2.20.1` 指向 `43aca98`，ARM64 为 28,426,798 字节，通用版为 96,087,834 字节。App Labs 生产部署来自 `shynw1983/app-hub` 的 `d3164c6`，Vercel 状态 `READY`。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.20.1) · [App Labs](https://app-hub-eight-flax.vercel.app)
 * **当前涉及的核心文件**：
   * `core/common/TaskSchedule.kt`、`feature/main/MainViewModel.kt`、`core/notification/ZeroReminderReceiver.kt`、`widget/WidgetTaskQueryEngine.kt`（计划和截止字段分离，统一当天及逾期范围）。
   * `feature/tasklist/QuickInputCapsule.kt`、`VaultReviewDialogs.kt`、`TaskListPane.kt`（快录计划、已保存筛选入口、连续批量操作）。
