@@ -156,6 +156,7 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
             .putString(KEY_ATLAS_MAPBOX_TOKEN, settings.mapboxToken)
             .putString(KEY_ATLAS_AMAP_KEY, settings.amapKey)
             .putBoolean(KEY_ATLAS_AMAP_PRIVACY_ACCEPTED, settings.amapPrivacyAccepted)
+            .putBoolean(KEY_AUTO_AMAP_IN_MAINLAND, settings.autoAmapInMainland)
             .apply()
         _preferences.update { it.copy(atlasMapSettings = settings) }
     }
@@ -326,7 +327,8 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
                 } ?: AtlasMapStyle.STANDARD,
                 mapboxToken = prefs.getString(KEY_ATLAS_MAPBOX_TOKEN, null).orEmpty(),
                 amapKey = prefs.getString(KEY_ATLAS_AMAP_KEY, null).orEmpty(),
-                amapPrivacyAccepted = prefs.getBoolean(KEY_ATLAS_AMAP_PRIVACY_ACCEPTED, false)
+                amapPrivacyAccepted = prefs.getBoolean(KEY_ATLAS_AMAP_PRIVACY_ACCEPTED, false),
+                autoAmapInMainland = prefs.getBoolean(KEY_AUTO_AMAP_IN_MAINLAND, true)
             )
         )
     }
@@ -348,6 +350,7 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
         private const val KEY_ATLAS_MAPBOX_TOKEN = "atlas_mapbox_token"
         private const val KEY_ATLAS_AMAP_KEY = "atlas_amap_key"
         private const val KEY_ATLAS_AMAP_PRIVACY_ACCEPTED = "atlas_amap_privacy_accepted"
+        private const val KEY_AUTO_AMAP_IN_MAINLAND = "map_auto_amap_in_mainland"
         private const val KEY_DAILY_CAPACITY_MINUTES = "daily_capacity_minutes"
         private const val KEY_FOLDER_PATH_DISPLAY_MODE = "folder_path_display_mode"
         private const val KEY_PRIORITY_DISPLAY_STYLE = "priority_display_style"

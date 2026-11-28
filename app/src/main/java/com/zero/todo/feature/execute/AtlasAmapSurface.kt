@@ -38,6 +38,7 @@ import com.amap.api.maps.model.LatLng as AmapLatLng
 import com.amap.api.maps.model.Marker
 import com.amap.api.maps.model.MarkerOptions
 import com.amap.api.maps.model.PolylineOptions
+import com.amap.api.services.core.ServiceSettings
 import com.amap.apis.utils.core.api.AMapUtilCoreApi
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
@@ -51,7 +52,10 @@ internal fun isAtlasAmapSupported(): Boolean {
 }
 
 internal fun revokeAtlasAmapPrivacy(context: Context) {
-    if (isAtlasAmapSupported()) runCatching { MapsInitializer.updatePrivacyAgree(context, false) }
+    if (isAtlasAmapSupported()) {
+        runCatching { MapsInitializer.updatePrivacyAgree(context.applicationContext, false) }
+        runCatching { ServiceSettings.updatePrivacyAgree(context.applicationContext, false) }
+    }
 }
 
 @Composable
@@ -96,7 +100,7 @@ internal fun AtlasAmapSurface(
             var mapView: TextureMapView? = null
             try {
                 val app = context.applicationContext
-                // This view is created only after consent is saved in ATLAS map settings.
+                // This view is created only after consent is saved in map settings.
                 MapsInitializer.updatePrivacyShow(app, true, true)
                 MapsInitializer.updatePrivacyAgree(app, true)
                 AMapUtilCoreApi.setCollectInfoEnable(false)
@@ -285,7 +289,7 @@ private class AtlasAmapCamera(private val map: AMap, private val coordinates: Am
     }
 }
 
-private class AmapCoordinates(context: Context, private val boundary: AtlasMainlandBoundary) {
+internal class AmapCoordinates(context: Context, private val boundary: AtlasMainlandBoundary) {
     private val converter = CoordinateConverter(context).from(CoordinateConverter.CoordType.GPS)
     private val cache = LruCache<LatLng, AmapLatLng>(96)
 
@@ -299,6 +303,8 @@ private class AmapCoordinates(context: Context, private val boundary: AtlasMainl
 
     fun toWgs(point: AmapLatLng): LatLng {
         val raw = LatLng(point.latitude, point.longitude)
+        // Outside mainland China the map displays unshifted WGS84 coordinates.
+        if (!boundary.contains(raw)) return raw
         var estimate = raw
         // AMap converts WGS84 to GCJ-02. Invert that transform for the shared camera.
         repeat(3) {

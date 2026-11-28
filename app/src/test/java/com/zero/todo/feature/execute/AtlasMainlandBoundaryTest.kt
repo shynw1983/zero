@@ -2,10 +2,14 @@ package com.zero.todo.feature.execute
 
 import androidx.test.core.app.ApplicationProvider
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import com.google.android.gms.maps.model.LatLng
 import com.zero.todo.BuildConfig
 import com.zero.todo.R
 import com.zero.todo.domain.model.AtlasMapSettings
+import com.zero.todo.domain.model.AtlasMapProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -54,5 +58,55 @@ class AtlasMainlandBoundaryTest {
         assertEquals(AtlasAmapStatus.READY, atlasAmapStatus(true, changedKey, consent = true, failedKey = key))
         assertNull(AtlasMapSettings().effectiveAmapKey(""))
         assertEquals(key, AtlasMapSettings(amapKey = key).effectiveAmapKey(BuildConfig.AMAP_API_KEY))
+    }
+
+    @Test
+    fun `regional switching retains the preferred map outside mainland and can be disabled`() {
+        val mapbox = AtlasMapSettings(provider = AtlasMapProvider.MAPBOX)
+        assertTrue(mapbox.prefersAmap(inMainland = true))
+        assertFalse(mapbox.prefersAmap(inMainland = false))
+        assertFalse(mapbox.copy(autoAmapInMainland = false).prefersAmap(inMainland = true))
+        assertTrue(mapbox.copy(provider = AtlasMapProvider.AMAP).prefersAmap(inMainland = false))
+    }
+
+    @Test
+    fun `mainland directions hand off WGS84 to Amap and fall back to its web map`() {
+        val destination = LatLng(31.2304, 121.4737)
+        val name = "上海 & 步行"
+        val detected = boundary.contains(destination)
+        val intents = navigationIntents(destination, name, AtlasMapSettings().prefersAmap(detected), detected)
+        val native = intents.first()
+        assertEquals("com.autonavi.minimap", native.`package`)
+        assertEquals("route", native.data?.host)
+        assertEquals("1", native.data?.getQueryParameter("dev"))
+        assertEquals("2", native.data?.getQueryParameter("t"))
+        assertEquals("31.2304", native.data?.getQueryParameter("dlat"))
+        assertEquals(name, native.data?.getQueryParameter("dname"))
+
+        val tried = mutableListOf<Intent>()
+        val context = object : ContextWrapper(ApplicationProvider.getApplicationContext<Context>()) {
+            override fun startActivity(intent: Intent) {
+                tried += intent
+                if (intent.`package` != null) throw ActivityNotFoundException()
+            }
+        }
+        assertTrue(launchMapNavigation(context, intents))
+        assertEquals(intents, tried)
+        assertEquals("uri.amap.com", tried.last().data?.host)
+        assertEquals("121.4737,31.2304", tried.last().data?.getQueryParameter("position"))
+        assertEquals("wgs84", tried.last().data?.getQueryParameter("coordinate"))
+    }
+
+    @Test
+    fun `Japan opens Google by default and explicit Amap leaves the destination unshifted`() {
+        val fukuoka = LatLng(33.5902, 130.4017)
+        assertFalse(boundary.contains(fukuoka))
+        val google = navigationIntents(fukuoka, "福岡", useAmap = false, destinationInMainland = false)
+        assertEquals("com.google.android.apps.maps", google.first().`package`)
+        assertEquals("google.navigation", google.first().data?.scheme)
+        assertEquals("geo", google.last().data?.scheme)
+        val amap = navigationIntents(fukuoka, "福岡", useAmap = true, destinationInMainland = false)
+        assertEquals("com.autonavi.minimap", amap.first().`package`)
+        assertEquals("0", amap.first().data?.getQueryParameter("dev"))
     }
 }

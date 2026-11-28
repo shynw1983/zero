@@ -795,6 +795,8 @@ fun ZeroAdaptiveShell(
                 onConfirmBackupRestore = callbacks.onConfirmBackupRestore,
                 onCancelBackupRestore = callbacks.onCancelBackupRestore,
                 onPreviewPreviousBackup = callbacks.onPreviewPreviousBackup,
+                mapSettings = uiState.atlasMapSettings,
+                onSaveMapSettings = callbacks.onSetAtlasMapSettings,
                 onDismiss = callbacks.onCloseSettings
             )
         }
@@ -928,6 +930,9 @@ fun ZeroAdaptiveShell(
             displayPath = uiState.tagPathById[placeTagWithCount.tag.id] ?: placeTagWithCount.tag.name,
             activeTaskCount = placeTagWithCount.activeTaskCount,
             permissionStateProvider = callbacks.geofencePermissionStateProvider,
+            mapSettings = uiState.atlasMapSettings,
+            darkTheme = uiState.isDarkTheme,
+            onSaveMapSettings = callbacks.onSetAtlasMapSettings,
             onUpdatePlaceConfig = callbacks.onUpdateTagPlaceConfig,
             onAddPlace = callbacks.onAddTagPlace,
             onUpdatePlace = callbacks.onUpdateTagPlace,

@@ -6,8 +6,8 @@
 3. **"交接" keyword**: When the user says “交接” (or “handoff”), immediately update `CONTEXT.md` following its existing template to reflect all work in the current conversation (including uncommitted in-progress work and blockers), commit and push it, then confirm briefly.
 4. Keep `AGENTS.md` and `CONTEXT.md` consistent (version numbers, DB version, key file paths).
 
-## 1. Current Product Baseline (ZERO v2.21.1 — Source of Truth)
-> **IMPORTANT**: `docs/PRD.md` reflects the initial v1.0 draft and is **outdated** on visual accents and layout. Always treat the current `v2.21.1` codebase, the rules below, and the root `CONTEXT.md` handoff guide as the authoritative source of truth.
+## 1. Current Product Baseline (ZERO v2.22.0 — Source of Truth)
+> **IMPORTANT**: `docs/PRD.md` reflects the initial v1.0 draft and is **outdated** on visual accents and layout. Always treat the current `v2.22.0` codebase, the rules below, and the root `CONTEXT.md` handoff guide as the authoritative source of truth.
 
 - **Aesthetic & Palette (NO Sci-Fi Neon)**:
   - Keep the Matte Obsidian Dark (`#09090B`) / Cool Paper Light (`#F7F7F9`) bases, `0.5.dp` hairline borders, and tabular monospace numbers (`tnum`).
@@ -20,7 +20,7 @@
   - Triage cards show why each task is included. Skipping and successful filing advance the current session. Skipped tasks and tasks that are still overdue can reappear in a new session.
   - Tasks have a work plan separate from the deadline. VAULT can send a task directly into NOW, set a calendar time block, and review or update multiple tasks.
   - Triage planning and VAULT planning share plan dates. The temporary NOW action leaves the stored plan and deadline intact. Timed deadlines can become overdue during the current day.
-  - ATLAS offers Google Maps and Mapbox in `feature/execute/AtlasMapSettingsSheet.kt`. Mapbox uses a public token entered in the app and supports Standard and Satellite styles. On supported ARM devices, AMap takes over when the map center is in mainland China after the user supplies an Android SDK key and consents. Camera handoffs and stored coordinates use WGS84. AMap display coordinates use the SDK conversion.
+  - Global map settings in `feature/execute/AtlasMapSettingsSheet.kt` cover ATLAS and geofence setup. Google Maps uses a bundled key. Mapbox supports Standard and Satellite styles, with a public token entered in settings. AMap uses an Android SDK key and consent. Automatic mainland switching is enabled by default. Store place coordinates in WGS84 across providers.
 - **Multi-Form-Factor Layout (`ZeroAdaptiveShell.kt`)**:
   - **Compact (<600dp)**: Single pane + left modal drawer (`ListDetailPaneScaffold`).
   - **Medium (600–840dp, unfolded foldable)**: **Smart Dynamic Full-Height Two-Pane** — when no task is selected: `[Full-Height Folder Tree | Full-Height Task List]`; when a task is selected: `[Full-Height Task List | Full-Height Task Detail]` + left modal drawer. **NEVER vertically stack the folder tree above the task list.**
@@ -58,7 +58,7 @@ Whenever adding or modifying ANY feature, screen, dialog, snackbar/capsule, widg
 - **In-Place Upgrade Signing**:
   - `app/build.gradle.kts` signs `release` builds with `signingConfigs.getByName("debug")` (using local `~/.android/debug.keystore`). **Do NOT change `signingConfig`** so installed APKs on the user's Android devices always upgrade in-place without losing data.
 - **Room Database & Backup Compatibility**:
-  - ZERO v2.21.1 uses Room **`version = 8`** with `MIGRATION_1_2` … `MIGRATION_7_8` (latest schema: `app/schemas/com.zero.todo.data.local.ZeroDatabase/8.json`). `ZeroBackupManager.CURRENT_SCHEMA_VERSION = 7` supports restoring v1–v7 backups.
+  - ZERO v2.22.0 uses Room **`version = 8`** with `MIGRATION_1_2` … `MIGRATION_7_8` (latest schema: `app/schemas/com.zero.todo.data.local.ZeroDatabase/8.json`). `ZeroBackupManager.CURRENT_SCHEMA_VERSION = 7` supports restoring v1–v7 backups.
   - Any schema change MUST increment `version`, add a lossless `Migration` registered in `DatabaseModule.kt`, export the new schema JSON, and update `ZeroBackupManager.kt` backward-compatibly (supporting JSON backups from v1 onward). **NEVER enable `fallbackToDestructiveMigration()`.**
 - **Robolectric + Room Async Tests**:
   - Do NOT combine `runTest` virtual time with `withTimeout` when awaiting Room Flows (Room executes on real background threads and causes instant false timeouts). Follow `MainViewModelStateTest.kt`: use `runBlocking` + `Dispatchers.setMain(Dispatchers.Default)` + real-time `withTimeout`.

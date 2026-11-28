@@ -71,6 +71,7 @@ import com.zero.todo.core.designsystem.ZeroSmallShape
 import com.zero.todo.core.designsystem.ZeroTheme
 import com.zero.todo.core.designsystem.hairlineBorder
 import com.zero.todo.core.designsystem.rememberZeroHaptics
+import com.zero.todo.domain.model.AtlasMapProvider
 import com.zero.todo.domain.model.AtlasMapSettings
 import com.zero.todo.domain.model.ExecuteTheme
 import com.zero.todo.domain.model.FocusMode
@@ -403,6 +404,7 @@ fun ExecuteHostScreen(
     if (showAtlasMapSettings) {
         AtlasMapSettingsSheet(
             settings = state.atlasMapSettings,
+            initialProviderConfig = AtlasMapProvider.AMAP.takeUnless { returnToThemePicker },
             onSave = {
                 onSetAtlasMapSettings(it)
                 showAtlasMapSettings = false

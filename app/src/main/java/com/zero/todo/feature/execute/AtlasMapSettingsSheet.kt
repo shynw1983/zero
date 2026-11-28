@@ -15,6 +15,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,21 +47,27 @@ import com.zero.todo.domain.model.AtlasMapProvider
 import com.zero.todo.domain.model.AtlasMapSettings
 import com.zero.todo.domain.model.AtlasMapStyle
 
+internal val AtlasMapProvider.labelRes: Int
+    get() = when (this) {
+        AtlasMapProvider.GOOGLE_MAPS -> R.string.atlas_map_google
+        AtlasMapProvider.MAPBOX -> R.string.atlas_map_mapbox
+        AtlasMapProvider.AMAP -> R.string.atlas_amap_title
+    }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AtlasMapSettingsSheet(
     settings: AtlasMapSettings,
     onSave: (AtlasMapSettings) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    initialProviderConfig: AtlasMapProvider? = null
 ) {
-    var provider by remember { mutableStateOf(settings.provider) }
-    var style by remember { mutableStateOf(settings.mapboxStyle) }
-    var token by remember { mutableStateOf(settings.mapboxToken) }
-    var amapKey by remember { mutableStateOf(settings.amapKey) }
-    var amapPrivacyAccepted by remember { mutableStateOf(settings.amapPrivacyAccepted) }
-    val selectingMapbox = provider == AtlasMapProvider.MAPBOX
-    val validToken = AtlasMapSettings.acceptsMapboxToken(token)
-    val validAmapKey = amapKey.isBlank() || AtlasMapSettings.acceptsAmapKey(amapKey)
+    var draft by remember(settings) { mutableStateOf(settings) }
+    var config by remember { mutableStateOf(initialProviderConfig) }
+    val validToken = AtlasMapSettings.acceptsMapboxToken(draft.mapboxToken)
+    val validAmapKey = draft.amapKey.isBlank() || AtlasMapSettings.acceptsAmapKey(draft.amapKey)
+    val supported = remember { isAtlasAmapSupported() }
+    val readyAmap = draft.amapPrivacyAccepted && draft.effectiveAmapKey(BuildConfig.AMAP_API_KEY) != null
     val colors = ZeroTheme.colors
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -72,92 +79,121 @@ internal fun AtlasMapSettingsSheet(
         contentColor = colors.textPrimary
     ) {
         Column(
-            modifier = Modifier
-                .widthIn(max = ExecuteMaxContentWidth)
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
+            modifier = Modifier.widthIn(max = ExecuteMaxContentWidth).fillMaxWidth()
+                .navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(stringResource(R.string.atlas_map_settings), style = MaterialTheme.typography.titleMedium)
-            Column(Modifier.selectableGroup()) {
-                AtlasMapOption(
-                    stringResource(R.string.atlas_map_google),
-                    selected = !selectingMapbox,
-                    onSelect = { provider = AtlasMapProvider.GOOGLE_MAPS }
-                )
-                AtlasMapOption(
-                    stringResource(R.string.atlas_map_mapbox),
-                    selected = selectingMapbox,
-                    onSelect = { provider = AtlasMapProvider.MAPBOX }
-                )
-            }
-            if (selectingMapbox) {
-                Text(stringResource(R.string.atlas_map_style), style = MaterialTheme.typography.titleSmall)
-                Column(Modifier.selectableGroup()) {
-                    AtlasMapOption(
-                        stringResource(R.string.atlas_map_standard),
-                        selected = style == AtlasMapStyle.STANDARD,
-                        onSelect = { style = AtlasMapStyle.STANDARD }
-                    )
-                    AtlasMapOption(
-                        stringResource(R.string.atlas_map_satellite),
-                        selected = style == AtlasMapStyle.SATELLITE,
-                        onSelect = { style = AtlasMapStyle.SATELLITE }
-                    )
-                }
-                OutlinedTextField(
-                    value = token,
-                    onValueChange = { token = it },
-                    label = { Text(stringResource(R.string.atlas_mapbox_public_token)) },
-                    supportingText = { Text(stringResource(R.string.atlas_mapbox_token_hint)) },
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    singleLine = true,
-                    isError = token.isNotBlank() && !validToken,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            Text(stringResource(R.string.atlas_amap_title), style = MaterialTheme.typography.titleSmall)
             Text(
-                stringResource(R.string.atlas_amap_privacy_detail),
+                stringResource(R.string.map_settings_scope),
                 style = MaterialTheme.typography.bodySmall,
-                color = colors.textMuted
+                color = colors.textSecondary
             )
-            TextButton(
-                onClick = { uriHandler.openUri("https://lbs.amap.com/pages/privacy/") },
-                modifier = Modifier.heightIn(min = 44.dp)
-            ) {
-                Text(stringResource(R.string.atlas_amap_privacy_policy))
+            Column(Modifier.selectableGroup()) {
+                AtlasMapProvider.entries.forEach { provider ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AtlasMapOption(
+                            label = stringResource(provider.labelRes),
+                            selected = draft.provider == provider,
+                            onSelect = {
+                                draft = draft.copy(provider = provider)
+                                config = provider.takeUnless { it == AtlasMapProvider.GOOGLE_MAPS }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        when (provider) {
+                            AtlasMapProvider.GOOGLE_MAPS -> Text(
+                                stringResource(R.string.map_settings_bundled),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.textSecondary,
+                                modifier = Modifier.padding(end = 12.dp)
+                            )
+                            else -> TextButton(
+                                onClick = { config = if (config == provider) null else provider },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                val ready = if (provider == AtlasMapProvider.MAPBOX) validToken else readyAmap
+                                Text(stringResource(if (ready) R.string.map_settings_configured else R.string.map_settings_configure))
+                            }
+                        }
+                    }
+                    if (config == provider && provider == AtlasMapProvider.MAPBOX) {
+                        MapCredentialField(
+                            draft.mapboxToken,
+                            { draft = draft.copy(mapboxToken = it) },
+                            stringResource(R.string.atlas_mapbox_public_token),
+                            stringResource(R.string.atlas_mapbox_token_hint),
+                            draft.mapboxToken.isNotBlank() && !validToken
+                        )
+                        Text(
+                            stringResource(R.string.atlas_map_style),
+                            modifier = Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Column(Modifier.selectableGroup()) {
+                            AtlasMapStyle.entries.forEach { style ->
+                                AtlasMapOption(
+                                    stringResource(if (style == AtlasMapStyle.STANDARD) R.string.atlas_map_standard else R.string.atlas_map_satellite),
+                                    selected = draft.mapboxStyle == style,
+                                    onSelect = { draft = draft.copy(mapboxStyle = style) }
+                                )
+                            }
+                        }
+                    }
+                    if (config == provider && provider == AtlasMapProvider.AMAP) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                stringResource(if (supported) R.string.atlas_amap_privacy_detail else R.string.map_settings_amap_unsupported),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary
+                            )
+                            TextButton(
+                                onClick = { uriHandler.openUri("https://lbs.amap.com/pages/privacy/") },
+                                modifier = Modifier.heightIn(min = 44.dp)
+                            ) {
+                                Text(stringResource(R.string.atlas_amap_privacy_policy))
+                            }
+                            MapSettingsCheck(
+                                stringResource(R.string.atlas_amap_consent),
+                                draft.amapPrivacyAccepted
+                            ) { draft = draft.copy(amapPrivacyAccepted = it) }
+                            MapCredentialField(
+                                draft.amapKey,
+                                { draft = draft.copy(amapKey = it) },
+                                stringResource(R.string.atlas_amap_key),
+                                stringResource(
+                                    if (AtlasMapSettings.acceptsAmapKey(BuildConfig.AMAP_API_KEY)) {
+                                        R.string.map_settings_amap_bundled_hint
+                                    } else {
+                                        R.string.atlas_amap_key_hint
+                                    },
+                                    BuildConfig.APPLICATION_ID
+                                ),
+                                !validAmapKey
+                            )
+                        }
+                    }
+                }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .toggleable(amapPrivacyAccepted, role = Role.Checkbox, onValueChange = { amapPrivacyAccepted = it }),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Checkbox(amapPrivacyAccepted, onCheckedChange = null)
-                Text(stringResource(R.string.atlas_amap_consent), style = MaterialTheme.typography.bodyMedium)
-            }
-            OutlinedTextField(
-                value = amapKey,
-                onValueChange = { amapKey = it },
-                label = { Text(stringResource(R.string.atlas_amap_key)) },
-                supportingText = { Text(stringResource(R.string.atlas_amap_key_hint, BuildConfig.APPLICATION_ID)) },
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                singleLine = true,
-                isError = !validAmapKey,
-                modifier = Modifier.fillMaxWidth()
+            HorizontalDivider(color = colors.hairlineBorder, thickness = 0.5.dp)
+            MapSettingsCheck(
+                stringResource(R.string.map_settings_amap_automatic),
+                draft.autoAmapInMainland
+            ) { draft = draft.copy(autoAmapInMainland = it) }
+            Text(
+                stringResource(R.string.map_settings_navigation_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary
             )
             Button(
-                enabled = validAmapKey && (!selectingMapbox || validToken),
+                enabled = validAmapKey && (draft.mapboxToken.isBlank() || validToken),
                 onClick = {
-                    val savedToken = if (validToken || token.isBlank()) token.trim() else settings.mapboxToken
-                    if (settings.amapPrivacyAccepted && !amapPrivacyAccepted) revokeAtlasAmapPrivacy(context)
-                    onSave(AtlasMapSettings(provider, style, savedToken, amapKey.trim(), amapPrivacyAccepted))
+                    if (settings.amapPrivacyAccepted && !draft.amapPrivacyAccepted) revokeAtlasAmapPrivacy(context)
+                    onSave(draft.copy(mapboxToken = draft.mapboxToken.trim(), amapKey = draft.amapKey.trim()))
                 },
                 modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp)
             ) {
@@ -168,10 +204,37 @@ internal fun AtlasMapSettingsSheet(
 }
 
 @Composable
-private fun AtlasMapOption(label: String, selected: Boolean, onSelect: () -> Unit) {
+private fun MapCredentialField(value: String, onChange: (String) -> Unit, label: String, hint: String, error: Boolean) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label) },
+        supportingText = { Text(hint) },
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        singleLine = true,
+        isError = error,
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+private fun MapSettingsCheck(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
+            .toggleable(checked, role = Role.Checkbox, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Checkbox(checked, onCheckedChange = null)
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun AtlasMapOption(label: String, selected: Boolean, onSelect: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.heightIn(min = 48.dp).selectable(selected, role = Role.RadioButton, onClick = onSelect),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {

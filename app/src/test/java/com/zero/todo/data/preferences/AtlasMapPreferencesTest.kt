@@ -23,6 +23,7 @@ class AtlasMapPreferencesTest {
         val settings = SharedPrefsUserPreferencesRepository(context).preferences.value.atlasMapSettings
 
         assertEquals(AtlasMapProvider.GOOGLE_MAPS, settings.provider)
+        assertTrue(settings.autoAmapInMainland)
         assertFalse(settings.useMapbox)
         assertFalse(settings.amapPrivacyAccepted)
     }
@@ -67,5 +68,20 @@ class AtlasMapPreferencesTest {
         repository.setAtlasMapSettings(revoked)
         assertEquals(revoked, SharedPrefsUserPreferencesRepository(context).preferences.value.atlasMapSettings)
         assertTrue(revoked.useMapbox)
+    }
+
+    @Test
+    fun `explicit Amap preference and disabled regional switch survive an app restart`() {
+        val settings = AtlasMapSettings(
+            provider = AtlasMapProvider.AMAP,
+            mapboxToken = "pk.saved.token",
+            amapKey = "b2".repeat(16),
+            amapPrivacyAccepted = true,
+            autoAmapInMainland = false
+        )
+        SharedPrefsUserPreferencesRepository(context).setAtlasMapSettings(settings)
+        val restored = SharedPrefsUserPreferencesRepository(context).preferences.value.atlasMapSettings
+        assertEquals(settings, restored)
+        assertTrue(restored.prefersAmap(inMainland = false))
     }
 }

@@ -9,7 +9,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.saveable.rememberSaveable
 import android.annotation.SuppressLint
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -25,10 +24,10 @@ import android.hardware.SensorManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
-import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
 import android.os.SystemClock
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -111,7 +110,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -171,16 +169,14 @@ import com.zero.todo.core.designsystem.ZeroTheme
 import com.zero.todo.core.designsystem.hairlineBorder
 import com.zero.todo.core.designsystem.rememberZeroHaptics
 import com.zero.todo.core.geofence.PlaceSearchEngine
+import com.zero.todo.domain.model.AtlasMapProvider
 import com.zero.todo.domain.model.TaskItem
 import com.zero.todo.domain.model.TaskPriority
-import com.zero.todo.domain.model.AtlasMapStyle
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.hypot
@@ -457,25 +453,17 @@ fun AtlasThemeView(
     val initialTarget = if (startupTarget != null) remember { startupTarget } else null
     var settledCamera by remember { mutableStateOf<CameraPosition?>(null) }
     val amapSupported = remember { isAtlasAmapSupported() }
-    val boundary by produceState<AtlasMainlandBoundary?>(null, context.applicationContext, amapSupported) {
-        if (amapSupported) {
-            value = withContext(Dispatchers.IO) {
-                context.resources.openRawResource(R.raw.atlas_mainland_boundary).bufferedReader().use(AtlasMainlandBoundary::read)
-            }
-        }
-    }
+    val boundary by rememberMainlandBoundary()
     val regionTarget = settledCamera?.target ?: startupTarget?.point
-    val inMainland = remember(boundary, regionTarget) {
-        regionTarget?.let { boundary?.contains(it) } == true
-    }
-    val amapKey = remember(state.atlasMapSettings.amapKey) {
-        state.atlasMapSettings.effectiveAmapKey(BuildConfig.AMAP_API_KEY)
-    }
+    val userInMainland = userLocation?.let { boundary?.contains(it) } == true
+    val cameraInMainland = regionTarget?.let { boundary?.contains(it) } == true
+    val wantsAmap = state.atlasMapSettings.prefersAmap(userInMainland || cameraInMainland)
+    val amapKey = state.atlasMapSettings.effectiveAmapKey(BuildConfig.AMAP_API_KEY).takeIf { amapSupported }
     var failedAmapKey by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(inMainland) {
-        if (!inMainland) failedAmapKey = null
+    LaunchedEffect(wantsAmap, amapKey) {
+        if (!wantsAmap || amapKey != failedAmapKey) failedAmapKey = null
     }
-    val amapStatus = atlasAmapStatus(inMainland, amapKey, state.atlasMapSettings.amapPrivacyAccepted, failedAmapKey)
+    val amapStatus = atlasAmapStatus(wantsAmap, amapKey, state.atlasMapSettings.amapPrivacyAccepted, failedAmapKey)
     val activeAmapKey = amapKey.takeIf { amapStatus == AtlasAmapStatus.READY }
     val mapboxToken = state.atlasMapSettings.mapboxToken.takeIf {
         activeAmapKey == null && state.atlasMapSettings.useMapbox
@@ -503,7 +491,9 @@ fun AtlasThemeView(
             settledCamera ?: (startupTarget ?: initialTarget).cameraPosition(is3DMode)
         }
     } else null
-    val mapView = if (mapboxToken == null && activeAmapKey == null && initialCamera != null) {
+    val showGoogleMap = state.atlasMapSettings.provider != AtlasMapProvider.AMAP &&
+        mapboxToken == null && activeAmapKey == null
+    val mapView = if (showGoogleMap && initialCamera != null) {
         remember(initialCamera) {
             runCatching { MapsInitializer.initialize(context, MapsInitializer.Renderer.LATEST) {} }
             MapView(context, GoogleMapOptions().camera(initialCamera))
@@ -808,7 +798,7 @@ fun AtlasThemeView(
                     apiKey = activeAmapKey,
                     boundary = mainlandBoundary,
                     initialCamera = initialCamera,
-                    isSatellite = state.atlasMapSettings.useMapbox && state.atlasMapSettings.mapboxStyle == AtlasMapStyle.SATELLITE,
+                    isSatellite = false,
                     isDark = isMapDark,
                     is3DMode = is3DMode,
                     topPadding = mapTopPadPx,
@@ -1090,12 +1080,17 @@ fun AtlasThemeView(
                         },
                         onNavigate = {
                             haptics.confirm()
-                            launchMapsNavigation(
-                                context = context,
-                                lat = selectedMarker.place.latitude,
-                                lng = selectedMarker.place.longitude,
-                                label = selectedMarker.place.label
+                            val destination = LatLng(selectedMarker.place.latitude, selectedMarker.place.longitude)
+                            val destinationInMainland = boundary?.contains(destination) == true
+                            val intents = navigationIntents(
+                                destination,
+                                selectedMarker.place.label,
+                                state.atlasMapSettings.prefersAmap(userInMainland || destinationInMainland),
+                                destinationInMainland
                             )
+                            if (!launchMapNavigation(context, intents)) {
+                                Toast.makeText(context, R.string.map_navigation_unavailable, Toast.LENGTH_SHORT).show()
+                            }
                         },
                         onOpenTaskDetail = { onOpenTaskDetail(focusedTask) },
                         onHoldProgressChange = { activeHoldProgress = it },
@@ -2049,29 +2044,6 @@ private fun AtlasAnywhereTasksSheet(
             }
             Spacer(modifier = Modifier.height(10.dp))
         }
-    }
-}
-
-private fun launchMapsNavigation(context: android.content.Context, lat: Double, lng: Double, label: String) {
-    val gmmIntent = Intent(
-        Intent.ACTION_VIEW,
-        Uri.parse("google.navigation:q=$lat,$lng&mode=w")
-    ).apply {
-        setPackage("com.google.android.apps.maps")
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    val launched = runCatching {
-        context.startActivity(gmmIntent)
-        true
-    }.getOrDefault(false)
-    if (!launched) {
-        val geoFallback = Intent(
-            Intent.ACTION_VIEW,
-            Uri.parse("geo:$lat,$lng?q=$lat,$lng(${Uri.encode(label)})")
-        ).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        runCatching { context.startActivity(geoFallback) }
     }
 }
 

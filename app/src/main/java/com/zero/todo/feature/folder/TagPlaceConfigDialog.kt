@@ -46,6 +46,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -75,6 +76,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.android.gms.maps.model.LatLng
+import com.zero.todo.BuildConfig
 import com.zero.todo.R
 import com.zero.todo.core.designsystem.ZeroCardShape
 import com.zero.todo.core.designsystem.ZeroSmallShape
@@ -82,13 +85,23 @@ import com.zero.todo.core.designsystem.ZeroTheme
 import com.zero.todo.core.designsystem.hairlineBorder
 import com.zero.todo.core.designsystem.hairlineDividerBottom
 import com.zero.todo.core.designsystem.rememberZeroHaptics
+import com.zero.todo.core.geofence.AmapPlaceSearch
 import com.zero.todo.core.geofence.GeofencePermissionState
+import com.zero.todo.core.geofence.formatPlaceCoordinates
+import com.zero.todo.domain.model.AtlasMapProvider
+import com.zero.todo.domain.model.AtlasMapSettings
+import com.zero.todo.feature.execute.AtlasMainlandBoundary
+import com.zero.todo.feature.execute.AtlasMapSettingsSheet
+import com.zero.todo.feature.execute.isAtlasAmapSupported
+import com.zero.todo.feature.execute.rememberMainlandBoundary
 import com.zero.todo.core.geofence.PlaceSearchEngine
 import com.zero.todo.core.geofence.PlaceSearchResult
 import com.zero.todo.domain.model.PlaceTriggerMode
 import com.zero.todo.domain.model.TagItem
 import com.zero.todo.domain.model.TagPlace
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 private val RADIUS_PRESETS = listOf(100, 150, 300, 500, 1_000, 2_000, TagPlace.MAX_RADIUS_METERS)
 
@@ -114,6 +127,9 @@ fun TagPlaceConfigDialog(
     displayPath: String,
     activeTaskCount: Int,
     permissionStateProvider: () -> GeofencePermissionState,
+    mapSettings: AtlasMapSettings = AtlasMapSettings(),
+    darkTheme: Boolean = false,
+    onSaveMapSettings: (AtlasMapSettings) -> Unit = {},
     onUpdatePlaceConfig: (tagId: String, isPlaceTag: Boolean, triggerMode: PlaceTriggerMode) -> Unit,
     onAddPlace: (
         tagId: String,
@@ -147,6 +163,15 @@ fun TagPlaceConfigDialog(
     var searchAttemptedEmpty by remember(tag.id) { mutableStateOf(false) }
     var statusNotice by remember(tag.id) { mutableStateOf<String?>(null) }
     var editorTarget by remember(tag.id) { mutableStateOf<PlaceEditorTarget?>(null) }
+    var currentPoint by remember { mutableStateOf<LatLng?>(null) }
+    var showMapPicker by remember(tag.id) { mutableStateOf(false) }
+    var locatingMapPicker by remember { mutableStateOf(false) }
+    var providerToConfigure by remember { mutableStateOf<AtlasMapProvider?>(null) }
+    val boundary by rememberMainlandBoundary()
+    val amapKey = mapSettings.effectiveAmapKey(BuildConfig.AMAP_API_KEY)
+        .takeIf { mapSettings.amapPrivacyAccepted && isAtlasAmapSupported() }
+    val amapSetupMsg = stringResource(R.string.place_amap_search_setup)
+    val amapFailedMsg = stringResource(R.string.place_amap_search_failed)
 
     val noActiveTasksMsg = stringResource(R.string.place_no_active_tasks)
     val locationUnavailableMsg = stringResource(R.string.place_location_unavailable)
@@ -214,6 +239,45 @@ fun TagPlaceConfigDialog(
         }
     }
 
+    fun searcher(region: AtlasMainlandBoundary): AmapPlaceSearch? =
+        amapKey?.let { AmapPlaceSearch(context, it, region) }
+
+    suspend fun reverseForMap(point: LatLng, user: LatLng?): Pair<String, String> {
+        val region = boundary ?: AtlasMainlandBoundary.load(context)
+        if (!mapSettings.prefersAmap(region.contains(point) || user?.let(region::contains) == true)) {
+            return PlaceSearchEngine.reverseGeocode(context, point.latitude, point.longitude)
+        }
+        val coordinate = formatPlaceCoordinates(point)
+        return try {
+            searcher(region)?.reverse(point) ?: (coordinate to coordinate)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            coordinate to coordinate
+        } catch (_: LinkageError) {
+            coordinate to coordinate
+        }
+    }
+
+    suspend fun locateUser(): LatLng? =
+        PlaceSearchEngine.fetchCurrentLocation(context)?.let { (lat, lng) -> LatLng(lat, lng) }
+            ?.also { currentPoint = it }
+
+    fun openMapPicker() {
+        if (locatingMapPicker) return
+        locatingMapPicker = true
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        scope.launch {
+            try {
+                if (currentPoint == null) withTimeoutOrNull(2_500) { locateUser() }
+                showMapPicker = true
+            } finally {
+                locatingMapPicker = false
+            }
+        }
+    }
+
     fun performSearch() {
         val q = searchQuery.trim()
         if (q.isEmpty() || isSearching) return
@@ -223,16 +287,45 @@ fun TagPlaceConfigDialog(
         searchAttemptedEmpty = false
         statusNotice = null
         scope.launch {
-            val currentCoord = PlaceSearchEngine.fetchCurrentLocation(context)
-            val results = PlaceSearchEngine.searchPlaces(
-                context = context,
-                query = q,
-                biasLat = currentCoord?.first,
-                biasLng = currentCoord?.second
-            )
-            searchResults = results
-            searchAttemptedEmpty = results.isEmpty()
-            isSearching = false
+            try {
+                val user = currentPoint ?: locateUser()
+                val region = boundary ?: AtlasMainlandBoundary.load(context)
+                val direct = PlaceSearchEngine.parseCoordinateOrMapUrl(q)?.let { (lat, lng) -> LatLng(lat, lng) }
+                val useAmap = mapSettings.prefersAmap(
+                    user?.let(region::contains) == true || direct?.let(region::contains) == true
+                )
+                searchResults = when {
+                    direct != null -> {
+                        val (label, address) = reverseForMap(direct, user)
+                        PlaceSearchEngine.mergeAndSortByDistance(
+                            listOf(PlaceSearchResult(label, address, direct.latitude, direct.longitude)),
+                            user?.latitude,
+                            user?.longitude
+                        )
+                    }
+                    useAmap -> {
+                        val engine = searcher(region)
+                        if (engine == null) {
+                            statusNotice = amapSetupMsg
+                            emptyList()
+                        } else {
+                            engine.search(q, user)
+                        }
+                    }
+                    else -> PlaceSearchEngine.searchPlaces(context, q, user?.latitude, user?.longitude)
+                }
+                searchAttemptedEmpty = searchResults.isEmpty() && statusNotice == null
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                statusNotice = amapFailedMsg
+                searchResults = emptyList()
+            } catch (_: LinkageError) {
+                statusNotice = amapFailedMsg
+                searchResults = emptyList()
+            } finally {
+                isSearching = false
+            }
         }
     }
 
@@ -245,25 +338,21 @@ fun TagPlaceConfigDialog(
         statusNotice = null
         isFetchingCurrent = true
         scope.launch {
-            val coords = PlaceSearchEngine.fetchCurrentLocation(context)
+            val coords = locateUser()
             if (coords == null) {
                 statusNotice = locationUnavailableMsg
                 isFetchingCurrent = false
                 return@launch
             }
-            val (revLabel, revAddr) = PlaceSearchEngine.reverseGeocode(
-                context,
-                coords.first,
-                coords.second
-            )
+            val (revLabel, revAddr) = reverseForMap(coords, coords)
             val alias = customLabelDraft.trim()
             if (alias.isNotEmpty()) {
                 onAddPlace(
                     tag.id,
                     alias,
                     revAddr,
-                    coords.first,
-                    coords.second,
+                    coords.latitude,
+                    coords.longitude,
                     selectedRadius
                 )
                 customLabelDraft = ""
@@ -272,8 +361,8 @@ fun TagPlaceConfigDialog(
                 editorTarget = PlaceEditorTarget.PendingNew(
                     defaultLabel = revLabel,
                     address = revAddr,
-                    latitude = coords.first,
-                    longitude = coords.second,
+                    latitude = coords.latitude,
+                    longitude = coords.longitude,
                     radiusMeters = selectedRadius
                 )
                 haptics.reorderTick()
@@ -667,6 +756,22 @@ fun TagPlaceConfigDialog(
                             }
                         }
 
+                        Row(
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(ZeroSmallShape)
+                                .background(colors.background).hairlineBorder(shape = ZeroSmallShape)
+                                .clickable(enabled = !locatingMapPicker, onClick = ::openMapPicker)
+                                .padding(horizontal = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.AddLocationAlt, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
+                            Text(
+                                stringResource(if (locatingMapPicker) R.string.place_fetching_location else R.string.place_pick_on_map),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.accent
+                            )
+                        }
+
                         // Address / Store / Maps URL / Coordinate Search Row
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -740,6 +845,11 @@ fun TagPlaceConfigDialog(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.priorityUrgent
                             )
+                            if (notice == amapSetupMsg) {
+                                TextButton(onClick = { providerToConfigure = AtlasMapProvider.AMAP }) {
+                                    Text(stringResource(R.string.atlas_amap_setup))
+                                }
+                            }
                         }
 
                         if (searchAttemptedEmpty) {
@@ -829,6 +939,44 @@ fun TagPlaceConfigDialog(
                 }
             }
         }
+    }
+
+    if (showMapPicker) {
+        val existing = searchResults.firstOrNull()?.let { LatLng(it.latitude, it.longitude) }
+            ?: currentPoint ?: tag.places.firstOrNull()?.let { LatLng(it.latitude, it.longitude) }
+        PlaceMapPickerDialog(
+            settings = mapSettings,
+            darkTheme = darkTheme,
+            boundary = boundary,
+            initialPoint = existing,
+            userPoint = currentPoint,
+            onSetUp = { providerToConfigure = it },
+            onSelect = { point ->
+                showMapPicker = false
+                val coordinate = formatPlaceCoordinates(point)
+                editorTarget = PlaceEditorTarget.PendingNew(
+                    customLabelDraft.trim().ifBlank { coordinate },
+                    coordinate,
+                    point.latitude,
+                    point.longitude,
+                    selectedRadius
+                )
+            },
+            onDismiss = { showMapPicker = false }
+        )
+    }
+
+    providerToConfigure?.let { provider ->
+        AtlasMapSettingsSheet(
+            settings = mapSettings,
+            initialProviderConfig = provider,
+            onSave = {
+                onSaveMapSettings(it)
+                providerToConfigure = null
+                statusNotice = null
+            },
+            onDismiss = { providerToConfigure = null }
+        )
     }
 
     editorTarget?.let { target ->

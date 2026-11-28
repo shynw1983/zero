@@ -101,6 +101,9 @@ import com.zero.todo.domain.model.TaskPriority
 import com.zero.todo.domain.model.TaskSwipeAction
 import com.zero.todo.domain.model.TaskSwipeActions
 import com.zero.todo.domain.model.TaskSwipeDirection
+import com.zero.todo.domain.model.AtlasMapSettings
+import com.zero.todo.feature.execute.AtlasMapSettingsSheet
+import com.zero.todo.feature.execute.labelRes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -168,6 +171,8 @@ fun SettingsOverlay(
     onCancelBackupRestore: () -> Unit,
     onPreviewPreviousBackup: () -> Unit,
     onDismiss: () -> Unit,
+    mapSettings: AtlasMapSettings = AtlasMapSettings(),
+    onSaveMapSettings: (AtlasMapSettings) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = ZeroTheme.colors
@@ -176,6 +181,7 @@ fun SettingsOverlay(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    var showMapSettings by remember { mutableStateOf(false) }
     BackHandler(onBack = onDismiss)
 
     val dateStamp = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)
@@ -373,6 +379,16 @@ fun SettingsOverlay(
                             }
                         }
                     }
+                }
+
+                SettingsSectionCard(title = stringResource(R.string.atlas_map_settings)) {
+                    SettingsChoiceTile(
+                        title = stringResource(mapSettings.provider.labelRes),
+                        subtitle = stringResource(R.string.map_settings_scope),
+                        selected = false,
+                        onClick = { showMapSettings = true },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    )
                 }
 
                 // 1. Theme Appearance
@@ -881,6 +897,16 @@ fun SettingsOverlay(
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
+    }
+    if (showMapSettings) {
+        AtlasMapSettingsSheet(
+            settings = mapSettings,
+            onSave = {
+                onSaveMapSettings(it)
+                showMapSettings = false
+            },
+            onDismiss = { showMapSettings = false }
+        )
     }
 }
 

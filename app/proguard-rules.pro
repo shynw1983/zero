@@ -18,3 +18,5 @@
 # AMap's map SDK and native entry points.
 -keep class com.amap.api.maps.** { *; }
 -keep class com.autonavi.** { *; }
+# AMap's place search and geocoding SDK.
+-keep class com.amap.api.services.** { *; }

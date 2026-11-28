@@ -1,6 +1,6 @@
 package com.zero.todo.domain.model
 
-enum class AtlasMapProvider { GOOGLE_MAPS, MAPBOX }
+enum class AtlasMapProvider { GOOGLE_MAPS, MAPBOX, AMAP }
 
 enum class AtlasMapStyle { STANDARD, SATELLITE }
 
@@ -9,13 +9,17 @@ data class AtlasMapSettings(
     val mapboxStyle: AtlasMapStyle = AtlasMapStyle.STANDARD,
     val mapboxToken: String = "",
     val amapKey: String = "",
-    val amapPrivacyAccepted: Boolean = false
+    val amapPrivacyAccepted: Boolean = false,
+    val autoAmapInMainland: Boolean = true
 ) {
     val useMapbox: Boolean
         get() = provider == AtlasMapProvider.MAPBOX && acceptsMapboxToken(mapboxToken)
 
     fun effectiveAmapKey(bundledKey: String): String? =
         sequenceOf(amapKey, bundledKey).map(String::trim).firstOrNull(::acceptsAmapKey)
+
+    fun prefersAmap(inMainland: Boolean): Boolean =
+        provider == AtlasMapProvider.AMAP || (autoAmapInMainland && inMainland)
 
     companion object {
         private val publicToken = Regex("pk\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+")

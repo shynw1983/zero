@@ -1,10 +1,26 @@
 package com.zero.todo.feature.execute
 
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
 import com.google.android.gms.maps.model.LatLng
+import com.zero.todo.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.Reader
 
 internal enum class AtlasAmapStatus { OUTSIDE, SETUP, READY, RETRY }
+
+@Composable
+internal fun rememberMainlandBoundary(): State<AtlasMainlandBoundary?> {
+    val context = LocalContext.current.applicationContext
+    return produceState<AtlasMainlandBoundary?>(null, context) {
+        value = withContext(Dispatchers.IO) { AtlasMainlandBoundary.load(context) }
+    }
+}
 
 internal fun atlasAmapStatus(
     inMainland: Boolean,
@@ -56,6 +72,13 @@ internal class AtlasMainlandBoundary private constructor(private val rings: List
     }
 
     companion object {
+        @Volatile private var cached: AtlasMainlandBoundary? = null
+
+        fun load(context: Context): AtlasMainlandBoundary = cached ?: synchronized(this) {
+            cached ?: context.resources.openRawResource(R.raw.atlas_mainland_boundary)
+                .bufferedReader().use(::read).also { cached = it }
+        }
+
         fun read(reader: Reader): AtlasMainlandBoundary {
             val rings = JSONObject(reader.readText()).getJSONArray("rings")
             return AtlasMainlandBoundary(List(rings.length()) { index ->

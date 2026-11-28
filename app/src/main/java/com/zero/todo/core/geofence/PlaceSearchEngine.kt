@@ -6,8 +6,10 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Geocoder
 import android.location.LocationManager
+import android.os.CancellationSignal
 import android.os.Looper
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.gms.location.LocationServices
@@ -410,7 +412,29 @@ object PlaceSearchEngine {
         val bestLast = providers
             .mapNotNull { provider -> runCatching { lm.getLastKnownLocation(provider) }.getOrNull() }
             .maxByOrNull { it.time }
-        bestLast?.let { it.latitude to it.longitude }
+        val recent = bestLast?.takeIf { System.currentTimeMillis() - it.time in 0..120_000L }
+        if (recent != null) return@withContext recent.latitude to recent.longitude
+
+        val activeProvider = providers.take(2).firstOrNull { provider ->
+            (provider != LocationManager.GPS_PROVIDER || hasFine) &&
+                runCatching { lm.isProviderEnabled(provider) }.getOrDefault(false)
+        }
+        val fresh = activeProvider?.let { provider ->
+            withTimeoutOrNull(6_000L) {
+                suspendCancellableCoroutine { continuation ->
+                    val signal = CancellationSignal()
+                    continuation.invokeOnCancellation { signal.cancel() }
+                    try {
+                        LocationManagerCompat.getCurrentLocation(lm, provider, signal, ContextCompat.getMainExecutor(context)) {
+                            if (continuation.isActive) continuation.resume(it)
+                        }
+                    } catch (_: RuntimeException) {
+                        if (continuation.isActive) continuation.resume(null)
+                    }
+                }
+            }
+        }
+        (fresh ?: bestLast)?.let { it.latitude to it.longitude }
     }
 
     private fun queryNominatim(
