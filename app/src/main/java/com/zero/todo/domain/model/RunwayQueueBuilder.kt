@@ -26,7 +26,9 @@ object RunwayQueueBuilder {
         pinnedTaskId: String?,
         skippedIds: List<String>,
         todayPlan: String? = null,
-        todayStartMillis: Long = Long.MIN_VALUE
+        todayStartMillis: Long = Long.MIN_VALUE,
+        nowMillis: Long = todayStartMillis,
+        temporaryTaskId: String? = null
     ): RunwayBuildResult {
         if (allActiveTasks.isEmpty()) {
             return RunwayBuildResult(
@@ -45,16 +47,18 @@ object RunwayQueueBuilder {
 
         fun isLeaf(task: TaskItem): Boolean = incompleteChildrenByParent[task.id].isNullOrEmpty()
 
-        fun inheritedDueDate(task: TaskItem): Long? {
+        fun inheritedDeadline(task: TaskItem): TaskItem? {
             val visited = HashSet<String>()
             var currentId = task.parentTaskId
             while (currentId != null && visited.add(currentId)) {
                 val ancestor = incompleteById[currentId] ?: break
-                if (ancestor.dueDate != null) return ancestor.dueDate
+                if (ancestor.dueDate != null) return ancestor
                 currentId = ancestor.parentTaskId
             }
             return null
         }
+
+        fun inheritedDueDate(task: TaskItem): Long? = inheritedDeadline(task)?.dueDate
 
         fun inheritedPriority(task: TaskItem): TaskPriority {
             if (task.priority != TaskPriority.NONE) return task.priority
@@ -94,8 +98,10 @@ object RunwayQueueBuilder {
         }
 
         val carriedOver = todayActionableLeaves.filter { task ->
-            !isPlannedToday(task) &&
-                (task.dueDate ?: inheritedDueDate(task) ?: Long.MAX_VALUE) < todayStartMillis
+            val deadline = task.takeIf { it.dueDate != null } ?: inheritedDeadline(task)
+            !isPlannedToday(task) && deadline?.dueDate?.let { due ->
+                due < if (deadline.isAllDay) todayStartMillis else nowMillis
+            } == true
         }.mapTo(HashSet()) { it.id }
         val overdueMinutes = todayActionableLeaves.filter { it.id in carriedOver }
             .sumOf { it.estimatedMinutes ?: EffortTier.DEFAULT_UNSET_MINUTES }
@@ -115,7 +121,13 @@ object RunwayQueueBuilder {
         }
 
         val skippedRank = skippedIds.withIndex().associate { (idx, id) -> id to (idx + 1) }
-        val runwayQueue = baseCandidates.sortedWith(
+        val temporaryTask = temporaryTaskId?.let(incompleteById::get)?.takeIf(::isLeaf)
+        val candidates = if (temporaryTask != null && baseCandidates.none { it.id == temporaryTask.id }) {
+            baseCandidates + temporaryTask
+        } else {
+            baseCandidates
+        }
+        val runwayQueue = candidates.sortedWith(
             compareBy<TaskItem>(
                 { if (it.id == pinnedTaskId) 0 else 1 },
                 { skippedRank[it.id] ?: 0 },

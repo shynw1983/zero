@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -105,12 +106,14 @@ fun TriageDeckOverlay(
     folderBadgeById: Map<String, FolderBadgeDisplay> = emptyMap(),
     onScheduleToday: (TaskItem) -> Unit,
     onDeferTomorrow: (TaskItem) -> Unit,
+    onChangeDeadline: (TaskItem, LocalDate) -> Unit,
     onMoveToFolder: (TaskItem, String?) -> Unit,
     onSkip: (TaskItem) -> Unit,
     onDiscardTask: (TaskItem) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val colors = ZeroTheme.colors
     val tabular = ZeroTheme.tabularTypography
     val haptics = rememberZeroHaptics()
@@ -430,17 +433,17 @@ fun TriageDeckOverlay(
                             .padding(horizontal = 16.dp, vertical = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(
-                            text = stringResource(R.string.triage_file_to_folder),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.textMuted
-                        )
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
+                            Text(
+                                text = stringResource(R.string.triage_recent_folders),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textMuted,
+                                modifier = Modifier.weight(1f)
+                            )
                             TextButton(
                                 onClick = { openFolderPicker = true },
                                 enabled = !isFiling,
@@ -448,6 +451,13 @@ fun TriageDeckOverlay(
                             ) {
                                 Text(stringResource(R.string.triage_more_folders))
                             }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             quickFolders.forEach { folder ->
                                 val badge = folderBadgeById[folder.id]
                                 val dotColor = parseFolderColorHex(badge?.colorHex)
@@ -491,18 +501,31 @@ fun TriageDeckOverlay(
                     }
                 }
 
-                TextButton(
-                    onClick = {
-                        haptics.reorderTick()
-                        onSkip(currentTask)
-                    },
-                    enabled = !isFiling,
-                    modifier = Modifier.heightIn(min = 44.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.triage_action_skip),
-                        color = if (isFiling) colors.textMuted else colors.textSecondary
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        onClick = {
+                            val selected = currentTask.dueDate?.let {
+                                java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                            } ?: currentDate
+                            android.app.DatePickerDialog(
+                                context,
+                                { _, year, month, day ->
+                                    onChangeDeadline(currentTask, LocalDate.of(year, month + 1, day))
+                                },
+                                selected.year, selected.monthValue - 1, selected.dayOfMonth
+                            ).show()
+                        },
+                        enabled = !isFiling,
+                        modifier = Modifier.heightIn(min = 44.dp)
+                    ) { Text(stringResource(R.string.vault_batch_reschedule_single)) }
+                    TextButton(
+                        onClick = {
+                            haptics.reorderTick()
+                            onSkip(currentTask)
+                        },
+                        enabled = !isFiling,
+                        modifier = Modifier.heightIn(min = 44.dp)
+                    ) { Text(stringResource(R.string.triage_action_skip)) }
                 }
 
                 Row(

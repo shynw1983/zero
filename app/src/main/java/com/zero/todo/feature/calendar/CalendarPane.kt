@@ -1,5 +1,16 @@
 package com.zero.todo.feature.calendar
 
+import java.time.LocalTime
+import com.zero.todo.feature.taskdetail.TaskPlanDialog
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Add
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -96,6 +107,7 @@ private val WEEKDAY_HEADER_RES = listOf(
 @Composable
 fun CalendarPane(
     currentDate: LocalDate,
+    scheduleNowMillis: Long = System.currentTimeMillis(),
     selectedDate: LocalDate,
     viewMode: CalendarViewMode,
     allActiveTasks: List<TaskItem>,
@@ -105,6 +117,7 @@ fun CalendarPane(
     antiMisclickMode: AntiMisclickMode,
     taskSwipeActions: TaskSwipeActions,
     quickInputText: String,
+    quickInputPlanDate: LocalDate? = null,
     parsedQuickInput: ParsedQuickInput,
     folderSuggestions: List<FolderPathSuggestion>,
     continuousEntryEnabled: Boolean,
@@ -115,6 +128,7 @@ fun CalendarPane(
     onOpenDrawer: () -> Unit,
     onToggleTreePanel: () -> Unit,
     onSelectDate: (LocalDate) -> Unit,
+    onPlanTask: (TaskItem, LocalDate?, Int?) -> Unit = { _, _, _ -> },
     onSelectViewMode: (CalendarViewMode) -> Unit,
     onToggleTaskComplete: (TaskItem) -> Unit,
     onDeleteTask: (TaskItem) -> Unit,
@@ -123,6 +137,7 @@ fun CalendarPane(
     onSelectTag: (String) -> Unit,
     onQuickInputEdit: ((String) -> String) -> Unit,
     onQuickInputSubmit: () -> Unit,
+    onQuickInputPlanChange: (LocalDate?) -> Unit = {},
     onToggleContinuousEntry: () -> Unit,
     onVoiceInputRecognized: (String) -> Unit,
     aiConfigured: Boolean = false,
@@ -287,6 +302,7 @@ fun CalendarPane(
                     }
                     SelectedDayAgenda(
                         selectedDate = selectedDate,
+                        scheduleNowMillis = scheduleNowMillis,
                         tasks = selectedDayTasks,
                         googleCalendar = googleCalendar,
                         zoneId = zoneId,
@@ -307,7 +323,10 @@ fun CalendarPane(
                 CalendarViewMode.DAY -> {
                     DayTimelineSection(
                         selectedDate = selectedDate,
+                        scheduleNowMillis = scheduleNowMillis,
                         tasks = selectedDayTasks,
+                        allActiveTasks = allActiveTasks,
+                        onPlanTask = onPlanTask,
                         googleCalendar = googleCalendar,
                         folderNameById = folderNameById,
                         folderBadgeById = folderBadgeById,
@@ -342,6 +361,8 @@ fun CalendarPane(
             )
             QuickInputCapsule(
                 text = quickInputText,
+                plannedDate = quickInputPlanDate,
+                onPlanDateChange = onQuickInputPlanChange,
                 parsed = parsedQuickInput,
                 folderSuggestions = folderSuggestions,
                 continuousEntryEnabled = continuousEntryEnabled,
@@ -521,6 +542,7 @@ private fun WeekStripSection(
 @Composable
 private fun SelectedDayAgenda(
     selectedDate: LocalDate,
+    scheduleNowMillis: Long,
     tasks: List<TaskItem>,
     googleCalendar: GoogleCalendarConnection,
     zoneId: ZoneId,
@@ -583,6 +605,7 @@ private fun SelectedDayAgenda(
             items(items = tasks, key = { it.id }) { task ->
                 val badge = task.folderId?.let { folderBadgeById[it] }
                 AntiMisclickTaskCard(
+                    scheduleNowMillis = scheduleNowMillis,
                     task = task,
                     isSelected = task.id == selectedTaskId,
                     isListScrolling = listState.isScrollInProgress,
@@ -628,7 +651,10 @@ private sealed interface TimedAgendaEntry {
 @Composable
 private fun DayTimelineSection(
     selectedDate: LocalDate,
+    scheduleNowMillis: Long,
     tasks: List<TaskItem>,
+    allActiveTasks: List<TaskItem>,
+    onPlanTask: (TaskItem, LocalDate?, Int?) -> Unit,
     googleCalendar: GoogleCalendarConnection,
     folderNameById: Map<String, String>,
     folderBadgeById: Map<String, FolderBadgeDisplay> = emptyMap(),
@@ -646,11 +672,44 @@ private fun DayTimelineSection(
     val colors = ZeroTheme.colors
     val tabular = ZeroTheme.tabularTypography
     val listState = rememberLazyListState()
+    var chosenHour by rememberSaveable(selectedDate) { mutableStateOf<Int?>(null) }
+    var editingTaskId by rememberSaveable(selectedDate) { mutableStateOf<String?>(null) }
+    chosenHour?.let { hour ->
+        CalendarPlanPicker(
+            allTasks = allActiveTasks,
+            date = selectedDate,
+            hour = hour,
+            onSelect = onPlanTask,
+            onDismiss = { chosenHour = null }
+        )
+    }
+    allActiveTasks.firstOrNull { it.id == editingTaskId && !it.isCompleted }?.let { task ->
+        TaskPlanDialog(
+            initialDate = task.plannedDate?.let(LocalDate::parse) ?: selectedDate,
+            initialStartMinute = task.plannedStartMinute,
+            estimatedMinutes = task.estimatedMinutes,
+            onSave = { date, minute ->
+                onPlanTask(task, date, minute)
+                editingTaskId = null
+            },
+            onClear = {
+                onPlanTask(task, null, null)
+                editingTaskId = null
+            },
+            onDismiss = { editingTaskId = null }
+        )
+    }
     val allDayTasks = remember(tasks, selectedDate, zoneId) {
-        tasks.filter { task ->
-            val dueToday = task.dueDate?.let { Instant.ofEpochMilli(it).atZone(zoneId).toLocalDate() } == selectedDate
-            (task.isAllDay && dueToday) ||
-                (task.plannedDate == selectedDate.toString() && task.plannedStartMinute == null && !dueToday)
+        buildList {
+            tasks.forEach { task ->
+                val due = task.dueDate?.let { Instant.ofEpochMilli(it).atZone(zoneId).toLocalDate() }
+                if (task.isAllDay && due == selectedDate) {
+                    add(task to R.string.calendar_deadline_marker)
+                }
+                if (task.plannedDate == selectedDate.toString() && task.plannedStartMinute == null) {
+                    add(task to R.string.calendar_plan_marker)
+                }
+            }
         }
     }
     val allDayEvents = remember(googleCalendar.events) { googleCalendar.events.filter { it.isAllDay } }
@@ -725,25 +784,34 @@ private fun DayTimelineSection(
                     )
                 } else {
                     allDayEvents.forEach { event -> GoogleCalendarEventCard(event, selectedDate, zoneId) }
-                    allDayTasks.forEach { task ->
+                    allDayTasks.forEach { (task, marker) ->
                         val badge = task.folderId?.let { folderBadgeById[it] }
-                        AntiMisclickTaskCard(
-                            task = task,
-                            isSelected = task.id == selectedTaskId,
-                            isListScrolling = listState.isScrollInProgress,
-                            isDragging = false,
-                            dragOffsetY = 0f,
-                            folderBadgeName = badge?.leaf ?: task.folderId?.let { folderNameById[it] },
-                            folderBadgePrefix = badge?.prefix,
-                            folderBadgeColorHex = badge?.colorHex,
-                            antiMisclickMode = antiMisclickMode,
-                            swipeActions = taskSwipeActions,
-                            onToggleComplete = onToggleTaskComplete,
-                            onDeleteTask = onDeleteTask,
-                            onSelectTask = onSelectTask,
-                            onOpenTaskActions = onOpenTaskActions,
-                            onTagClick = onSelectTag,
-                        )
+                        Column {
+                            Text(
+                                stringResource(marker),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textSecondary
+                            )
+                            AntiMisclickTaskCard(
+                                scheduleNowMillis = scheduleNowMillis,
+                                showPlanLabel = false,
+                                task = task,
+                                isSelected = task.id == selectedTaskId,
+                                isListScrolling = listState.isScrollInProgress,
+                                isDragging = false,
+                                dragOffsetY = 0f,
+                                folderBadgeName = badge?.leaf ?: task.folderId?.let { folderNameById[it] },
+                                folderBadgePrefix = badge?.prefix,
+                                folderBadgeColorHex = badge?.colorHex,
+                                antiMisclickMode = antiMisclickMode,
+                                swipeActions = taskSwipeActions,
+                                onToggleComplete = onToggleTaskComplete,
+                                onDeleteTask = onDeleteTask,
+                                onSelectTask = onSelectTask,
+                                onOpenTaskActions = onOpenTaskActions,
+                                onTagClick = onSelectTag,
+                            )
+                        }
                     }
                 }
             }
@@ -756,6 +824,16 @@ private fun DayTimelineSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .hairlineDividerTop()
+                    .then(
+                        if (hourEntries.isEmpty()) {
+                            Modifier.heightIn(min = 44.dp).clickable(
+                                role = Role.Button,
+                                onClickLabel = stringResource(R.string.calendar_plan_empty_hour)
+                            ) { chosenHour = hour }
+                        } else {
+                            Modifier
+                        }
+                    )
                     .padding(top = 8.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.Top
             ) {
@@ -771,7 +849,12 @@ private fun DayTimelineSection(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     if (hourEntries.isEmpty()) {
-                        Spacer(modifier = Modifier.height(18.dp))
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = null,
+                            tint = colors.textMuted,
+                            modifier = Modifier.size(18.dp)
+                        )
                     } else {
                         hourEntries.forEach { entry ->
                             when (entry) {
@@ -784,13 +867,18 @@ private fun DayTimelineSection(
                                         Instant.ofEpochMilli(entry.startsAt).atZone(zoneId).format(timeFormatter),
                                         Instant.ofEpochMilli(entry.endsAt).atZone(zoneId).format(timeFormatter)
                                     ),
+                                    kindLabel = stringResource(R.string.calendar_plan_marker),
                                     onClick = { onSelectTask(entry.task) },
-                                    onLongClick = onOpenTaskActions?.let { open -> { open(entry.task) } }
+                                    onLongClick = onOpenTaskActions?.let { open -> { open(entry.task) } },
+                                    onEditPlan = if (entry.task.isCompleted) null else {
+                                        { editingTaskId = entry.task.id }
+                                    }
                                 )
                                 is TimedAgendaEntry.Task -> TimedTaskRow(
                                     task = entry.task,
                                     selected = entry.task.id == selectedTaskId,
                                     timeText = Instant.ofEpochMilli(entry.startsAt).atZone(zoneId).format(timeFormatter),
+                                    kindLabel = stringResource(R.string.calendar_deadline_marker),
                                     onClick = { onSelectTask(entry.task) },
                                     onLongClick = onOpenTaskActions?.let { open -> { open(entry.task) } }
                                 )
@@ -809,8 +897,10 @@ private fun TimedTaskRow(
     task: TaskItem,
     selected: Boolean,
     timeText: String,
+    kindLabel: String,
     onClick: () -> Unit,
-    onLongClick: (() -> Unit)?
+    onLongClick: (() -> Unit)?,
+    onEditPlan: (() -> Unit)? = null
 ) {
     val colors = ZeroTheme.colors
     Row(
@@ -828,7 +918,10 @@ private fun TimedTaskRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(text = timeText, style = ZeroTheme.tabularTypography.dateCompact, color = colors.accent)
+        Column {
+            Text(text = kindLabel, style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
+            Text(text = timeText, style = ZeroTheme.tabularTypography.dateCompact, color = colors.accent)
+        }
         Text(
             text = task.title,
             style = MaterialTheme.typography.bodyMedium,
@@ -837,5 +930,14 @@ private fun TimedTaskRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
+        if (onEditPlan != null) {
+            IconButton(onClick = onEditPlan, modifier = Modifier.size(44.dp)) {
+                Icon(
+                    imageVector = Icons.Rounded.Edit,
+                    contentDescription = stringResource(R.string.calendar_edit_plan),
+                    tint = colors.accent
+                )
+            }
+        }
     }
 }

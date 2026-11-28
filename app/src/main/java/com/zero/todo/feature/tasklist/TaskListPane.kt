@@ -3,6 +3,8 @@ package com.zero.todo.feature.tasklist
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
@@ -70,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.zero.todo.R
 import com.zero.todo.core.common.ZeroDateFormatter
+import com.zero.todo.core.common.TaskSchedule
 import com.zero.todo.core.designsystem.ZeroDimens
 import com.zero.todo.core.designsystem.ZeroMotion
 import com.zero.todo.core.designsystem.ZeroSmallShape
@@ -92,6 +95,7 @@ import java.time.LocalDate
 @Composable
 fun TaskListPane(
     currentDate: LocalDate,
+    scheduleNowMillis: Long = System.currentTimeMillis(),
     title: String,
     breadcrumbs: List<Folder>,
     selectedDestination: NavigationDestination,
@@ -108,9 +112,9 @@ fun TaskListPane(
     folderPaths: Map<String, String> = emptyMap(),
     savedFilter: String? = null,
     onSaveFilter: (String) -> Unit = {},
-    onBatchMove: (List<String>, String?) -> Unit = { _, _ -> },
-    onBatchTag: (List<String>, String) -> Unit = { _, _ -> },
-    onBatchReschedule: (List<String>, LocalDate) -> Unit = { _, _ -> },
+    onBatchMove: suspend (List<String>, String?) -> Unit = { _, _ -> },
+    onBatchTag: suspend (List<String>, String) -> Unit = { _, _ -> },
+    onBatchReschedule: suspend (List<String>, LocalDate) -> Unit = { _, _ -> },
     dailyCapacityMinutes: Int,
     triageCount: Int,
     tasks: List<TaskItem>,
@@ -121,6 +125,7 @@ fun TaskListPane(
     antiMisclickMode: AntiMisclickMode,
     taskSwipeActions: TaskSwipeActions,
     quickInputText: String,
+    quickInputPlanDate: LocalDate? = null,
     parsedQuickInput: ParsedQuickInput,
     folderSuggestions: List<FolderPathSuggestion>,
     continuousEntryEnabled: Boolean,
@@ -135,7 +140,7 @@ fun TaskListPane(
     onToggleSearch: (Boolean) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onSetSortMode: (TaskSortMode) -> Unit,
-    onRescheduleOverdueToToday: () -> Unit,
+    onPlanOverdueForToday: () -> Unit,
     onOpenTriage: () -> Unit,
     onSelectTag: (String) -> Unit,
     onRequestCreateSubfolder: () -> Unit,
@@ -149,6 +154,7 @@ fun TaskListPane(
     onReorderTask: (task: TaskItem, parentTaskId: String?, beforeTaskId: String?) -> Unit,
     onQuickInputEdit: ((String) -> String) -> Unit,
     onQuickInputSubmit: () -> Unit,
+    onQuickInputPlanChange: (LocalDate?) -> Unit = {},
     onToggleContinuousEntry: () -> Unit,
     onVoiceInputRecognized: (String) -> Unit,
     aiConfigured: Boolean = false,
@@ -172,10 +178,11 @@ fun TaskListPane(
     var showCompletedSection by rememberSaveable { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
     var showBatch by rememberSaveable { mutableStateOf(false) }
+    var openSavedFilter by rememberSaveable { mutableStateOf(false) }
     var showWeekReview by rememberSaveable { mutableStateOf(false) }
     if (showBatch) {
         VaultBatchDialog(
-            today = currentDate,
+            scheduleNowMillis = scheduleNowMillis,
             listTasks = tasks,
             allTasks = allActiveTasks,
             tags = allTags,
@@ -183,6 +190,7 @@ fun TaskListPane(
             folderTree = folderTree,
             folderPaths = folderPaths,
             savedFilter = savedFilter,
+            openSavedFilter = openSavedFilter,
             onSaveFilter = onSaveFilter,
             onMove = onBatchMove,
             onAddTag = onBatchTag,
@@ -193,7 +201,7 @@ fun TaskListPane(
     }
     if (showWeekReview) {
         WeeklyReviewDialog(
-            today = currentDate,
+            scheduleNowMillis = scheduleNowMillis,
             allTasks = allActiveTasks,
             folderPaths = folderPaths,
             focusMinutes = weeklyFocusMinutes,
@@ -208,21 +216,21 @@ fun TaskListPane(
         }
     }
 
-    val todayStartMillis = remember(currentDate) { ZeroDateFormatter.startOfDayMillis(currentDate) }
+    val schedule = remember(scheduleNowMillis) { TaskSchedule(scheduleNowMillis) }
     val showOverdueSplit = selectedDestination == NavigationDestination.Today &&
         (!isSearchOpen || searchQuery.isBlank())
 
     val activeTasks = remember(tasks) { tasks.filterNot { it.isCompleted } }
-    val overdueTasks = remember(activeTasks, showOverdueSplit, todayStartMillis) {
+    val overdueTasks = remember(activeTasks, showOverdueSplit, schedule) {
         if (showOverdueSplit) {
-            activeTasks.filter { it.dueDate != null && it.dueDate < todayStartMillis }
+            activeTasks.filter(schedule::isOverdue)
         } else {
             emptyList()
         }
     }
-    val regularActiveTasks = remember(activeTasks, showOverdueSplit, todayStartMillis) {
+    val regularActiveTasks = remember(activeTasks, showOverdueSplit, schedule) {
         if (showOverdueSplit) {
-            activeTasks.filterNot { it.dueDate != null && it.dueDate < todayStartMillis }
+            activeTasks.filterNot(schedule::isOverdue)
         } else {
             activeTasks
         }
@@ -455,9 +463,23 @@ fun TaskListPane(
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TextButton(onClick = { showBatch = true }) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    TextButton(onClick = {
+                        openSavedFilter = false
+                        showBatch = true
+                    }) {
                         Text(stringResource(R.string.vault_batch_title))
+                    }
+                    if (savedFilter != null) {
+                        TextButton(onClick = {
+                            openSavedFilter = true
+                            showBatch = true
+                        }) {
+                            Text(stringResource(R.string.vault_saved_filter_short))
+                        }
                     }
                     TextButton(onClick = { showWeekReview = true }) {
                         Text(stringResource(R.string.weekly_review_title))
@@ -683,30 +705,18 @@ fun TaskListPane(
                                         color = colors.priorityUrgent
                                     )
                                 }
-                                Row(
-                                    modifier = Modifier
-                                        .clip(ZeroSmallShape)
-                                        .background(colors.surface)
-                                        .hairlineBorder(shape = ZeroSmallShape, color = colors.priorityUrgent.copy(alpha = 0.5f))
-                                        .clickable {
-                                            haptics.confirm()
-                                            onRescheduleOverdueToToday()
-                                        }
-                                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Update,
-                                        contentDescription = null,
-                                        tint = colors.priorityUrgent,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.action_reschedule_today),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colors.priorityUrgent
-                                    )
+                                if (overdueTasks.any {
+                                    it.plannedDate == null || it.plannedDate < currentDate.toString()
+                                }) {
+                                    TextButton(onClick = {
+                                        haptics.confirm()
+                                        onPlanOverdueForToday()
+                                    }) {
+                                        Text(
+                                            text = stringResource(R.string.plan_overdue_today),
+                                            color = colors.priorityUrgent
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -718,6 +728,7 @@ fun TaskListPane(
                             val task = row.task
                             val badge = task.folderId?.let { folderBadgeById[it] }
                             AntiMisclickTaskCard(
+                                scheduleNowMillis = scheduleNowMillis,
                                 task = task,
                                 isSelected = task.id == selectedTaskId,
                                 isListScrolling = lazyListState.isScrollInProgress,
@@ -782,6 +793,7 @@ fun TaskListPane(
 
                         val badge = if (showFolderBadge) task.folderId?.let { folderBadgeById[it] } else null
                         AntiMisclickTaskCard(
+                            scheduleNowMillis = scheduleNowMillis,
                             task = task,
                             isSelected = task.id == selectedTaskId,
                             isListScrolling = !isDragging && (lazyListState.isScrollInProgress || draggingId != null),
@@ -896,6 +908,7 @@ fun TaskListPane(
                                     (includeSubfolders && task.folderId != selectedDestination.folderId)
                                 val badge = if (showFolderBadge) task.folderId?.let { folderBadgeById[it] } else null
                                 AntiMisclickTaskCard(
+                                    scheduleNowMillis = scheduleNowMillis,
                                     task = task,
                                     isSelected = task.id == selectedTaskId,
                                     isListScrolling = lazyListState.isScrollInProgress,
@@ -940,6 +953,8 @@ fun TaskListPane(
             )
             QuickInputCapsule(
                 text = quickInputText,
+                plannedDate = quickInputPlanDate,
+                onPlanDateChange = onQuickInputPlanChange,
                 parsed = parsedQuickInput,
                 folderSuggestions = folderSuggestions,
                 continuousEntryEnabled = continuousEntryEnabled,

@@ -111,7 +111,8 @@ class TaskRepositoryImpl @Inject constructor(
         estimatedMinutes: Int?,
         placeTriggerOverride: PlaceTriggerMode?,
         reminderDisabled: Boolean,
-        recurrenceAnchor: Long?
+        recurrenceAnchor: Long?,
+        plannedDate: LocalDate?
     ): TaskItem {
         val trimmedTitle = title.trim()
         require(trimmedTitle.isNotEmpty()) { "Task title must not be blank" }
@@ -155,7 +156,8 @@ class TaskRepositoryImpl @Inject constructor(
                 isDeleted = false,
                 placeTriggerOverride = placeTriggerOverride?.storageValue,
                 reminderDisabled = reminderDisabled,
-                recurrenceAnchor = recurrenceAnchor.takeIf { recurrenceRule != null }
+                recurrenceAnchor = recurrenceAnchor.takeIf { recurrenceRule != null },
+                plannedDate = plannedDate?.toString()
             )
             taskDao.upsertTask(entity)
             entity.toDomain()
@@ -470,6 +472,28 @@ class TaskRepositoryImpl @Inject constructor(
                         updatedAt = now
                     )
                 )
+            }
+        }
+    }
+
+    override suspend fun planOverdueTasksForToday(
+        taskIds: List<String>, schedule: com.zero.todo.core.common.TaskSchedule
+    ) {
+        val today = schedule.today.toString()
+        database.withTransaction {
+            for (id in taskIds.distinct()) {
+                val task = taskDao.getTaskById(id) ?: continue
+                val due = task.dueDate ?: continue
+                if (!task.isDeleted && !task.isCompleted &&
+                    (task.plannedDate == null || task.plannedDate < today) &&
+                    schedule.isOverdue(due, task.isAllDay)
+                ) {
+                    taskDao.updateTask(task.copy(
+                        plannedDate = today,
+                        plannedStartMinute = null,
+                        updatedAt = schedule.nowMillis
+                    ))
+                }
             }
         }
     }

@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.zero.todo.R
 import com.zero.todo.core.common.ZeroDateFormatter
+import com.zero.todo.core.common.TaskSchedule
 import com.zero.todo.core.designsystem.ZeroCardShape
 import com.zero.todo.core.designsystem.ZeroDimens
 import com.zero.todo.core.designsystem.ZeroMotion
@@ -112,6 +113,8 @@ private const val SWIPE_POST_THRESHOLD_DAMPING = 0.35f
 fun AntiMisclickTaskCard(
     task: TaskItem,
     isSelected: Boolean,
+    scheduleNowMillis: Long = System.currentTimeMillis(),
+    showPlanLabel: Boolean = true,
     isListScrolling: Boolean,
     isDragging: Boolean,
     dragOffsetY: Float,
@@ -456,6 +459,25 @@ fun AntiMisclickTaskCard(
                     overflow = TextOverflow.Ellipsis
                 )
 
+                if (showPlanLabel && task.plannedDate != null) {
+                    val locale = LocalConfiguration.current.locales[0]
+                    val day = ZeroDateFormatter.formatMonthDayWeekday(
+                        java.time.LocalDate.parse(task.plannedDate), locale
+                    )
+                    val label = task.plannedStartMinute?.let { minute ->
+                        val time = java.time.LocalTime.of(minute / 60, minute % 60).format(
+                            java.time.format.DateTimeFormatter.ofLocalizedTime(java.time.format.FormatStyle.SHORT)
+                                .withLocale(locale)
+                        )
+                        stringResource(R.string.plan_date_and_time, day, time)
+                    } ?: day
+                    Text(
+                        text = stringResource(R.string.quick_plan_date, label),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (task.isCompleted) colors.textMuted else colors.accent
+                    )
+                }
+
                 val hasMetadata = task.dueDate != null ||
                     task.priority != TaskPriority.NONE ||
                     folderBadgeName != null ||
@@ -475,8 +497,9 @@ fun AntiMisclickTaskCard(
 
                         if (task.dueDate != null) {
                             val activeLocale = LocalConfiguration.current.locales[0]
-                            val overdue = !task.isCompleted &&
-                                ZeroDateFormatter.isOverdue(task.dueDate, task.isAllDay)
+                            val overdue = remember(task, scheduleNowMillis) {
+                                TaskSchedule(scheduleNowMillis).isOverdue(task)
+                            }
                             Text(
                                 text = ZeroDateFormatter.formatDueDate(
                                     dueDateMillis = task.dueDate,

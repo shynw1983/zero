@@ -393,6 +393,7 @@ fun AtlasThemeView(
     val snapshot = remember(
         state.allActiveTasks,
         state.todayActionTaskIds,
+        state.nowTaskRequest,
         showOnlyToday,
         state.tagsWithCounts,
         state.tagPathById,
@@ -402,14 +403,14 @@ fun AtlasThemeView(
     ) {
         AtlasQuestBuilder.build(
             allActiveTasks = if (showOnlyToday) {
-                state.allActiveTasks.filter { it.id in state.todayActionTaskIds }
+                state.allActiveTasks.filter { it.id in state.todayActionTaskIds || it.id == state.nowTaskRequest?.taskId }
             } else {
                 state.allActiveTasks
             },
             tagsWithCounts = state.tagsWithCounts,
             tagPathById = state.tagPathById,
             runwayQueue = if (showOnlyToday) {
-                state.runwayQueue.filter { it.id in state.todayActionTaskIds }
+                state.runwayQueue.filter { it.id in state.todayActionTaskIds || it.id == state.nowTaskRequest?.taskId }
             } else {
                 state.runwayQueue
             },

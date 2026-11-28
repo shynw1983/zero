@@ -15,6 +15,16 @@ import android.content.res.Resources
 import android.os.Build
 import android.os.LocaleList
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -69,6 +79,8 @@ fun ZeroAppRoot(
     val aiCaptureState by viewModel.aiCaptureState.collectAsStateWithLifecycle()
     val expiredReminders by viewModel.expiredReminders.collectAsStateWithLifecycle()
     val sharedCaptureFailed by viewModel.sharedCaptureFailed.collectAsStateWithLifecycle()
+    val sharedCaptureReceipt by viewModel.sharedCaptureReceipt.collectAsStateWithLifecycle()
+    val captureSnackbar = remember { SnackbarHostState() }
     val aiBreakdownState by viewModel.aiBreakdownState.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val baseContext = LocalContext.current
@@ -192,6 +204,7 @@ fun ZeroAppRoot(
             onUpdateTaskEffort = viewModel::updateTaskEffort,
             onTriageScheduleToday = viewModel::triageScheduleToday,
             onTriageDeferTomorrow = viewModel::triageDeferTomorrow,
+            onTriageChangeDeadline = viewModel::triageChangeDeadline,
             onTriageMoveToFolder = viewModel::triageMoveToFolder,
             onTriageSkip = viewModel::triageSkip,
             onPlanTask = viewModel::planTask,
@@ -220,7 +233,7 @@ fun ZeroAppRoot(
             onToggleSearch = viewModel::setSearchOpen,
             onSearchQueryChange = viewModel::updateSearchQuery,
             onSetTaskSortMode = viewModel::setTaskSortMode,
-            onRescheduleOverdueToToday = viewModel::rescheduleOverdueToToday,
+            onPlanOverdueForToday = viewModel::planOverdueForToday,
             onPrefillQuickInputPriority = viewModel::prefillQuickInputPriority,
             onToggleFolderExpanded = viewModel::setFolderExpanded,
             onCreateFolder = viewModel::createFolder,
@@ -255,6 +268,7 @@ fun ZeroAppRoot(
             onEmptyTrash = viewModel::emptyTrash,
             onQuickInputEdit = viewModel::editQuickInputText,
             onQuickInputSubmit = viewModel::submitQuickInput,
+            onQuickInputPlanChange = viewModel::setQuickInputPlan,
             onToggleContinuousEntry = viewModel::toggleContinuousEntry,
             onVoiceInputRecognized = viewModel::submitVoiceInput,
             onUndo = viewModel::performUndo,
@@ -358,6 +372,18 @@ fun ZeroAppRoot(
                     viewModel.openAiCaptureFromShare(payload.text, payload.imageUri)
                 }
             }
+            val captureSaved = stringResource(R.string.share_inbox_saved)
+            val openCapture = stringResource(R.string.share_inbox_open)
+            LaunchedEffect(sharedCaptureReceipt, captureSaved, openCapture) {
+                val taskId = sharedCaptureReceipt ?: return@LaunchedEffect
+                val result = captureSnackbar.showSnackbar(
+                    message = captureSaved,
+                    actionLabel = openCapture,
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Long
+                )
+                viewModel.consumeShareReceipt(taskId, open = result == SnackbarResult.ActionPerformed)
+            }
             if (sharedCaptureFailed) {
                 AlertDialog(
                     onDismissRequest = viewModel::dismissOfflineCaptureError,
@@ -409,24 +435,33 @@ fun ZeroAppRoot(
                 modifier = Modifier.fillMaxSize(),
                 color = ZeroTheme.colors.background
             ) {
-                NavHost(
-                    navController = navController,
-                    startDestination = ZeroRoutes.MAIN
-                ) {
-                    composable(ZeroRoutes.MAIN) {
-                        ZeroAdaptiveShell(
-                            uiState = uiState,
-                            callbacks = callbacks,
-                            executeUiState = executeUiState,
-                            taskParentPicker = taskParentPicker,
-                            aiTestStatus = aiTestStatus,
-                            aiCaptureState = aiCaptureState,
-                            aiBreakdownState = aiBreakdownState,
-                            isAtlasMapDark = isAtlasMapDark,
-                            onToggleAtlasMapDark = { isAtlasMapDark = !isAtlasMapDark },
-                            windowWidthSizeClass = windowWidthSizeClass
-                        )
+                Box(Modifier.fillMaxSize()) {
+                    NavHost(
+                        navController = navController,
+                        startDestination = ZeroRoutes.MAIN
+                    ) {
+                        composable(ZeroRoutes.MAIN) {
+                            ZeroAdaptiveShell(
+                                uiState = uiState,
+                                callbacks = callbacks,
+                                executeUiState = executeUiState,
+                                taskParentPicker = taskParentPicker,
+                                aiTestStatus = aiTestStatus,
+                                aiCaptureState = aiCaptureState,
+                                aiBreakdownState = aiBreakdownState,
+                                isAtlasMapDark = isAtlasMapDark,
+                                onToggleAtlasMapDark = { isAtlasMapDark = !isAtlasMapDark },
+                                windowWidthSizeClass = windowWidthSizeClass
+                            )
+                        }
                     }
+                    SnackbarHost(
+                        hostState = captureSnackbar,
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .imePadding()
+                            .padding(start = 12.dp, end = 12.dp, bottom = 58.dp)
+                    )
                 }
             }
         }

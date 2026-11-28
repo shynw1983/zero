@@ -1,6 +1,7 @@
 package com.zero.todo.widget
 
 import com.zero.todo.core.common.ZeroDateFormatter
+import com.zero.todo.core.common.TaskSchedule
 import com.zero.todo.data.local.entity.FolderEntity
 import com.zero.todo.data.local.entity.TagEntity
 import com.zero.todo.data.local.entity.TaskEntity
@@ -81,9 +82,8 @@ object WidgetTaskQueryEngine {
         today: LocalDate = LocalDate.now(),
         allTags: List<TagEntity> = emptyList()
     ): List<TaskEntity> {
-        val todayStart = ZeroDateFormatter.startOfDayMillis(today)
-        val todayEndExclusive = ZeroDateFormatter.endOfDayExclusiveMillis(today)
-        val next7DaysEndExclusive = ZeroDateFormatter.endOfDayExclusiveMillis(today.plusDays(6))
+        val schedule = TaskSchedule(ZeroDateFormatter.startOfDayMillis(today))
+        val nextWeek = today.plusDays(7)
 
         val folderIds = if (config.filterScope == WidgetFilterScope.FOLDER && !config.folderId.isNullOrBlank()) {
             if (config.includeSubfolders) {
@@ -111,28 +111,17 @@ object WidgetTaskQueryEngine {
             .filter { !it.task.isDeleted }
             .filter { item ->
                 val t = item.task
-                val planned = t.plannedDate
-                val plannedToday = planned == today.toString()
-                val plannedThisWeek = planned != null && planned >= today.toString() &&
-                    planned <= today.plusDays(6).toString()
                 when (config.filterScope) {
-                    WidgetFilterScope.TODAY -> {
-                        val due = t.dueDate
-                        val dueInScope = due != null && due < todayEndExclusive &&
-                            (!t.isCompleted || due >= todayStart)
-                        (plannedToday || dueInScope) && (config.showCompleted || !t.isCompleted)
-                    }
+                    WidgetFilterScope.TODAY ->
+                        schedule.belongsToToday(t.dueDate, t.plannedDate, t.isCompleted, t.isAllDay) &&
+                            (config.showCompleted || !t.isCompleted)
 
-                    WidgetFilterScope.INBOX -> {
+                    WidgetFilterScope.INBOX ->
                         t.folderId == null && t.parentTaskId == null && (config.showCompleted || !t.isCompleted)
-                    }
 
-                    WidgetFilterScope.NEXT_7_DAYS -> {
-                        val due = t.dueDate
-                        val dueInScope = due != null && due < next7DaysEndExclusive &&
-                            (!t.isCompleted || due >= todayStart)
-                        (plannedThisWeek || dueInScope) && (config.showCompleted || !t.isCompleted)
-                    }
+                    WidgetFilterScope.NEXT_7_DAYS ->
+                        schedule.isDatedBetween(t.dueDate, t.plannedDate, today, nextWeek) &&
+                            (config.showCompleted || !t.isCompleted)
 
                     WidgetFilterScope.HIGH_PRIORITY -> {
                         (t.priority == 1 || t.priority == 2) && (config.showCompleted || !t.isCompleted)

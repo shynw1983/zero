@@ -79,6 +79,7 @@ import com.zero.todo.feature.focus.FocusHapticKind
 import com.zero.todo.feature.tasklist.QuickInputCapsule
 import com.zero.todo.feature.tasklist.UndoBannerState
 import com.zero.todo.feature.tasklist.UndoCapsule
+import java.time.LocalDate
 
 /**
  * Shared Execution Theme Engine host screen.
@@ -113,6 +114,7 @@ fun ExecuteHostScreen(
     onOpenSettings: () -> Unit,
     onQuickInputEdit: ((String) -> String) -> Unit,
     onQuickInputSubmit: () -> Unit,
+    onQuickInputPlanChange: (LocalDate?) -> Unit = {},
     onToggleContinuousEntry: () -> Unit,
     onVoiceInputRecognized: (String) -> Unit,
     onOpenAiCapture: (initialText: String, autoLaunchCamera: Boolean, autoAnalyze: Boolean) -> Unit = { _, _, _ -> },
@@ -248,6 +250,8 @@ fun ExecuteHostScreen(
                             )
                             QuickInputCapsule(
                                 text = state.quickInputText,
+                                plannedDate = state.quickInputPlanDate,
+                                onPlanDateChange = onQuickInputPlanChange,
                                 parsed = state.parsedQuickInput,
                                 folderSuggestions = state.folderSuggestions,
                                 continuousEntryEnabled = state.continuousEntryEnabled,
@@ -377,6 +381,8 @@ fun ExecuteHostScreen(
                 )
                 QuickInputCapsule(
                     text = state.quickInputText,
+                    plannedDate = state.quickInputPlanDate,
+                    onPlanDateChange = onQuickInputPlanChange,
                     parsed = state.parsedQuickInput,
                     folderSuggestions = state.folderSuggestions,
                     continuousEntryEnabled = state.continuousEntryEnabled,

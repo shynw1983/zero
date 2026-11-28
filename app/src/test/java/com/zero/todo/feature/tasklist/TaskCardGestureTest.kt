@@ -91,7 +91,7 @@ class TaskCardGestureTest {
                 onToggleSearch = {},
                 onSearchQueryChange = {},
                 onSetSortMode = {},
-                onRescheduleOverdueToToday = {},
+                onPlanOverdueForToday = {},
                 onOpenTriage = {},
                 onSelectTag = {},
                 onRequestCreateSubfolder = {},

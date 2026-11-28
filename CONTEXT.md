@@ -3,7 +3,7 @@
 > **给 AI 的强制指令**：
 > 1. **禁止全盘扫描项目**。先阅读本文件，仅根据下方列出的“当前涉及文件”按需读取代码。
 > 2. 忽略 `build/`、`app/build/`、`.gradle/`、`.kotlin/`、`.codex-attachments/` 等构建、缓存与附件目录。
-> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.20.0）。
+> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.20.1）。
 
 ---
 
@@ -69,11 +69,16 @@
 * [x] **v2.20.0 数据可靠性**：备份恢复支持差异预览和本机恢复点，改期保留主动关闭提醒的设置，循环保存日期锚点，专注重开可恢复。
 * [x] **v2.20.0 任务规划**：计划与截止日期独立，VAULT 可发起「今天做」和「立即做」，日历支持时间块，ATLAS 可切换今日行动和全部地点任务。
 * [x] **v2.20.0 收集与整理**：支持普通系统分享、组合筛选、批量改期/移动/加标签、本周回顾、整理页完整文件夹和撤销放弃。优先级看板、状态栏和地图触控同步调整。
+* [x] **v2.20.1 日期与执行**：快录及 30 秒整理可直接安排计划，改截止使用独立入口。「立即做」只临时切换 NOW，保留原计划。列表、侧栏、简报和小组件统一当天规则，定时任务超过截止时刻即算逾期。
+* [x] **v2.20.1 高频操作**：批量操作后保留符合条件的勾选，列表可一键打开已保存筛选。日历日视图支持空白时段排任务和就地改计划。普通分享显示保存提示，快捷归类优先显示最近三个文件夹。
 
 ## 4. 当前进度与待解决问题
 * **当前进度**：v2.20.0 已发布到 GitHub Release 和 App Labs。152 项测试通过，覆盖旧库迁移、含附件的备份回退、关闭提醒、月末循环、独立计划和专注重开。两份 APK 的应用代码与资源相同，签名与 v2.19.4 一致，16 KB ZIP 对齐通过。GitHub 和门户的两个 SHA-256 均已核对。
 * **发布记录**：应用标签 `v2.20.0` 指向 `738c1ba`，ARM64 为 28,395,926 字节，通用版为 96,056,962 字节。App Labs 生产部署来自 `shynw1983/app-hub` 的 `821a68b`，Vercel 状态 `READY`。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.20.0) · [App Labs](https://app-hub-eight-flax.vercel.app)
 * **当前涉及的核心文件**：
+  * `core/common/TaskSchedule.kt`、`feature/main/MainViewModel.kt`、`core/notification/ZeroReminderReceiver.kt`、`widget/WidgetTaskQueryEngine.kt`（计划和截止字段分离，统一当天及逾期范围）。
+  * `feature/tasklist/QuickInputCapsule.kt`、`VaultReviewDialogs.kt`、`TaskListPane.kt`（快录计划、已保存筛选入口、连续批量操作）。
+  * `feature/calendar/CalendarPlanPicker.kt`、`CalendarPane.kt`（空白时段选任务和时间块编辑）；`feature/triage/TriageDeckOverlay.kt`、`data/preferences/UserPreferencesRepository.kt`（常用文件夹）；`feature/main/ZeroAppRoot.kt`（分享保存提示）。
   * `data/backup/ZeroBackupManager.kt`、`feature/settings/SettingsOverlay.kt`（恢复差异预览、确认和设备恢复点）。
   * `domain/model/TaskItem.kt`、`data/local/ZeroDatabase.kt`、`data/repository/TaskRepositoryImpl.kt`、`core/common/RecurrenceRule.kt`（提醒开关、循环锚点、计划日期及时间块）。
   * `feature/taskdetail/TaskPlanDialog.kt`、`domain/model/RunwayQueueBuilder.kt`、`feature/execute/AtlasThemeView.kt`、`feature/calendar/CalendarPane.kt`（计划、立即执行、地图任务范围和日历）。
@@ -105,6 +110,7 @@
   * `feature/ai/AiAssistantDialogs.kt`（AI 提取/拆解及预编辑）
   * `feature/tasklist/QuickInputCapsule.kt`（快速输入、语音识别回填）
 * **卡点 / 已知问题**：
+  * 日视图排程、快捷归类和分享保存提示待日语折叠屏真机验收。
   * v2.20.0 的通知投递、应用重启后恢复、系统分享的 URI 授权及新版 ATLAS 行为待日语折叠屏真机验收。旧循环任务用迁移时的当前截止日期建立锚点。
   * 30 秒卡片整理待日语折叠屏真机验收，覆盖跳过最后一张、归类逾期任务以及关闭重开后的恢复。
   * Google 地图夜间配色待折叠屏真机验收，重点检查 3D 建筑层次、日文地名、河流和焦橙光晕。
@@ -134,7 +140,7 @@
 本轮 ZERO 功能或修复完成并通过验证后，按既有流程在同一轮发布。途中用户转向新任务时，优先按新指示处理。
 
 1. 在日语折叠屏上分别验收外屏抽屉与展开双栏的系统返回手势、文件夹和标签拖动、轻振及长按菜单。
-2. 原地升级到 v2.20.0，验收从 Room v5/v6 迁移、快照撤回、提醒关闭及改期、循环月末、专注重开与计划时间块。
+2. 原地升级到 v2.20.1，验收同日定时逾期、今日计划统计、卡片归类、连续批量整理、时间块直排及普通分享保存提示。
 3. 在折叠屏外屏和展开状态验收 ATLAS 的 Google 夜间黑灰配色、Mapbox 样式和应用语言切换、冷启动首帧、定位晚到时居中及光晕，再回归地点通知、地址换行、2 小时负荷、循环任务撤销和 AI 弹窗。
 4. 发布新版本时按流程：`app/build.gradle.kts` 递增 `versionCode`/`versionName` → 运行测试与 `assembleRelease` → 复制通用 APK 到 `/tmp/ZERO-v<VER>-release.apk` → 用 `-PzeroArm64Only=true` 另构建 `/tmp/ZERO-v<VER>-arm64.apk` → 校验两包与各自的 `shasum -a 256` → 推送 `main` → `gh release create v<VER> ... -R shynw1983/zero` 同时上传两包 → 在 `/tmp/app-hub-push` 更新 `data/apps.json`（`latestVersion`、`updatedAt`、`fileSize`、`fileName`、`downloadUrl`、`sha256`、`downloads` 的通用与 ARM64 项、`releases` 头部插入中文更新说明）→ 推送并验证 HTTP 200。
 5. 每次发布或改动数据库/架构后，同步更新本文件与 `AGENTS.md` 的版本号、数据库版本及关键文件说明。

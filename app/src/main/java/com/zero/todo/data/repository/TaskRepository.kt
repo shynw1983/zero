@@ -42,7 +42,8 @@ interface TaskRepository {
         estimatedMinutes: Int? = null,
         placeTriggerOverride: PlaceTriggerMode? = null,
         reminderDisabled: Boolean = false,
-        recurrenceAnchor: Long? = dueDate
+        recurrenceAnchor: Long? = dueDate,
+        plannedDate: LocalDate? = null
     ): TaskItem
 
     suspend fun updateTask(taskId: String, edit: (TaskItem) -> TaskItem): TaskItem?
@@ -77,6 +78,7 @@ interface TaskRepository {
      * Reschedules a list of tasks to [targetDate], preserving specific clock times on timed tasks.
      */
     suspend fun rescheduleTasksToDate(taskIds: List<String>, targetDate: LocalDate)
+    suspend fun planOverdueTasksForToday(taskIds: List<String>, schedule: com.zero.todo.core.common.TaskSchedule)
 
     /**
      * Promotes a nested subtask (at any depth) to an independent top-level task,

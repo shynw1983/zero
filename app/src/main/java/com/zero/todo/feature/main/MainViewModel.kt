@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zero.todo.core.common.ZeroDateFormatter
+import com.zero.todo.core.common.TaskSchedule
 import com.zero.todo.core.designsystem.ZeroAccent
 import com.zero.todo.core.geofence.GeofenceEvaluator
 import com.zero.todo.core.geofence.GeofencePermissionState
@@ -87,6 +88,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -103,6 +105,7 @@ data class ExpiredReminder(val taskId: String, val title: String, val previousTi
 
 data class MainUiState(
     val currentDate: LocalDate = LocalDate.now(),
+    val scheduleNowMillis: Long = System.currentTimeMillis(),
     val workspaceMode: WorkspaceMode = WorkspaceMode.NOW,
     val executeTheme: ExecuteTheme = ExecuteTheme.MONOLITH,
     val atlasMapSettings: AtlasMapSettings = AtlasMapSettings(),
@@ -155,6 +158,7 @@ data class MainUiState(
     val selectedTaskSubtasks: List<TaskItem> = emptyList(),
     val selectedAttachment: ByteArray? = null,
     val quickInputText: String = "",
+    val quickInputPlanDate: LocalDate? = null,
     val parsedQuickInput: ParsedQuickInput = ParsedQuickInput(rawInput = "", title = ""),
     val folderSuggestions: List<FolderPathSuggestion> = emptyList(),
     val continuousEntryEnabled: Boolean = true,
@@ -208,7 +212,9 @@ class MainViewModel @Inject constructor(
         onCheckpoint = { userPreferencesRepository.writeActiveFocus(it?.encode()) }
     )
 
-    private val currentDateFlow = MutableStateFlow(LocalDate.now())
+    private val scheduleFlow = MutableStateFlow(TaskSchedule())
+    private val scheduleRefresh = MutableStateFlow(0)
+    private val currentDateFlow = MutableStateFlow(scheduleFlow.value.today)
 
     private val destinationKeyFlow: StateFlow<String> =
         savedStateHandle.getStateFlow(KEY_DESTINATION, NavigationDestination.Inbox.toStorageKey())
@@ -224,6 +230,9 @@ class MainViewModel @Inject constructor(
 
     private val quickInputTextFlow: StateFlow<String> =
         savedStateHandle.getStateFlow(KEY_QUICK_INPUT, "")
+
+    private val quickInputPlanOverrideFlow =
+        savedStateHandle.getStateFlow<String?>(KEY_QUICK_INPUT_PLAN, null)
 
     private val searchQueryFlow: StateFlow<String> =
         savedStateHandle.getStateFlow(KEY_SEARCH_QUERY, "")
@@ -308,46 +317,48 @@ class MainViewModel @Inject constructor(
             }
         }
 
-        // Midnight auto-refresh loop so "Today / Tomorrow" chips & smart views never go stale
         viewModelScope.launch {
-            while (true) {
-                val now = System.currentTimeMillis()
-                val nextMidnight = ZeroDateFormatter.endOfDayExclusiveMillis(LocalDate.now())
-                val waitMs = (nextMidnight - now + 1_000L).coerceAtLeast(60_000L)
-                delay(waitMs)
-                refreshCurrentDate()
+            combine(allActiveTasksFlow, scheduleRefresh) { tasks, _ -> tasks }.collectLatest { tasks ->
+                while (true) {
+                    val schedule = TaskSchedule()
+                    scheduleFlow.value = schedule
+                    currentDateFlow.value = schedule.today
+                    val nextTimedDeadline = tasks.asSequence()
+                        .filter { !it.isCompleted && !it.isAllDay }
+                        .mapNotNull { it.dueDate }
+                        .filter { it >= schedule.nowMillis }
+                        .minOrNull()
+                    val nextUpdate = minOf(schedule.tomorrowStart, nextTimedDeadline ?: Long.MAX_VALUE)
+                    delay((nextUpdate - schedule.nowMillis + 1).coerceIn(1, 60_000))
+                }
             }
         }
     }
 
     fun refreshCurrentDate() {
-        val actualToday = LocalDate.now()
-        if (currentDateFlow.value != actualToday) {
-            currentDateFlow.value = actualToday
-        }
+        val schedule = TaskSchedule()
+        scheduleFlow.value = schedule
+        currentDateFlow.value = schedule.today
+        scheduleRefresh.update { it + 1 }
         focusController.syncWithWallClock()
     }
 
     private val currentTasksFlow: Flow<List<TaskItem>> =
-        combine(selectedDestinationFlow, includeSubfoldersFlow, currentDateFlow) { destination, includeSubs, today ->
-            Triple(destination, includeSubs, today)
-        }.flatMapLatest { (destination, includeSubs, today) ->
-            val todayStart = ZeroDateFormatter.startOfDayMillis(today)
-            val tomorrowStart = ZeroDateFormatter.startOfDayMillis(today.plusDays(1))
-            val dayAfterStart = ZeroDateFormatter.startOfDayMillis(today.plusDays(2))
-            val next7End = ZeroDateFormatter.endOfDayExclusiveMillis(today.plusDays(6))
-
+        combine(selectedDestinationFlow, includeSubfoldersFlow) { destination, includeSubs ->
+            destination to includeSubs
+        }.flatMapLatest { (destination, includeSubs) ->
             when (destination) {
                 NavigationDestination.Inbox -> taskRepository.observeInboxTasks()
-                NavigationDestination.Today -> tasksDueOrPlanned(
-                    taskRepository.observeTodayAndOverdueTasks(todayStart, tomorrowStart), today, today
-                )
-                NavigationDestination.Tomorrow -> tasksDueOrPlanned(
-                    taskRepository.observeTasksDueBetween(tomorrowStart, dayAfterStart), today.plusDays(1), today.plusDays(1)
-                )
-                NavigationDestination.Next7Days -> tasksDueOrPlanned(
-                    taskRepository.observeTasksDueBetween(todayStart, next7End), today, today.plusDays(6)
-                )
+                NavigationDestination.Today -> combine(allActiveTasksFlow, scheduleFlow) { tasks, schedule ->
+                    tasks.filter(schedule::belongsToToday)
+                }
+                NavigationDestination.Tomorrow -> combine(allActiveTasksFlow, scheduleFlow) { tasks, schedule ->
+                    val tomorrow = schedule.today.plusDays(1)
+                    tasks.filter { schedule.isDatedBetween(it, tomorrow, tomorrow.plusDays(1)) }
+                }
+                NavigationDestination.Next7Days -> combine(allActiveTasksFlow, scheduleFlow) { tasks, schedule ->
+                    tasks.filter { schedule.isDatedBetween(it, schedule.today, schedule.today.plusDays(7)) }
+                }
                 NavigationDestination.Calendar, NavigationDestination.Matrix -> allActiveTasksFlow
                 NavigationDestination.All -> allTopLevelTasksFlow
                 NavigationDestination.Trash -> deletedTasksFlow
@@ -358,17 +369,6 @@ class MainViewModel @Inject constructor(
                 is NavigationDestination.TagView -> tagRepository.observeTasksByTag(destination.tagId)
             }
         }
-
-    private fun tasksDueOrPlanned(
-        dueTasks: Flow<List<TaskItem>>,
-        from: LocalDate,
-        through: LocalDate
-    ): Flow<List<TaskItem>> = combine(dueTasks, allActiveTasksFlow) { due, active ->
-        val plans = active.filter { task ->
-            task.plannedDate?.let { it >= from.toString() && it <= through.toString() } == true
-        }
-        (due + plans).distinctBy { it.id }
-    }
 
     private val selectedTaskFlow: Flow<TaskItem?> = selectedTaskIdFlow.flatMapLatest { taskId ->
         if (taskId == null) flowOf(null) else taskRepository.observeTaskWithTags(taskId)
@@ -385,48 +385,24 @@ class MainViewModel @Inject constructor(
     private val smartViewCountsFlow: Flow<SmartViewCounts> = combine(
         allActiveTasksFlow,
         deletedTasksFlow,
-        currentDateFlow
-    ) { tasks, deleted, today ->
-        val todayStart = ZeroDateFormatter.startOfDayMillis(today)
-        val tomorrowStart = ZeroDateFormatter.startOfDayMillis(today.plusDays(1))
-        val dayAfterStart = ZeroDateFormatter.startOfDayMillis(today.plusDays(2))
-        val next7End = ZeroDateFormatter.endOfDayExclusiveMillis(today.plusDays(6))
-
-        var inbox = 0
-        var todayCount = 0
-        var overdueCount = 0
-        var tomorrowCount = 0
-        var next7Count = 0
-        var allCount = 0
-        for (task in tasks) {
-            if (task.isCompleted) continue
-            if (task.parentTaskId == null) {
-                allCount++
-                if (task.folderId == null) inbox++
-            }
-            val due = task.dueDate ?: continue
-            if (due < todayStart) {
-                overdueCount++
-                todayCount++
-            } else if (due in todayStart until tomorrowStart) {
-                todayCount++
-            }
-            if (due in tomorrowStart until dayAfterStart) tomorrowCount++
-            if (due in todayStart until next7End) next7Count++
-        }
+        scheduleFlow
+    ) { tasks, deleted, schedule ->
+        val active = tasks.filterNot { it.isCompleted }
+        val topLevel = active.filter { it.parentTaskId == null }
+        val today = schedule.today
         SmartViewCounts(
-            inbox = inbox,
-            today = todayCount,
-            overdue = overdueCount,
-            tomorrow = tomorrowCount,
-            next7Days = next7Count,
-            all = allCount,
+            inbox = topLevel.count { it.folderId == null },
+            today = active.count(schedule::belongsToToday),
+            overdue = active.count(schedule::isOverdue),
+            tomorrow = active.count { schedule.isDatedBetween(it, today.plusDays(1), today.plusDays(2)) },
+            next7Days = active.count { schedule.isDatedBetween(it, today, today.plusDays(7)) },
+            all = topLevel.size,
             trash = deleted.size
         )
     }
 
     private data class NavigationBundle(
-        val currentDate: LocalDate,
+        val schedule: TaskSchedule,
         val destination: NavigationDestination,
         val includeSubfolders: Boolean,
         val folderTree: List<FolderNode>,
@@ -435,7 +411,9 @@ class MainViewModel @Inject constructor(
         val smartViewCounts: SmartViewCounts,
         val calendarSelectedDate: LocalDate,
         val calendarViewMode: CalendarViewMode
-    )
+    ) {
+        val currentDate: LocalDate get() = schedule.today
+    }
 
     private data class TriageSession(
         val identity: Any = Any(),
@@ -475,11 +453,12 @@ class MainViewModel @Inject constructor(
         val isSettingsOpen: Boolean,
         val backupStatus: BackupUiStatus?,
         val focusState: FocusUiState,
-        val quickInputFocusRequestTick: Long
+        val quickInputFocusRequestTick: Long,
+        val quickInputPlanOverride: String?
     )
 
     private val navigationBundleFlow: Flow<NavigationBundle> = combine(
-        currentDateFlow,
+        scheduleFlow,
         selectedDestinationFlow,
         includeSubfoldersFlow,
         folderTreeFlow,
@@ -489,7 +468,8 @@ class MainViewModel @Inject constructor(
         calendarDateIsoFlow,
         calendarViewModeNameFlow
     ) { values ->
-        val today = values[0] as LocalDate
+        val schedule = values[0] as TaskSchedule
+        val today = schedule.today
         val destination = values[1] as NavigationDestination
         val includeSubfolders = values[2] as Boolean
         @Suppress("UNCHECKED_CAST")
@@ -505,7 +485,7 @@ class MainViewModel @Inject constructor(
         val viewMode = CalendarViewMode.entries.firstOrNull { it.name == modeName } ?: CalendarViewMode.MONTH
 
         NavigationBundle(
-            currentDate = today,
+            schedule = schedule,
             destination = destination,
             includeSubfolders = includeSubfolders,
             folderTree = tree,
@@ -555,7 +535,8 @@ class MainViewModel @Inject constructor(
         settingsOpenFlow,
         backupStatusFlow,
         focusController.state,
-        quickInputFocusRequestTickFlow
+        quickInputFocusRequestTickFlow,
+        quickInputPlanOverrideFlow
     ) { values ->
         val input = values[0] as String
         val continuous = values[1] as Boolean
@@ -575,7 +556,8 @@ class MainViewModel @Inject constructor(
             isSettingsOpen = settingsOpen,
             backupStatus = backupStatus,
             focusState = focusState,
-            quickInputFocusRequestTick = focusTick
+            quickInputFocusRequestTick = focusTick,
+            quickInputPlanOverride = values[9] as String?
         )
     }
 
@@ -689,14 +671,18 @@ class MainViewModel @Inject constructor(
             pinnedTaskId = searchTrash.pinnedRunwayTaskId,
             skippedIds = searchTrash.skippedRunwayIds,
             todayPlan = nav.currentDate.toString(),
-            todayStartMillis = todayStart
+            todayStartMillis = todayStart,
+            nowMillis = nav.schedule.nowMillis,
+            temporaryTaskId = searchTrash.nowTaskRequest?.taskId.takeIf {
+                ui.preferences.workspaceMode == WorkspaceMode.NOW
+            }
         )
         val scheduledTodayMinutes = runwayResult.scheduledTodayMinutes
         val runwayQueue = runwayResult.runwayQueue
         val triageQueue = activeIncomplete.filter { task ->
-            val isOverdue = task.dueDate != null && task.dueDate < todayStart
+            val hasCurrentPlan = task.plannedDate?.let { it >= nav.currentDate.toString() } == true
             val isUnfiledInbox = task.parentTaskId == null && task.folderId == null && task.dueDate == null
-            isOverdue || isUnfiledInbox
+            !hasCurrentPlan && (nav.schedule.isOverdue(task) || isUnfiledInbox)
         }.sortedWith(compareBy<TaskItem>({ it.dueDate ?: Long.MAX_VALUE }, { it.createdAt }))
         val triageSession = searchTrash.triageSession
         val triageSessionQueue = triageSession?.let { session ->
@@ -709,6 +695,7 @@ class MainViewModel @Inject constructor(
 
         MainUiState(
             currentDate = nav.currentDate,
+            scheduleNowMillis = nav.schedule.nowMillis,
             workspaceMode = ui.preferences.workspaceMode,
             executeTheme = ui.preferences.executeTheme,
             atlasMapSettings = ui.preferences.atlasMapSettings,
@@ -728,7 +715,8 @@ class MainViewModel @Inject constructor(
             triageFilingFailed = triageSessionQueue.firstOrNull()?.let {
                 it.id == triageSession?.failedFilingTaskId
             } ?: false,
-            quickFolders = nav.activeFolders.take(10),
+            quickFolders = (ui.preferences.recentTriageFolderIds.mapNotNull(folderById::get) +
+                nav.activeFolders).distinctBy(Folder::id).take(3),
             isTriageOpen = triageSession?.isOpen == true,
             selectedDestination = nav.destination,
             destinationTitle = destinationTitle,
@@ -763,6 +751,12 @@ class MainViewModel @Inject constructor(
             selectedTaskSubtasks = subtasks,
             selectedAttachment = values[8] as ByteArray?,
             quickInputText = ui.quickInputText,
+            quickInputPlanDate = quickInputPlan(
+                ui.quickInputPlanOverride,
+                visibleCaptureDestination(nav.destination, ui.preferences.workspaceMode),
+                nav.currentDate,
+                nav.calendarSelectedDate
+            ),
             parsedQuickInput = parsed,
             folderSuggestions = suggestions,
             continuousEntryEnabled = ui.continuousEntryEnabled,
@@ -848,6 +842,7 @@ class MainViewModel @Inject constructor(
             focusState = focusState,
             isInlineFlowActive = inlineFlow,
             quickInputText = quickInputText,
+            quickInputPlanDate = quickInputPlanDate,
             parsedQuickInput = parsedQuickInput,
             folderSuggestions = folderSuggestions,
             continuousEntryEnabled = continuousEntryEnabled,
@@ -1006,7 +1001,15 @@ class MainViewModel @Inject constructor(
     }
 
     override fun setWorkspaceMode(mode: WorkspaceMode) {
+        if (mode == WorkspaceMode.VAULT) clearNowRequest()
         userPreferencesRepository.setWorkspaceMode(mode)
+    }
+
+    private fun clearNowRequest() {
+        val requestedId = nowTaskRequestFlow.value?.taskId ?: return
+        nowTaskRequestFlow.value = null
+        if (pinnedRunwayTaskIdFlow.value == requestedId) pinnedRunwayTaskIdFlow.value = null
+        if (focusedRunwayTaskIdFlow.value == requestedId) focusedRunwayTaskIdFlow.value = null
     }
 
     override fun setExecuteTheme(theme: ExecuteTheme) {
@@ -1062,6 +1065,7 @@ class MainViewModel @Inject constructor(
     }
 
     override fun skipTaskInRunway(task: TaskItem) {
+        if (nowTaskRequestFlow.value?.taskId == task.id) nowTaskRequestFlow.value = null
         if (pinnedRunwayTaskIdFlow.value == task.id) {
             pinnedRunwayTaskIdFlow.value = null
         }
@@ -1091,7 +1095,7 @@ class MainViewModel @Inject constructor(
 
     override fun openTaskDetailFromNow(task: TaskItem) {
         selectTask(task.id)
-        userPreferencesRepository.setWorkspaceMode(WorkspaceMode.VAULT)
+        setWorkspaceMode(WorkspaceMode.VAULT)
     }
 
     override fun updateTaskFirstStep(task: TaskItem, firstStep: String?) {
@@ -1161,30 +1165,26 @@ class MainViewModel @Inject constructor(
             } else {
                 root
             }
-            val today = currentDateFlow.value
-            val start = chosen.plannedStartMinute.takeIf { chosen.plannedDate == today.toString() }
-            if (saveTaskPlan(chosen.id, today, start) == null) return@launch
             pinnedRunwayTaskIdFlow.value = chosen.id
             focusedRunwayTaskIdFlow.value = chosen.id
             nowTaskRequestFlow.value = NowTaskRequest(chosen.id)
             skippedRunwayIdsFlow.value = skippedRunwayIdsFlow.value.filterNot { it == chosen.id }
-            userPreferencesRepository.setWorkspaceMode(WorkspaceMode.NOW)
-            widgetRefresher.refreshAll()
+            setWorkspaceMode(WorkspaceMode.NOW)
         }
     }
 
-    fun triageScheduleToday(task: TaskItem) {
-        val today = currentDateFlow.value
-        viewModelScope.launch {
-            rescheduleWithReminderReview(listOf(task.id), today)
-        }
+    fun triageScheduleToday(task: TaskItem) = planFromTriage(task, currentDateFlow.value)
+
+    fun triageDeferTomorrow(task: TaskItem) = planFromTriage(task, currentDateFlow.value.plusDays(1))
+
+    private fun planFromTriage(task: TaskItem, date: LocalDate) = saveTriageAction(task) {
+        val startTime = task.plannedStartMinute.takeIf { task.plannedDate == date.toString() }
+        saveTaskPlan(task.id, date, startTime) != null
     }
 
-    fun triageDeferTomorrow(task: TaskItem) {
-        val tomorrow = currentDateFlow.value.plusDays(1)
-        viewModelScope.launch {
-            rescheduleWithReminderReview(listOf(task.id), tomorrow)
-        }
+    fun triageChangeDeadline(task: TaskItem, date: LocalDate) = saveTriageAction(task) {
+        rescheduleWithReminderReview(listOf(task.id), date)
+        true
     }
 
     fun triageSkip(task: TaskItem) {
@@ -1194,29 +1194,34 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    fun triageMoveToFolder(task: TaskItem, folderId: String?) {
+    fun triageMoveToFolder(task: TaskItem, folderId: String?) = saveTriageAction(task) {
+        taskRepository.moveTaskToFolder(task.id, folderId)
+        if (folderId != null) userPreferencesRepository.recordTriageFolder(folderId)
+        true
+    }
+
+    private fun saveTriageAction(task: TaskItem, action: suspend () -> Boolean) {
         val session = triageSessionFlow.value?.takeIf { it.isOpen } ?: return
         if (session.filingTaskId != null || task.id in session.setAsideTaskIds) return
         val filing = session.copy(filingTaskId = task.id, failedFilingTaskId = null)
         if (!triageSessionFlow.compareAndSet(session, filing)) return
 
         viewModelScope.launch {
-            val moved = try {
-                taskRepository.moveTaskToFolder(task.id, folderId)
-                true
+            val saved = try {
+                action()
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
                 false
             }
-            val finished = if (moved) {
+            val finished = if (saved) {
                 session.copy(setAsideTaskIds = session.setAsideTaskIds + task.id, failedFilingTaskId = null)
             } else {
                 session.copy(failedFilingTaskId = task.id)
             }
             // A save can finish after the user has closed or reopened the deck.
             triageSessionFlow.compareAndSet(filing, finished)
-            if (moved) widgetRefresher.refreshAll()
+            if (saved) widgetRefresher.refreshAll()
         }
     }
 
@@ -1510,13 +1515,49 @@ class MainViewModel @Inject constructor(
         savedStateHandle[KEY_CONTINUOUS_ENTRY] = !continuousEntryFlow.value
     }
 
+    fun setQuickInputPlan(date: LocalDate?) {
+        savedStateHandle[KEY_QUICK_INPUT_PLAN] = date?.toString().orEmpty()
+    }
+
     override fun submitQuickInput() {
         val raw = quickInputTextFlow.value.trim()
         if (raw.isEmpty()) return
+        val destination = currentCaptureDestination()
+        val plan = capturePlanFor(destination)
         savedStateHandle[KEY_QUICK_INPUT] = ""
+        savedStateHandle[KEY_QUICK_INPUT_PLAN] = null
         viewModelScope.launch {
-            createStructuredTaskFromText(raw)
+            createStructuredTaskFromText(raw, destination, plan)
             widgetRefresher.refreshAll()
+        }
+    }
+
+    private fun visibleCaptureDestination(destination: NavigationDestination, mode: WorkspaceMode) =
+        if (mode == WorkspaceMode.NOW) NavigationDestination.Inbox else destination
+
+    private fun currentCaptureDestination() = visibleCaptureDestination(
+        NavigationDestination.fromStorageKey(destinationKeyFlow.value),
+        userPreferencesRepository.preferences.value.workspaceMode
+    )
+
+    private fun capturePlanFor(destination: NavigationDestination): LocalDate? {
+        val today = currentDateFlow.value
+        val calendarDate = runCatching { LocalDate.parse(calendarDateIsoFlow.value) }.getOrDefault(today)
+        return quickInputPlan(quickInputPlanOverrideFlow.value, destination, today, calendarDate)
+    }
+
+    private fun quickInputPlan(
+        override: String?,
+        destination: NavigationDestination,
+        today: LocalDate,
+        calendarDate: LocalDate
+    ): LocalDate? {
+        if (override != null) return runCatching { LocalDate.parse(override) }.getOrNull()
+        return when (destination) {
+            NavigationDestination.Today -> today
+            NavigationDestination.Tomorrow -> today.plusDays(1)
+            NavigationDestination.Calendar -> calendarDate
+            else -> null
         }
     }
 
@@ -1581,25 +1622,20 @@ class MainViewModel @Inject constructor(
 
     fun saveVaultFilter(filter: String) = userPreferencesRepository.saveVaultFilter(filter)
 
-    fun moveVaultTasks(taskIds: List<String>, folderId: String?) {
-        viewModelScope.launch {
-            taskRepository.moveTasksToFolder(taskIds, folderId)
-            widgetRefresher.refreshAll()
-        }
+    suspend fun moveVaultTasks(taskIds: List<String>, folderId: String?) {
+        taskRepository.moveTasksToFolder(taskIds, folderId)
+        widgetRefresher.refreshAll()
     }
 
-    fun tagVaultTasks(taskIds: List<String>, tagId: String) {
-        viewModelScope.launch {
-            val activeIds = taskIds.filter { taskRepository.getTaskById(it)?.isDeleted == false }
-            tagRepository.attachTagToTasks(activeIds, tagId)
-            geofenceController.syncAllGeofences()
-            widgetRefresher.refreshAll()
-        }
+    suspend fun tagVaultTasks(taskIds: List<String>, tagId: String) {
+        val activeIds = taskIds.filter { taskRepository.getTaskById(it)?.isDeleted == false }
+        tagRepository.attachTagToTasks(activeIds, tagId)
+        geofenceController.syncAllGeofences()
+        widgetRefresher.refreshAll()
     }
 
-    fun rescheduleVaultTasks(taskIds: List<String>, date: LocalDate) {
-        viewModelScope.launch { rescheduleWithReminderReview(taskIds, date) }
-    }
+    suspend fun rescheduleVaultTasks(taskIds: List<String>, date: LocalDate) =
+        rescheduleWithReminderReview(taskIds, date)
 
     private suspend fun rescheduleWithReminderReview(taskIds: List<String>, date: LocalDate) {
         taskRepository.rescheduleTasksToDate(taskIds, date)
@@ -1667,15 +1703,13 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    fun rescheduleOverdueToToday() {
-        val today = currentDateFlow.value
-        val todayStart = ZeroDateFormatter.startOfDayMillis(today)
-        val overdueIds = uiState.value.tasks
-            .filter { !it.isCompleted && it.dueDate != null && it.dueDate < todayStart }
-            .map { it.id }
+    fun planOverdueForToday() {
+        val schedule = TaskSchedule()
+        val overdueIds = uiState.value.tasks.filter(schedule::isOverdue).map(TaskItem::id)
         if (overdueIds.isEmpty()) return
         viewModelScope.launch {
-            rescheduleWithReminderReview(overdueIds, today)
+            taskRepository.planOverdueTasksForToday(overdueIds, schedule)
+            widgetRefresher.refreshAll()
         }
     }
 
@@ -2033,10 +2067,10 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    private suspend fun createStructuredTaskFromText(raw: String) {
+    private suspend fun createStructuredTaskFromText(
+        raw: String, currentDest: NavigationDestination, plan: LocalDate?
+    ) {
         val parsed = QuickInputParser.parse(raw)
-        val currentDest = NavigationDestination.fromStorageKey(destinationKeyFlow.value)
-        val today = currentDateFlow.value
 
         val resolvedFolderId = if (parsed.folderPath != null) {
             resolveOrCreateFolderPath(parsed.folderPath)
@@ -2046,12 +2080,7 @@ class MainViewModel @Inject constructor(
             null
         }
 
-        val resolvedDueDate = parsed.dueDateMillis ?: when (currentDest) {
-            NavigationDestination.Today -> ZeroDateFormatter.startOfDayMillis(today)
-            NavigationDestination.Tomorrow -> ZeroDateFormatter.startOfDayMillis(today.plusDays(1))
-            NavigationDestination.Calendar -> ZeroDateFormatter.startOfDayMillis(uiState.value.calendarSelectedDate)
-            else -> null
-        }
+        val resolvedDueDate = parsed.dueDateMillis
         val resolvedAllDay = if (parsed.dueDateMillis != null) parsed.isAllDay else true
         // Auto-schedule reminder when user explicitly enters a specific clock time
         val resolvedReminder = if (resolvedDueDate != null && !resolvedAllDay) resolvedDueDate else null
@@ -2063,7 +2092,8 @@ class MainViewModel @Inject constructor(
             priority = parsed.priority,
             dueDate = resolvedDueDate,
             isAllDay = resolvedAllDay,
-            reminderAt = resolvedReminder
+            reminderAt = resolvedReminder,
+            plannedDate = plan
         )
         syncTaskReminder(created)
 
@@ -2177,12 +2207,23 @@ class MainViewModel @Inject constructor(
         )
     }
 
+    private val _sharedCaptureReceipt = MutableStateFlow<String?>(null)
+    val sharedCaptureReceipt = _sharedCaptureReceipt.asStateFlow()
+
     private val _sharedCaptureFailed = MutableStateFlow(false)
     val sharedCaptureFailed = _sharedCaptureFailed.asStateFlow()
     private val activeOfflineCaptures = HashSet<Long>()
 
     fun dismissOfflineCaptureError() {
         _sharedCaptureFailed.value = false
+    }
+
+    fun consumeShareReceipt(taskId: String, open: Boolean) {
+        if (!_sharedCaptureReceipt.compareAndSet(taskId, null) || !open) return
+        setWorkspaceMode(WorkspaceMode.VAULT)
+        setSearchOpen(false)
+        selectDestination(NavigationDestination.Inbox)
+        selectTask(taskId)
     }
 
     fun saveShareToInbox(
@@ -2202,9 +2243,7 @@ class MainViewModel @Inject constructor(
                     ?.trim()?.take(150) ?: imageTitle
                 val saved = taskRepository.createSharedTask(title, originalText, jpeg)
                 savedStateHandle["last_offline_share"] = captureId
-                userPreferencesRepository.setWorkspaceMode(WorkspaceMode.VAULT)
-                selectDestination(NavigationDestination.Inbox)
-                selectTask(saved.id)
+                _sharedCaptureReceipt.value = saved.id
                 widgetRefresher.refreshAll()
             } catch (error: CancellationException) {
                 throw error
@@ -2281,11 +2320,11 @@ class MainViewModel @Inject constructor(
         val session = _aiCaptureState.value
         if (!session.isOpen || session.sessionId != sessionId || drafts.isEmpty()) return
         val sourceInitialText = session.initialText
+        val fallbackDest = currentCaptureDestination()
+        val plan = capturePlanFor(fallbackDest)
         viewModelScope.launch {
             val zoneId = ZoneId.systemDefault()
-            val fallbackDest = NavigationDestination.fromStorageKey(destinationKeyFlow.value)
             val fallbackFolderId = (fallbackDest as? NavigationDestination.FolderView)?.folderId
-            val todayStart = ZeroDateFormatter.startOfDayMillis(currentDateFlow.value)
 
             for (draft in drafts) {
                 val cleanTitle = draft.title.trim()
@@ -2302,7 +2341,7 @@ class MainViewModel @Inject constructor(
                 }
 
                 val parsedDue = ZeroAiJsonParser.parseIsoDueDate(draft.dueDateIso, zoneId)
-                val resolvedDueMillis = parsedDue?.first ?: if (fallbackDest == NavigationDestination.Today) todayStart else null
+                val resolvedDueMillis = parsedDue?.first
                 val resolvedAllDay = parsedDue?.second ?: true
                 val resolvedReminder = if (resolvedDueMillis != null && !resolvedAllDay) resolvedDueMillis else null
                 val checklistBlock = draft.checklistItems
@@ -2332,7 +2371,8 @@ class MainViewModel @Inject constructor(
                     isAllDay = resolvedAllDay,
                     reminderAt = resolvedReminder,
                     firstStep = effectiveFirstStep,
-                    estimatedMinutes = draft.estimatedMinutes
+                    estimatedMinutes = draft.estimatedMinutes,
+                    plannedDate = plan
                 )
                 syncTaskReminder(createdParent)
 
@@ -2376,6 +2416,7 @@ class MainViewModel @Inject constructor(
             if (_aiCaptureState.value.sessionId == sessionId) {
                 if (sourceInitialText.isNotBlank() && quickInputTextFlow.value == sourceInitialText) {
                     savedStateHandle[KEY_QUICK_INPUT] = ""
+                    savedStateHandle[KEY_QUICK_INPUT_PLAN] = null
                 }
                 closeAiCapture()
             }
@@ -2527,6 +2568,7 @@ class MainViewModel @Inject constructor(
         private const val KEY_SELECTED_TASK_ID = "zero_selected_task_id"
         private const val KEY_INCLUDE_SUBFOLDERS = "zero_include_subfolders"
         private const val KEY_QUICK_INPUT = "zero_quick_input"
+        private const val KEY_QUICK_INPUT_PLAN = "zero_quick_input_plan"
         private const val KEY_SEARCH_QUERY = "zero_search_query"
         private const val KEY_SEARCH_OPEN = "zero_search_open"
         private const val KEY_CONTINUOUS_ENTRY = "zero_continuous_entry"

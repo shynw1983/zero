@@ -47,6 +47,7 @@ data class ExecuteUiState(
     val focusState: FocusUiState = FocusUiState(),
     val isInlineFlowActive: Boolean = false,
     val quickInputText: String = "",
+    val quickInputPlanDate: LocalDate? = null,
     val parsedQuickInput: ParsedQuickInput = ParsedQuickInput(rawInput = "", title = ""),
     val folderSuggestions: List<FolderPathSuggestion> = emptyList(),
     val continuousEntryEnabled: Boolean = true,

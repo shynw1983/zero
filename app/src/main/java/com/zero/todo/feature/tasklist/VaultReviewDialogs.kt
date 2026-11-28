@@ -21,6 +21,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,10 +36,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.zero.todo.R
 import com.zero.todo.core.common.ZeroDateFormatter
+import com.zero.todo.core.common.TaskSchedule
 import com.zero.todo.domain.model.FolderNode
 import com.zero.todo.domain.model.TagItem
 import com.zero.todo.domain.model.TaskItem
 import com.zero.todo.feature.folder.FolderPickerDialog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.DayOfWeek
@@ -89,7 +94,7 @@ private data class VaultFilter(
 
 @Composable
 fun VaultBatchDialog(
-    today: LocalDate,
+    scheduleNowMillis: Long,
     listTasks: List<TaskItem>,
     allTasks: List<TaskItem>,
     tags: List<TagItem>,
@@ -97,25 +102,30 @@ fun VaultBatchDialog(
     folderTree: List<FolderNode>,
     folderPaths: Map<String, String>,
     savedFilter: String?,
+    openSavedFilter: Boolean = false,
     onSaveFilter: (String) -> Unit,
-    onMove: (List<String>, String?) -> Unit,
-    onAddTag: (List<String>, String) -> Unit,
-    onReschedule: (List<String>, LocalDate) -> Unit,
+    onMove: suspend (List<String>, String?) -> Unit,
+    onAddTag: suspend (List<String>, String) -> Unit,
+    onReschedule: suspend (List<String>, LocalDate) -> Unit,
     onOpenTask: (TaskItem) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var filter by remember { mutableStateOf(VaultFilter()) }
+    var filter by remember { mutableStateOf(
+        VaultFilter.decode(savedFilter).takeIf { openSavedFilter } ?: VaultFilter()
+    ) }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showTags by remember { mutableStateOf(false) }
     var showActions by remember { mutableStateOf(false) }
     var chooseMoveTarget by remember { mutableStateOf(false) }
     var chooseTagToAdd by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val todayStart = ZeroDateFormatter.startOfDayMillis(today)
-    val tomorrowStart = ZeroDateFormatter.startOfDayMillis(today.plusDays(1))
-    val weekEnd = ZeroDateFormatter.startOfDayMillis(today.plusDays(7))
+    val schedule = remember(scheduleNowMillis) { TaskSchedule(scheduleNowMillis) }
+    val today = schedule.today
+    val scope = rememberCoroutineScope()
+    var processing by remember { mutableStateOf(false) }
+    var feedback by remember { mutableStateOf<Int?>(null) }
     val existingTagIds = tags.mapTo(hashSetOf()) { it.id }
-    val visible = remember(listTasks, allTasks, filter, today, tags) {
+    val visible = remember(listTasks, allTasks, filter, schedule, tags) {
         val source = if (filter.currentListOnly) listTasks else allTasks
         val requiredTags = filter.tagIds.intersect(existingTagIds)
         source.filter { task ->
@@ -128,24 +138,44 @@ fun VaultBatchDialog(
             val plan = task.plannedDate
             val dateMatches = when (filter.date) {
                 FilterDate.ALL -> true
-                FilterDate.TODAY -> (due != null && due in todayStart until tomorrowStart) || plan == today.toString()
-                FilterDate.WEEK -> (due != null && due in todayStart until weekEnd) ||
-                    (plan != null && plan >= today.toString() && plan < today.plusDays(7).toString())
-                FilterDate.OVERDUE -> !task.isCompleted && due != null && due < todayStart
+                FilterDate.TODAY -> schedule.belongsToToday(task)
+                FilterDate.WEEK -> schedule.isDatedBetween(task, today, today.plusDays(7))
+                FilterDate.OVERDUE -> schedule.isOverdue(task)
                 FilterDate.NO_DATE -> due == null && plan == null
             }
             statusMatches && dateMatches && requiredTags.all { tagId -> task.tags.any { it.id == tagId } }
         }.distinctBy(TaskItem::id)
     }
     val selectedIds = visible.mapNotNull { it.id.takeIf(selected::contains) }
+    val visibleIds = remember(visible) { visible.mapTo(HashSet(), TaskItem::id) }
+    LaunchedEffect(visibleIds) {
+        selected = selected.intersect(visibleIds)
+    }
 
     fun setFilter(updated: VaultFilter) {
-        filter = updated
-        selected = emptySet()
+        if (!processing) filter = updated
+    }
+
+    fun perform(@StringRes success: Int, action: suspend () -> Unit) {
+        if (processing) return
+        processing = true
+        feedback = null
+        scope.launch {
+            try {
+                action()
+                feedback = success
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                feedback = R.string.vault_batch_error
+            } finally {
+                processing = false
+            }
+        }
     }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!processing) onDismiss() },
         title = { Text(stringResource(R.string.vault_batch_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -208,7 +238,7 @@ fun VaultBatchDialog(
                     onClick = {
                         selected = if (selectedIds.size == visible.size) emptySet() else visible.mapTo(hashSetOf()) { it.id }
                     },
-                    enabled = visible.isNotEmpty()
+                    enabled = visible.isNotEmpty() && !processing
                 ) {
                     Text(stringResource(
                         if (visible.isNotEmpty() && selectedIds.size == visible.size) {
@@ -217,6 +247,10 @@ fun VaultBatchDialog(
                             R.string.vault_batch_select_all
                         }
                     ))
+                }
+                val status = if (processing) R.string.vault_batch_working else feedback
+                if (status != null) {
+                    Text(stringResource(status), style = MaterialTheme.typography.labelMedium)
                 }
                 if (visible.isEmpty()) {
                     Text(stringResource(R.string.vault_filter_no_results))
@@ -229,13 +263,17 @@ fun VaultBatchDialog(
                             ) {
                                 Checkbox(
                                     checked = task.id in selected,
+                                    enabled = !processing,
                                     onCheckedChange = { checked ->
                                         selected = if (checked) selected + task.id else selected - task.id
                                     }
                                 )
                                 Text(
                                     task.title,
-                                    modifier = Modifier.weight(1f).clickable { onOpenTask(task); onDismiss() },
+                                    modifier = Modifier.weight(1f).clickable(enabled = !processing) {
+                                        onOpenTask(task)
+                                        onDismiss()
+                                    },
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -247,7 +285,7 @@ fun VaultBatchDialog(
         },
         confirmButton = {
             androidx.compose.foundation.layout.Box {
-                TextButton(onClick = { showActions = true }, enabled = selectedIds.isNotEmpty()) {
+                TextButton(onClick = { showActions = true }, enabled = selectedIds.isNotEmpty() && !processing) {
                     Text(stringResource(R.string.vault_batch_actions, selectedIds.size))
                 }
                 DropdownMenu(expanded = showActions, onDismissRequest = { showActions = false }) {
@@ -266,8 +304,8 @@ fun VaultBatchDialog(
                         onClick = {
                             showActions = false
                             DatePickerDialog(context, { _, year, month, day ->
-                                onReschedule(selectedIds, LocalDate.of(year, month + 1, day))
-                                onDismiss()
+                                val date = LocalDate.of(year, month + 1, day)
+                                perform(R.string.vault_batch_deadlines_saved) { onReschedule(selectedIds, date) }
                             }, today.year, today.monthValue - 1, today.dayOfMonth).show()
                         }
                     )
@@ -282,14 +320,19 @@ fun VaultBatchDialog(
                 }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } }
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !processing) { Text(stringResource(R.string.action_close)) }
+        }
     )
     if (chooseMoveTarget) {
         FolderPickerDialog(
             folderTree = folderTree,
             currentFolderId = null,
             folderFullPathById = folderPaths,
-            onSelectFolder = { folderId -> onMove(selectedIds, folderId); onDismiss() },
+            onSelectFolder = { folderId ->
+                chooseMoveTarget = false
+                perform(R.string.vault_batch_tasks_moved) { onMove(selectedIds, folderId) }
+            },
             onDismiss = { chooseMoveTarget = false }
         )
     }
@@ -300,7 +343,10 @@ fun VaultBatchDialog(
             text = {
                 LazyColumn(Modifier.heightIn(max = 300.dp)) {
                     items(tags, key = TagItem::id) { tag ->
-                        TextButton(onClick = { onAddTag(selectedIds, tag.id); onDismiss() }) {
+                        TextButton(onClick = {
+                            chooseTagToAdd = false
+                            perform(R.string.vault_batch_tags_saved) { onAddTag(selectedIds, tag.id) }
+                        }) {
                             Text(tagPaths[tag.id] ?: tag.name)
                         }
                     }
@@ -315,22 +361,22 @@ fun VaultBatchDialog(
 
 @Composable
 fun WeeklyReviewDialog(
-    today: LocalDate,
+    scheduleNowMillis: Long,
     allTasks: List<TaskItem>,
     folderPaths: Map<String, String>,
     focusMinutes: Int,
     onOpenTask: (TaskItem) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+    val schedule = remember(scheduleNowMillis) { TaskSchedule(scheduleNowMillis) }
+    val weekStart = schedule.today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
     val start = ZeroDateFormatter.startOfDayMillis(weekStart)
     val end = ZeroDateFormatter.startOfDayMillis(weekStart.plusWeeks(1))
-    val todayStart = ZeroDateFormatter.startOfDayMillis(today)
     val locale = LocalConfiguration.current.locales[0]
     val completed = allTasks.filter { it.isCompleted && (it.completedAt ?: 0) in start until end }
         .sortedByDescending { it.completedAt }
     val deferred = allTasks.filter { !it.isCompleted && it.deferCount >= 2 }.sortedByDescending { it.deferCount }
-    val overdueProjects = allTasks.filter { !it.isCompleted && (it.dueDate ?: Long.MAX_VALUE) < todayStart }
+    val overdueProjects = allTasks.filter(schedule::isOverdue)
         .mapNotNull { it.folderId }.groupingBy { it }.eachCount().entries
         .sortedByDescending { it.value }
 

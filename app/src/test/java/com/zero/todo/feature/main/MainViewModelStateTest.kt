@@ -452,7 +452,7 @@ class MainViewModelStateTest {
     }
 
     @Test
-    fun `Today view surfaces overdue tasks and rescheduleOverdueToToday moves them to today`() = runBlocking {
+    fun `planning overdue tasks today keeps deadlines and counts intact`() = runBlocking {
         val yesterday = LocalDate.now().minusDays(1)
         val today = LocalDate.now()
         val overdue = taskRepository.createTask(
@@ -473,14 +473,16 @@ class MainViewModelStateTest {
         }
         assertEquals(1, stateBefore.smartViewCounts.overdue)
 
-        vm.rescheduleOverdueToToday()
+        vm.planOverdueForToday()
         val stateAfter = withTimeout(5_000L) {
             vm.uiState.first {
-                it.smartViewCounts.overdue == 0 &&
-                    it.tasks.any { t -> t.id == overdue.id && t.dueDate == ZeroDateFormatter.startOfDayMillis(today) }
+                it.smartViewCounts.overdue == 1 &&
+                    it.tasks.any { t ->
+                        t.id == overdue.id && t.plannedDate == today.toString() && t.dueDate == overdue.dueDate
+                    }
             }
         }
-        assertEquals(0, stateAfter.smartViewCounts.overdue)
+        assertEquals(1, stateAfter.smartViewCounts.overdue)
         collectJob.cancel()
     }
 
@@ -684,11 +686,13 @@ class MainViewModelStateTest {
     }
 
     @Test
-    fun `doing a future task now schedules work without changing its deadline`() = runBlocking {
+    fun `doing a future task now leaves its plan and deadline intact`() = runBlocking<Unit> {
         val today = LocalDate.now()
         val deadline = ZeroDateFormatter.startOfDayMillis(today.plusDays(5))
         val folder = folderRepository.createFolder("Project")
+        val friday = today.plusDays(3)
         val task = taskRepository.createTask("Start report", folderId = folder.id, dueDate = deadline)
+        taskRepository.updateTask(task.id) { it.copy(plannedDate = friday.toString(), plannedStartMinute = 14 * 60) }
         val vm = newViewModel()
         val collect = launch(Dispatchers.Default) { vm.uiState.collect {} }
         try {
@@ -697,9 +701,80 @@ class MainViewModelStateTest {
                 vm.uiState.first { it.focusedRunwayTaskId == task.id && it.runwayQueue.firstOrNull()?.id == task.id }
             }
             assertEquals(deadline, state.runwayQueue.first().dueDate)
-            assertEquals(today.toString(), state.runwayQueue.first().plannedDate)
+            assertEquals(friday.toString(), state.runwayQueue.first().plannedDate)
+            assertEquals(14 * 60, state.runwayQueue.first().plannedStartMinute)
+            assertEquals(0, state.smartViewCounts.today)
+            vm.setWorkspaceMode(WorkspaceMode.VAULT)
+            withTimeout(5_000L) { vm.uiState.first { it.workspaceMode == WorkspaceMode.VAULT && it.nowTaskRequest == null } }
         } finally {
             collect.cancel()
+        }
+    }
+
+    @Test
+    fun `quick capture in Today stores a plan that matches the navigation count and briefing query`() = runBlocking {
+        val today = LocalDate.now()
+        val vm = newViewModel()
+        vm.setWorkspaceMode(WorkspaceMode.VAULT)
+        vm.selectDestination(NavigationDestination.Today)
+        vm.updateQuickInputText("Call the dentist")
+        vm.submitQuickInput()
+
+        val state = withTimeout(5_000L) {
+            vm.uiState.first {
+                it.smartViewCounts.today == 1 && it.tasks.any { task -> task.title == "Call the dentist" }
+            }
+        }
+        val task = state.tasks.single()
+        assertEquals(today.toString(), task.plannedDate)
+        assertEquals(null, task.dueDate)
+        assertEquals(null, task.reminderAt)
+        val nextDay = ZeroDateFormatter.startOfDayMillis(today.plusDays(1))
+        assertEquals(listOf(task.id), database.taskDao().getActiveTasksDueOrPlannedForToday(today.toString(), nextDay).map { it.id })
+    }
+
+    @Test
+    fun `a timed overdue task enters triage immediately and planning tomorrow preserves both deadline and reminder`() = runBlocking {
+        val now = System.currentTimeMillis()
+        val due = now - 5L * 60_000
+        val task = taskRepository.createTask(
+            "Appointment", dueDate = due, isAllDay = false, reminderAt = due - 60_000
+        )
+        val vm = newViewModel()
+        vm.openTriage()
+        withTimeout(5_000L) {
+            vm.uiState.first { it.smartViewCounts.overdue == 1 && it.triageSessionQueue.firstOrNull()?.id == task.id }
+        }
+        vm.triageDeferTomorrow(task)
+        withTimeout(5_000L) { vm.uiState.first { it.triageSessionQueue.isEmpty() && it.triageQueue.isEmpty() } }
+        val updated = taskRepository.getTaskById(task.id)
+        assertEquals(LocalDate.now().plusDays(1).toString(), updated?.plannedDate)
+        assertEquals(due, updated?.dueDate)
+        assertEquals(task.reminderAt, updated?.reminderAt)
+    }
+
+    @Test
+    fun `offline share keeps the current workspace until its open action is used`() = runBlocking<Unit> {
+        val folder = folderRepository.createFolder("Project")
+        val original = taskRepository.createTask("Original task", folderId = folder.id)
+        val vm = newViewModel()
+        vm.selectDestination(NavigationDestination.FolderView(folder.id))
+        vm.selectTask(original.id)
+        vm.setWorkspaceMode(WorkspaceMode.NOW)
+
+        vm.saveShareToInbox(42L, "Shared note", "Shared image", loadImage = null)
+        val receipt = withTimeout(5_000L) { vm.sharedCaptureReceipt.filterNotNull().first() }
+        val state = withTimeout(5_000L) { vm.uiState.first { it.selectedTaskId == original.id } }
+        assertEquals(WorkspaceMode.NOW, state.workspaceMode)
+        assertEquals(NavigationDestination.FolderView(folder.id), state.selectedDestination)
+        assertEquals("Shared note", taskRepository.getTaskById(receipt)?.description)
+
+        vm.consumeShareReceipt(receipt, open = true)
+        withTimeout(5_000L) {
+            vm.uiState.first {
+                it.workspaceMode == WorkspaceMode.VAULT && it.selectedDestination == NavigationDestination.Inbox &&
+                    it.selectedTaskId == receipt
+            }
         }
     }
 
@@ -868,11 +943,14 @@ class MainViewModelStateTest {
         assertEquals(t1.id, inFlow.focusState.task?.id)
         vm.exitFocus()
 
-        // Triage schedules unfiled inbox item to today -> clears triageQueue
+        vm.openTriage()
         vm.triageScheduleToday(unfiled)
         withTimeout(5_000L) {
             vm.uiState.first { it.triageQueue.none { item -> item.id == unfiled.id } }
         }
+        val planned = taskRepository.getTaskById(unfiled.id)
+        assertEquals(LocalDate.now().toString(), planned?.plannedDate)
+        assertEquals(null, planned?.dueDate)
 
         // Global Tag rename & delete
         vm.renameTag(tag.id, "DeepFocus")

@@ -100,7 +100,7 @@ class WidgetConfigAndFilterTest {
             ZeroWidgetConfig(filterScope = WidgetFilterScope.NEXT_7_DAYS),
             today
         )
-        assertEquals(listOf("overdue", "today_open", "next3_child"), next7.map { it.id })
+        assertEquals(listOf("today_open", "next3_child"), next7.map { it.id })
 
         // HIGH_PRIORITY
         val highPriority = WidgetTaskQueryEngine.filterTasks(

@@ -61,7 +61,8 @@ data class UserPreferences(
     val webDavConfig: WebDavConfig = WebDavConfig(),
     val aiConfig: AiConfig = AiConfig(),
     val atlasMapSettings: AtlasMapSettings = AtlasMapSettings(),
-    val savedVaultFilter: String? = null
+    val savedVaultFilter: String? = null,
+    val recentTriageFolderIds: List<String> = emptyList()
 )
 
 interface UserPreferencesRepository {
@@ -86,6 +87,7 @@ interface UserPreferencesRepository {
     fun readActiveFocus(): String?
     fun writeActiveFocus(checkpoint: String?)
     fun saveVaultFilter(filter: String)
+    fun recordTriageFolder(folderId: String)
 }
 
 @Singleton
@@ -223,6 +225,12 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
         _preferences.update { it.copy(savedVaultFilter = filter) }
     }
 
+    override fun recordTriageFolder(folderId: String) {
+        val updated = rememberTriageFolder(_preferences.value.recentTriageFolderIds, folderId)
+        prefs.edit().putString(KEY_RECENT_TRIAGE_FOLDERS, org.json.JSONArray(updated).toString()).apply()
+        _preferences.update { it.copy(recentTriageFolderIds = updated) }
+    }
+
     private fun loadInitial(): UserPreferences {
         val isDark = prefs.getBoolean(KEY_DARK_THEME, true)
         val accentName = prefs.getString(KEY_ACCENT, ZeroAccent.SlateBlue.name)
@@ -303,6 +311,10 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
             webDavConfig = webDavConfig,
             aiConfig = aiConfig,
             savedVaultFilter = prefs.getString(KEY_SAVED_VAULT_FILTER, null),
+            recentTriageFolderIds = runCatching {
+                val array = org.json.JSONArray(prefs.getString(KEY_RECENT_TRIAGE_FOLDERS, "[]"))
+                (0 until array.length()).map { array.getString(it) }.distinct().take(6)
+            }.getOrDefault(emptyList()),
             atlasMapSettings = AtlasMapSettings(
                 provider = AtlasMapProvider.entries.firstOrNull {
                     it.name == prefs.getString(KEY_ATLAS_MAP_PROVIDER, null)
@@ -350,10 +362,14 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
         private const val KEY_AI_OPENAI_BASE_URL = "ai_openai_base_url"
         private const val KEY_AI_CUSTOM_INSTRUCTIONS = "ai_custom_instructions"
         private const val KEY_SAVED_VAULT_FILTER = "saved_vault_filter"
+        private const val KEY_RECENT_TRIAGE_FOLDERS = "recent_triage_folders"
         private const val KEY_ACTIVE_FOCUS = "active_focus"
         private const val KEY_AI_REASONING_EFFORT = "ai_reasoning_effort"
     }
 }
+
+private fun rememberTriageFolder(previous: List<String>, folderId: String): List<String> =
+    (listOf(folderId) + previous.filterNot { it == folderId }).take(6)
 
 class InMemoryUserPreferencesRepository(
     initial: UserPreferences = UserPreferences()
@@ -371,6 +387,10 @@ class InMemoryUserPreferencesRepository(
 
     override fun saveVaultFilter(filter: String) {
         _preferences.update { it.copy(savedVaultFilter = filter) }
+    }
+
+    override fun recordTriageFolder(folderId: String) {
+        _preferences.update { it.copy(recentTriageFolderIds = rememberTriageFolder(it.recentTriageFolderIds, folderId)) }
     }
 
     override fun setDarkTheme(isDark: Boolean) {

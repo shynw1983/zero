@@ -127,11 +127,12 @@ interface TaskDao {
         """
         SELECT * FROM tasks
         WHERE isDeleted = 0 AND isCompleted = 0
-          AND dueDate IS NOT NULL AND dueDate < :endMillis
-        ORDER BY dueDate ASC, priority ASC, sortOrder ASC
+          AND (plannedDate = :planDate OR (dueDate IS NOT NULL AND dueDate < :endMillis))
+        ORDER BY CASE WHEN plannedDate = :planDate THEN 0 ELSE 1 END,
+                 plannedStartMinute IS NULL, plannedStartMinute, dueDate, priority, sortOrder
         """
     )
-    suspend fun getActiveTasksDueBefore(endMillis: Long): List<TaskEntity>
+    suspend fun getActiveTasksDueOrPlannedForToday(planDate: String, endMillis: Long): List<TaskEntity>
 
     @Query(
         """

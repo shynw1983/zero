@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.zero.todo.core.common.ZeroDateFormatter
+import com.zero.todo.core.common.TaskSchedule
 import com.zero.todo.data.repository.toDomain
 import com.zero.todo.domain.model.EffortTier
 import com.zero.todo.domain.model.FocusMode
@@ -127,11 +128,11 @@ class ZeroReminderReceiver : BroadcastReceiver() {
                 CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                     try {
                         val ep = ZeroWidgetUpdater.entryPoint(context)
-                        val today = LocalDate.now()
-                        val startOfToday = ZeroDateFormatter.startOfDayMillis(today)
-                        val endOfToday = ZeroDateFormatter.endOfDayExclusiveMillis(today)
-                        val active = ep.taskDao().getActiveTasksDueBefore(endOfToday)
-                        val overdueCount = active.count { (it.dueDate ?: Long.MAX_VALUE) < startOfToday }
+                        val schedule = TaskSchedule()
+                        val active = ep.taskDao().getActiveTasksDueOrPlannedForToday(
+                            schedule.today.toString(), schedule.tomorrowStart
+                        ).map { it.toDomain() }.filter(schedule::belongsToToday)
+                        val overdueCount = active.count(schedule::isOverdue)
                         val todayCount = active.size - overdueCount
                         val totalMinutes = active.sumOf { it.estimatedMinutes ?: EffortTier.DEFAULT_UNSET_MINUTES }
                         val previewTitles = active.take(5).map { it.title }
@@ -156,9 +157,10 @@ class ZeroReminderReceiver : BroadcastReceiver() {
                 CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                     try {
                         val ep = ZeroWidgetUpdater.entryPoint(context)
-                        val today = LocalDate.now()
-                        val endOfToday = ZeroDateFormatter.endOfDayExclusiveMillis(today)
-                        val active = ep.taskDao().getActiveTasksDueBefore(endOfToday)
+                        val schedule = TaskSchedule()
+                        val active = ep.taskDao().getActiveTasksDueOrPlannedForToday(
+                            schedule.today.toString(), schedule.tomorrowStart
+                        ).map { it.toDomain() }.filter(schedule::belongsToToday)
                         ZeroNotificationHelper.showEveningReview(
                             context = context,
                             remainingCount = active.size,

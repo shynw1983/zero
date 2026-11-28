@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Mic
@@ -82,7 +83,6 @@ import com.zero.todo.core.nlp.QuickInputTokenType
 import com.zero.todo.domain.model.TaskPriority
 import com.zero.todo.feature.calendar.ZeroMiniCalendarDialog
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 
 data class FolderPathSuggestion(
     val folderId: String,
@@ -112,6 +112,8 @@ fun QuickInputCapsule(
     aiConfigured: Boolean = false,
     onOpenAiCapture: (initialText: String, autoLaunchCamera: Boolean, autoAnalyze: Boolean) -> Unit = { _, _, _ -> },
     currentDate: LocalDate = LocalDate.now(),
+    plannedDate: LocalDate? = null,
+    onPlanDateChange: (LocalDate?) -> Unit = {},
     frostedGlass: Boolean = false,
     frostedDark: Boolean = true,
     modifier: Modifier = Modifier
@@ -130,8 +132,8 @@ fun QuickInputCapsule(
     var showDatePickerDialog by remember { mutableStateOf(false) }
     var voiceStatusNotice by remember { mutableStateOf<String?>(null) }
 
-    fun setOrReplaceDateToken(dateToken: String) {
-        onEditText { QuickInputParser.setDateShortcut(it, dateToken) }
+    fun setPlanDate(date: LocalDate?) {
+        onPlanDateChange(date)
         focusRequester.requestFocus()
     }
 
@@ -450,7 +452,10 @@ fun QuickInputCapsule(
             }
 
             // Live NLP Parsed Preview Capsules Row
-            AnimatedVisibility(visible = parsed.hasStructuredTokens || voiceStatusNotice != null) {
+            AnimatedVisibility(
+                visible = parsed.hasStructuredTokens || voiceStatusNotice != null ||
+                    (plannedDate != null && (isFocused || text.isNotBlank()))
+            ) {
                 Column {
                     Spacer(modifier = Modifier.height(8.dp))
                     if (voiceStatusNotice != null) {
@@ -467,13 +472,26 @@ fun QuickInputCapsule(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            if (plannedDate != null) {
+                                QuickHelperChip(
+                                    icon = Icons.Rounded.Close,
+                                    label = stringResource(
+                                        R.string.quick_plan_date,
+                                        ZeroDateFormatter.formatMonthDayWeekday(plannedDate, activeLocale)
+                                    ),
+                                    onClick = { setPlanDate(null) }
+                                )
+                            }
                             if (parsed.dueDateMillis != null) {
                                 ParsedPreviewChip(
                                     icon = Icons.Rounded.Schedule,
-                                    label = ZeroDateFormatter.formatDueDate(
-                                        dueDateMillis = parsed.dueDateMillis,
-                                        isAllDay = parsed.isAllDay,
-                                        locale = activeLocale
+                                    label = stringResource(
+                                        R.string.quick_deadline_date,
+                                        ZeroDateFormatter.formatDueDate(
+                                            dueDateMillis = parsed.dueDateMillis,
+                                            isAllDay = parsed.isAllDay,
+                                            locale = activeLocale
+                                        )
                                     ),
                                     accent = colors.accent,
                                     useTabularFont = true
@@ -521,7 +539,6 @@ fun QuickInputCapsule(
             AnimatedVisibility(visible = isFocused) {
                 val today = currentDate
                 val tomorrow = remember(today) { today.plusDays(1) }
-                val isoFmt = remember { DateTimeFormatter.ISO_LOCAL_DATE }
                 Column {
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(
@@ -532,17 +549,17 @@ fun QuickInputCapsule(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         QuickHelperChip(
-                            label = "${stringResource(R.string.quick_today)} ${ZeroDateFormatter.formatMonthDayWeekday(today, activeLocale)}",
+                            label = "${stringResource(R.string.plan_do_today)} ${ZeroDateFormatter.formatMonthDayWeekday(today, activeLocale)}",
                             onClick = {
                                 haptics.reorderTick()
-                                setOrReplaceDateToken(today.format(isoFmt))
+                                setPlanDate(today)
                             }
                         )
                         QuickHelperChip(
-                            label = "${stringResource(R.string.quick_tomorrow)} ${ZeroDateFormatter.formatMonthDayWeekday(tomorrow, activeLocale)}",
+                            label = "${stringResource(R.string.plan_do_tomorrow)} ${ZeroDateFormatter.formatMonthDayWeekday(tomorrow, activeLocale)}",
                             onClick = {
                                 haptics.reorderTick()
-                                setOrReplaceDateToken(tomorrow.format(isoFmt))
+                                setPlanDate(tomorrow)
                             }
                         )
                         QuickHelperChip(
@@ -579,10 +596,8 @@ fun QuickInputCapsule(
 
     if (showDatePickerDialog) {
         ZeroMiniCalendarDialog(
-            selectedDate = null,
-            onSelectDate = { picked ->
-                setOrReplaceDateToken(picked.format(DateTimeFormatter.ISO_LOCAL_DATE))
-            },
+            selectedDate = plannedDate,
+            onSelectDate = ::setPlanDate,
             onDismiss = { showDatePickerDialog = false }
         )
     }
