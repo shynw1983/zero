@@ -605,6 +605,8 @@
     <string name="atlas_mapbox_public_token">Mapbox public access token</string>
     <string name="atlas_mapbox_token_hint">Paste a public Mapbox token beginning with pk.</string>
     <string name="atlas_mapbox_load_error">Mapbox couldn’t load the map. Check your connection and access token.</string>
+    <string name="atlas_mapbox_imagery_error">Mapbox couldn’t load the satellite imagery. Check your connection and access token.</string>
+    <string name="atlas_mapbox_retry">Retry</string>
     <string name="restore_date_unknown">Unknown</string>
     <string name="restore_preview_title">Preview backup restore</string>
     <string name="restore_backup_date">Backup created %1$s</string>

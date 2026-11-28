@@ -5,14 +5,18 @@ import android.graphics.Bitmap
 import android.view.MotionEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -41,9 +45,12 @@ import com.mapbox.maps.EdgeInsets
 import com.mapbox.maps.MapInitOptions
 import com.mapbox.maps.MapLoadingErrorType
 import com.mapbox.maps.MapView
+import com.mapbox.maps.SourceDataLoadedType
 import com.mapbox.maps.Style
+import com.mapbox.maps.extension.localization.localizeLabels
 import com.mapbox.maps.extension.style.layers.addLayer
 import com.mapbox.maps.extension.style.layers.generated.LineLayer
+import com.mapbox.maps.extension.style.layers.generated.RasterLayer
 import com.mapbox.maps.extension.style.layers.generated.lineLayer
 import com.mapbox.maps.extension.style.layers.generated.rasterLayer
 import com.mapbox.maps.extension.style.layers.getLayerAs
@@ -115,14 +122,17 @@ internal fun AtlasMapboxSurface(
     val density = LocalDensity.current.density
     val labelLanguage = (LocalConfiguration.current.locales[0] ?: Locale.ENGLISH).toMapboxLabelLanguage()
     var view by remember { mutableStateOf<MapView?>(null) }
-    var loadedStyle by remember { mutableStateOf<Style?>(null) }
-    var styleFailed by remember { mutableStateOf(false) }
+    var retry by remember { mutableIntStateOf(0) }
+    var loadedStyle by remember(mapStyle, retry) { mutableStateOf<Style?>(null) }
+    var loadError by remember(mapStyle, retry) { mutableStateOf<Int?>(null) }
+    val isSatellite = mapStyle == AtlasMapStyle.SATELLITE
 
     Box(modifier) {
         AndroidView(
             factory = { context ->
                 MapboxOptions.accessToken = accessToken
                 AtlasMapboxView(context, initialCamera) { onInteractionNow() }.apply {
+                    mapboxMap.setCamera(initialCamera.toMapboxCamera())
                     compass.enabled = false
                     scalebar.enabled = false
                     view = this
@@ -135,16 +145,23 @@ internal fun AtlasMapboxSurface(
             onRelease = { it.onDestroy() },
             modifier = Modifier.fillMaxSize()
         )
-        if (styleFailed) {
-            Text(
-                text = stringResource(R.string.atlas_mapbox_load_error),
-                textAlign = TextAlign.Center,
-                color = ZeroTheme.colors.textPrimary,
-                style = MaterialTheme.typography.labelMedium,
+        loadError?.let { message ->
+            Column(
                 modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp)
                     .background(ZeroTheme.colors.surfaceElevated, ZeroCapsuleShape)
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
-            )
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = stringResource(message),
+                    textAlign = TextAlign.Center,
+                    color = ZeroTheme.colors.textPrimary,
+                    style = MaterialTheme.typography.labelMedium
+                )
+                TextButton(onClick = { retry++ }, modifier = Modifier.heightIn(min = 44.dp)) {
+                    Text(stringResource(R.string.atlas_mapbox_retry))
+                }
+            }
         }
     }
 
@@ -170,52 +187,91 @@ internal fun AtlasMapboxSurface(
 
     DisposableEffect(mapView) {
         val camera = map.subscribeCameraChanged { onCameraMoveNow() }
-        val errors = map.subscribeMapLoadingError {
-            if (it.type == MapLoadingErrorType.STYLE ||
-                (loadedStyle == null && it.type == MapLoadingErrorType.SOURCE)) {
-                styleFailed = true
-            }
-        }
         onReadyNow(AtlasMapboxCamera(mapView))
         onDispose {
-            errors.cancel()
             camera.cancel()
             onReadyNow(null)
         }
     }
 
     LaunchedEffect(mapView, topPadding, bottomPadding) {
-        // Mapbox camera padding and plugin margins use Android pixels.
-        map.setCamera(CameraOptions.Builder().padding(EdgeInsets(topPadding.toDouble(), 0.0, bottomPadding.toDouble(), 0.0)).build())
+        // Keep the camera target when the surrounding Compose controls resize.
+        val camera = map.cameraState
+        map.setCamera(
+            CameraOptions.Builder()
+                .center(camera.center)
+                .zoom(camera.zoom)
+                .pitch(camera.pitch)
+                .bearing(camera.bearing)
+                .padding(EdgeInsets(topPadding.toDouble(), 0.0, bottomPadding.toDouble(), 0.0))
+                .build()
+        )
         mapView.logo.marginBottom = bottomPadding.toFloat()
         mapView.attribution.marginBottom = bottomPadding.toFloat()
     }
 
-    DisposableEffect(map, mapStyle) {
+    DisposableEffect(map, mapStyle, retry) {
         var active = true
-        loadedStyle = null
-        styleFailed = false
-        val styleUri = if (mapStyle == AtlasMapStyle.SATELLITE) Style.STANDARD_SATELLITE else Style.STANDARD
-        map.loadStyle(styleUri) {
+        val satelliteLoad = AtlasMapboxImageryLoad()
+        val errors = map.subscribeMapLoadingError { error ->
+            when (error.type) {
+                MapLoadingErrorType.STYLE -> loadError = R.string.atlas_mapbox_load_error
+                MapLoadingErrorType.SOURCE, MapLoadingErrorType.TILE -> {
+                    if (isSatellite) {
+                        error.sourceId?.let(satelliteLoad::failed)
+                        if (satelliteLoad.missingImagery) {
+                            loadError = R.string.atlas_mapbox_imagery_error
+                        }
+                    }
+                    if (error.type == MapLoadingErrorType.SOURCE && loadedStyle == null && loadError == null) {
+                        loadError = R.string.atlas_mapbox_load_error
+                    }
+                }
+                else -> Unit
+            }
+        }
+        val tiles = if (isSatellite) map.subscribeSourceDataLoaded { event ->
+            if (event.type == SourceDataLoadedType.TILE && event.tileId != null) {
+                satelliteLoad.receivedTile(event.sourceId)
+                if (loadError == R.string.atlas_mapbox_imagery_error && !satelliteLoad.missingImagery) {
+                    loadError = null
+                }
+            }
+        } else null
+        map.loadStyle(mapStyle.mapboxStyleUri()) {
             if (active) {
                 // The shared screen-space route and glow layer needs a Mercator projection.
                 it.setProjection(Projection(ProjectionName.MERCATOR))
+                if (isSatellite) satelliteLoad.setRasterSources(it.rasterSourceIds())
                 loadedStyle = it
-                styleFailed = false
+                loadError = R.string.atlas_mapbox_imagery_error.takeIf { isSatellite && satelliteLoad.missingImagery }
                 onCameraMoveNow()
             }
         }
-        onDispose { active = false }
+        onDispose {
+            active = false
+            errors.cancel()
+            tiles?.cancel()
+        }
     }
 
     val style = loadedStyle ?: return
     LaunchedEffect(style, routeWaypoints, showQuestRoute, accentArgb) {
-        style.setQuestRoute(routeWaypoints.takeIf { showQuestRoute }.orEmpty(), accentArgb)
+        style.setQuestRoute(routeWaypoints.takeIf { showQuestRoute }.orEmpty(), accentArgb, useMiddleSlot = !isSatellite)
     }
-    LaunchedEffect(style, isDark, is3DMode, mapStyle) {
-        style.setStyleImportConfigProperty("basemap", "lightPreset", Value.valueOf(if (isDark) "night" else "day"))
-        style.setStyleImportConfigProperty("basemap", "showPointOfInterestLabels", Value.valueOf(false))
-        if (mapStyle == AtlasMapStyle.STANDARD) {
+    LaunchedEffect(style, labelLanguage) {
+        if (isSatellite) style.localizeLabels(Locale.forLanguageTag(labelLanguage))
+    }
+    LaunchedEffect(style, isDark, is3DMode) {
+        if (isSatellite) {
+            val sources = style.rasterSourceIds()
+            style.styleLayers.asSequence().filter { it.type == "raster" }
+                .mapNotNull { style.getLayerAs<RasterLayer>(it.id) }
+                .filter { it.sourceId in sources }
+                .forEach { it.rasterBrightnessMax(if (isDark) 0.82 else 1.0) }
+        } else {
+            style.setStyleImportConfigProperty("basemap", "lightPreset", Value.valueOf(if (isDark) "night" else "day"))
+            style.setStyleImportConfigProperty("basemap", "showPointOfInterestLabels", Value.valueOf(false))
             style.setStyleImportConfigProperty("basemap", "show3dObjects", Value.valueOf(is3DMode))
             style.setStyleImportConfigProperty("basemap", "theme", Value.valueOf(if (isDark) "monochrome" else "faded"))
         }
@@ -252,7 +308,10 @@ internal fun AtlasMapboxSurface(
                 else -> 0
             }
             val glow = glows.getValue(if (pin.urgent) urgentArgb else glowArgb)[tier]
-            style.setGroundImage(groundId, point, pin.place.radiusMeters.toDouble().coerceAtLeast(18.0), glow)
+            style.setGroundImage(
+                groundId, point, pin.place.radiusMeters.toDouble().coerceAtLeast(18.0), glow,
+                useMiddleSlot = !isSatellite
+            )
             activeGlows.add(groundId)
 
             PointAnnotationOptions()
@@ -291,10 +350,44 @@ internal fun AtlasMapboxSurface(
     val headingBitmap = remember(isDark, glowArgb) { createFeatheredHeadingBitmap(glowArgb, if (isDark) 132 else 110) }
     LaunchedEffect(style, userLocation, compassBearing, headingBitmap) {
         val point = userLocation ?: return@LaunchedEffect
-        style.setGroundImage("atlas-heading", point, 65.0, headingBitmap, compassBearing, refreshImage = false)
+        style.setGroundImage(
+            "atlas-heading", point, 65.0, headingBitmap, compassBearing,
+            refreshImage = false, useMiddleSlot = !isSatellite
+        )
     }
     LaunchedEffect(style, headingBitmap) {
         style.getSourceAs<ImageSource>("atlas-heading")?.updateImage(headingBitmap)
+    }
+}
+
+internal fun AtlasMapStyle.mapboxStyleUri(): String = when (this) {
+    AtlasMapStyle.STANDARD -> Style.STANDARD
+    AtlasMapStyle.SATELLITE -> Style.SATELLITE_STREETS
+}
+
+private fun Style.rasterSourceIds(): Set<String> =
+    styleSources.filter { it.type == "raster" }.mapTo(mutableSetOf()) { it.id }
+
+internal class AtlasMapboxImageryLoad {
+    private var rasterSources: Set<String>? = null
+    private val failedSources = mutableSetOf<String>()
+    private val renderedSources = mutableSetOf<String>()
+
+    val missingImagery: Boolean
+        get() = rasterSources?.let { sources ->
+            sources.isEmpty() || (sources.any(failedSources::contains) && sources.none(renderedSources::contains))
+        } ?: false
+
+    fun setRasterSources(sources: Set<String>) {
+        rasterSources = sources
+    }
+
+    fun failed(sourceId: String) {
+        failedSources.add(sourceId)
+    }
+
+    fun receivedTile(sourceId: String) {
+        renderedSources.add(sourceId)
     }
 }
 
@@ -367,7 +460,7 @@ private fun CameraPosition.toMapboxCamera(): CameraOptions = CameraOptions.Build
 private fun LatLng.toMapboxPoint(): Point = Point.fromLngLat(longitude, latitude)
 private fun Point.toLatLng(): LatLng = LatLng(latitude(), longitude())
 
-private fun Style.setQuestRoute(waypoints: List<Pair<Double, Double>>, color: Int) {
+private fun Style.setQuestRoute(waypoints: List<Pair<Double, Double>>, color: Int, useMiddleSlot: Boolean) {
     val sourceId = "atlas-route"
     val layerId = "atlas-route-glow"
     val existing = getSourceAs<GeoJsonSource>(sourceId)
@@ -384,7 +477,7 @@ private fun Style.setQuestRoute(waypoints: List<Pair<Double, Double>>, color: In
         addSource(geoJsonSource(sourceId) { geometry(path) })
         // The renderer clips this glow when a route continues past the visible region.
         addLayer(lineLayer(layerId, sourceId) {
-            slot("middle")
+            if (useMiddleSlot) slot("middle")
             lineColor(color)
             lineWidth(6.0)
             lineBlur(3.0)
@@ -405,7 +498,8 @@ private fun Style.setGroundImage(
     halfWidthMeters: Double,
     bitmap: Bitmap,
     bearing: Float = 0f,
-    refreshImage: Boolean = true
+    refreshImage: Boolean = true,
+    useMiddleSlot: Boolean
 ) {
     val corners = groundImageCorners(point, halfWidthMeters, bearing)
     val existing = getSourceAs<ImageSource>(id)
@@ -416,7 +510,7 @@ private fun Style.setGroundImage(
         val source = imageSource(id) { coordinates(corners) }
         addSource(source)
         addLayer(rasterLayer("$id-raster", id) {
-            slot("middle")
+            if (useMiddleSlot) slot("middle")
             rasterFadeDuration(0.0)
             rasterEmissiveStrength(1.0)
         })

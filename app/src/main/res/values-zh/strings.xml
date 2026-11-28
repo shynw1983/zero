@@ -605,6 +605,8 @@
     <string name="atlas_mapbox_public_token">Mapbox 公共访问令牌</string>
     <string name="atlas_mapbox_token_hint">粘贴以 pk. 开头的 Mapbox 公共令牌。</string>
     <string name="atlas_mapbox_load_error">Mapbox 地图加载失败，请检查网络连接和访问令牌。</string>
+    <string name="atlas_mapbox_imagery_error">Mapbox 未能加载卫星影像。请检查网络连接和访问令牌。</string>
+    <string name="atlas_mapbox_retry">重试</string>
     <string name="restore_date_unknown">未知</string>
     <string name="restore_preview_title">预览备份恢复</string>
     <string name="restore_backup_date">备份时间 %1$s</string>
