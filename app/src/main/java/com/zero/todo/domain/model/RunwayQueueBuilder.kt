@@ -3,7 +3,9 @@ package com.zero.todo.domain.model
 data class RunwayBuildResult(
     val runwayQueue: List<TaskItem>,
     val scheduledTodayMinutes: Int,
-    val parentTitleByTaskId: Map<String, String>
+    val parentTitleByTaskId: Map<String, String>,
+    val todayActionTaskIds: Set<String> = emptySet(),
+    val overdueMinutes: Int = 0
 )
 
 /**
@@ -22,7 +24,9 @@ object RunwayQueueBuilder {
         allActiveTasks: List<TaskItem>,
         tomorrowStartMillis: Long,
         pinnedTaskId: String?,
-        skippedIds: List<String>
+        skippedIds: List<String>,
+        todayPlan: String? = null,
+        todayStartMillis: Long = Long.MIN_VALUE
     ): RunwayBuildResult {
         if (allActiveTasks.isEmpty()) {
             return RunwayBuildResult(
@@ -64,8 +68,22 @@ object RunwayQueueBuilder {
             return TaskPriority.NONE
         }
 
+        fun isPlannedToday(task: TaskItem): Boolean {
+            val plan = todayPlan ?: return false
+            task.plannedDate?.let { return it == plan }
+            val visited = HashSet<String>()
+            var parentId = task.parentTaskId
+            while (parentId != null && visited.add(parentId)) {
+                val parent = incompleteById[parentId] ?: break
+                parent.plannedDate?.let { return it == plan }
+                parentId = parent.parentTaskId
+            }
+            return false
+        }
+
         val todayActionableLeaves = activeIncomplete.filter { task ->
             if (!isLeaf(task)) return@filter false
+            if (isPlannedToday(task)) return@filter true
             val ownDue = task.dueDate
             if (ownDue != null) {
                 ownDue < tomorrowStartMillis
@@ -75,9 +93,14 @@ object RunwayQueueBuilder {
             }
         }
 
-        val scheduledTodayMinutes = todayActionableLeaves.sumOf { task ->
-            task.estimatedMinutes ?: EffortTier.DEFAULT_UNSET_MINUTES
-        }
+        val carriedOver = todayActionableLeaves.filter { task ->
+            !isPlannedToday(task) &&
+                (task.dueDate ?: inheritedDueDate(task) ?: Long.MAX_VALUE) < todayStartMillis
+        }.mapTo(HashSet()) { it.id }
+        val overdueMinutes = todayActionableLeaves.filter { it.id in carriedOver }
+            .sumOf { it.estimatedMinutes ?: EffortTier.DEFAULT_UNSET_MINUTES }
+        val scheduledTodayMinutes = todayActionableLeaves.filterNot { it.id in carriedOver }
+            .sumOf { it.estimatedMinutes ?: EffortTier.DEFAULT_UNSET_MINUTES }
 
         val baseCandidates = if (todayActionableLeaves.isNotEmpty()) {
             todayActionableLeaves
@@ -86,6 +109,7 @@ object RunwayQueueBuilder {
                 isLeaf(task) &&
                     task.folderId == null &&
                     task.dueDate == null &&
+                    task.plannedDate == null &&
                     inheritedDueDate(task) == null
             }
         }
@@ -95,6 +119,7 @@ object RunwayQueueBuilder {
             compareBy<TaskItem>(
                 { if (it.id == pinnedTaskId) 0 else 1 },
                 { skippedRank[it.id] ?: 0 },
+                { if (isPlannedToday(it)) 0 else 1 },
                 { inheritedPriority(it).value },
                 { it.dueDate ?: inheritedDueDate(it) ?: Long.MAX_VALUE },
                 { it.sortOrder }
@@ -112,7 +137,9 @@ object RunwayQueueBuilder {
         return RunwayBuildResult(
             runwayQueue = runwayQueue,
             scheduledTodayMinutes = scheduledTodayMinutes,
-            parentTitleByTaskId = parentTitleByTaskId
+            parentTitleByTaskId = parentTitleByTaskId,
+            todayActionTaskIds = todayActionableLeaves.mapTo(HashSet()) { it.id },
+            overdueMinutes = overdueMinutes
         )
     }
 }

@@ -42,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -99,6 +100,17 @@ fun TaskListPane(
     searchQuery: String,
     taskSortMode: TaskSortMode,
     scheduledTodayMinutes: Int,
+    overdueMinutes: Int = 0,
+    weeklyFocusMinutes: Int = 0,
+    allTags: List<com.zero.todo.domain.model.TagItem> = emptyList(),
+    tagPathById: Map<String, String> = emptyMap(),
+    folderTree: List<com.zero.todo.domain.model.FolderNode> = emptyList(),
+    folderPaths: Map<String, String> = emptyMap(),
+    savedFilter: String? = null,
+    onSaveFilter: (String) -> Unit = {},
+    onBatchMove: (List<String>, String?) -> Unit = { _, _ -> },
+    onBatchTag: (List<String>, String) -> Unit = { _, _ -> },
+    onBatchReschedule: (List<String>, LocalDate) -> Unit = { _, _ -> },
     dailyCapacityMinutes: Int,
     triageCount: Int,
     tasks: List<TaskItem>,
@@ -159,6 +171,36 @@ fun TaskListPane(
     var draggedItemPin by remember { mutableStateOf<PinnableContainer.PinnedHandle?>(null) }
     var showCompletedSection by rememberSaveable { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
+    var showBatch by rememberSaveable { mutableStateOf(false) }
+    var showWeekReview by rememberSaveable { mutableStateOf(false) }
+    if (showBatch) {
+        VaultBatchDialog(
+            today = currentDate,
+            listTasks = tasks,
+            allTasks = allActiveTasks,
+            tags = allTags,
+            tagPaths = tagPathById,
+            folderTree = folderTree,
+            folderPaths = folderPaths,
+            savedFilter = savedFilter,
+            onSaveFilter = onSaveFilter,
+            onMove = onBatchMove,
+            onAddTag = onBatchTag,
+            onReschedule = onBatchReschedule,
+            onOpenTask = onSelectTask,
+            onDismiss = { showBatch = false }
+        )
+    }
+    if (showWeekReview) {
+        WeeklyReviewDialog(
+            today = currentDate,
+            allTasks = allActiveTasks,
+            folderPaths = folderPaths,
+            focusMinutes = weeklyFocusMinutes,
+            onOpenTask = onSelectTask,
+            onDismiss = { showWeekReview = false }
+        )
+    }
 
     LaunchedEffect(isSearchOpen) {
         if (isSearchOpen) {
@@ -413,6 +455,15 @@ fun TaskListPane(
                     )
                 }
 
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(onClick = { showBatch = true }) {
+                        Text(stringResource(R.string.vault_batch_title))
+                    }
+                    TextButton(onClick = { showWeekReview = true }) {
+                        Text(stringResource(R.string.weekly_review_title))
+                    }
+                }
+
                 // Inline Global Search Bar
                 AnimatedVisibility(visible = isSearchOpen) {
                     Row(
@@ -539,11 +590,20 @@ fun TaskListPane(
                     // Precision Day Capacity Ruler inside Today view
                     if (selectedDestination == NavigationDestination.Today && !isSearchOpen) {
                         item(key = "day_capacity_ruler") {
-                            DayCapacityRuler(
-                                scheduledMinutes = scheduledTodayMinutes,
-                                capacityMinutes = dailyCapacityMinutes,
-                                taskCount = activeTasks.size
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                DayCapacityRuler(
+                                    scheduledMinutes = scheduledTodayMinutes,
+                                    capacityMinutes = dailyCapacityMinutes,
+                                    taskCount = activeTasks.size
+                                )
+                                if (overdueMinutes > 0) {
+                                    Text(
+                                        stringResource(R.string.today_capacity_backlog, overdueMinutes),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.textSecondary
+                                    )
+                                }
+                            }
                         }
                     }
 

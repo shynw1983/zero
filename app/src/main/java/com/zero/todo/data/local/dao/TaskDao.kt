@@ -6,12 +6,26 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import androidx.room.Upsert
 import com.zero.todo.data.local.entity.TaskEntity
+import com.zero.todo.data.local.entity.TaskAttachmentEntity
 import com.zero.todo.data.local.entity.TaskWithTags
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface TaskDao {
+    @Query("SELECT jpeg FROM task_attachments WHERE taskId = :taskId")
+    fun observeAttachment(taskId: String): Flow<ByteArray?>
+
+    @Query("SELECT taskId FROM task_attachments")
+    suspend fun getAttachmentTaskIds(): List<String>
+
+    @Query("SELECT jpeg FROM task_attachments WHERE taskId = :taskId")
+    suspend fun getAttachment(taskId: String): ByteArray?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveAttachment(attachment: TaskAttachmentEntity)
+
 
     @Transaction
     @Query(
@@ -263,10 +277,10 @@ interface TaskDao {
     )
     suspend fun getDescendantTaskIdsIncludingDeleted(rootTaskId: String): List<String>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertTask(task: TaskEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertTasks(tasks: List<TaskEntity>)
 
     @Update

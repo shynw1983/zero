@@ -1,5 +1,6 @@
 package com.zero.todo.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -44,5 +45,10 @@ data class TaskEntity(
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
     val isDeleted: Boolean = false,
-    val placeTriggerOverride: String? = null
+    val placeTriggerOverride: String? = null,
+    @ColumnInfo(defaultValue = "0") val reminderDisabled: Boolean = false,
+    val recurrenceAnchor: Long? = null,
+    val plannedDate: String? = null,
+    val plannedStartMinute: Int? = null,
+    @ColumnInfo(defaultValue = "0") val deferCount: Int = 0
 )

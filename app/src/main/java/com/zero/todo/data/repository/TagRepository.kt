@@ -20,6 +20,7 @@ interface TagRepository {
     suspend fun getOrCreateTag(name: String, colorHex: String? = null, parentId: String? = null): TagItem
     suspend fun createTag(name: String, parentId: String? = null, colorHex: String? = null): TagItem
     suspend fun attachTagToTask(taskId: String, tagId: String)
+    suspend fun attachTagToTasks(taskIds: List<String>, tagId: String)
     suspend fun detachTagFromTask(taskId: String, tagId: String)
     suspend fun renameTag(tagId: String, newName: String)
     suspend fun setTagExpanded(tagId: String, isExpanded: Boolean)

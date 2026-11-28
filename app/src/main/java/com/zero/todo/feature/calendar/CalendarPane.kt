@@ -138,11 +138,11 @@ fun CalendarPane(
     val googleCalendar = rememberGoogleCalendarConnection(selectedDate, zoneId)
 
     val tasksByDate = remember(allActiveTasks, zoneId) {
-        allActiveTasks
-            .filter { it.dueDate != null }
-            .groupBy { task ->
-                Instant.ofEpochMilli(task.dueDate!!).atZone(zoneId).toLocalDate()
-            }
+        allActiveTasks.flatMap { task ->
+            val deadline = task.dueDate?.let { Instant.ofEpochMilli(it).atZone(zoneId).toLocalDate() }
+            val plan = task.plannedDate?.let(LocalDate::parse)
+            setOfNotNull(deadline, plan).map { date -> date to task }
+        }.groupBy({ it.first }, { it.second })
     }
 
     val selectedDayTasks = remember(tasksByDate, selectedDate) {
@@ -622,6 +622,7 @@ private sealed interface TimedAgendaEntry {
 
     data class Task(val task: TaskItem, override val startsAt: Long) : TimedAgendaEntry
     data class Event(val event: GoogleCalendarEvent, override val startsAt: Long) : TimedAgendaEntry
+    data class Plan(val task: TaskItem, override val startsAt: Long, val endsAt: Long) : TimedAgendaEntry
 }
 
 @Composable
@@ -645,14 +646,32 @@ private fun DayTimelineSection(
     val colors = ZeroTheme.colors
     val tabular = ZeroTheme.tabularTypography
     val listState = rememberLazyListState()
-    val allDayTasks = remember(tasks) { tasks.filter { it.isAllDay } }
+    val allDayTasks = remember(tasks, selectedDate, zoneId) {
+        tasks.filter { task ->
+            val dueToday = task.dueDate?.let { Instant.ofEpochMilli(it).atZone(zoneId).toLocalDate() } == selectedDate
+            (task.isAllDay && dueToday) ||
+                (task.plannedDate == selectedDate.toString() && task.plannedStartMinute == null && !dueToday)
+        }
+    }
     val allDayEvents = remember(googleCalendar.events) { googleCalendar.events.filter { it.isAllDay } }
     val timedEntriesByHour = remember(tasks, googleCalendar.events, selectedDate, zoneId) {
         val dayStart = ZeroDateFormatter.startOfDayMillis(selectedDate, zoneId)
         buildList<TimedAgendaEntry> {
             tasks.forEach { task ->
                 val dueDate = task.dueDate
-                if (!task.isAllDay && dueDate != null) add(TimedAgendaEntry.Task(task, dueDate))
+                if (!task.isAllDay && dueDate != null &&
+                    Instant.ofEpochMilli(dueDate).atZone(zoneId).toLocalDate() == selectedDate
+                ) {
+                    add(TimedAgendaEntry.Task(task, dueDate))
+                }
+                val startMinute = task.plannedStartMinute
+                if (task.plannedDate == selectedDate.toString() && startMinute != null) {
+                    val start = selectedDate.atTime(startMinute / 60, startMinute % 60).atZone(zoneId)
+                    val minutes = task.estimatedMinutes ?: com.zero.todo.domain.model.EffortTier.DEFAULT_UNSET_MINUTES
+                    add(TimedAgendaEntry.Plan(
+                        task, start.toInstant().toEpochMilli(), start.plusMinutes(minutes.toLong()).toInstant().toEpochMilli()
+                    ))
+                }
             }
             googleCalendar.events.filterNot { it.isAllDay }.forEach { event ->
                 add(TimedAgendaEntry.Event(event, maxOf(event.beginsAt, dayStart)))
@@ -757,6 +776,17 @@ private fun DayTimelineSection(
                         hourEntries.forEach { entry ->
                             when (entry) {
                                 is TimedAgendaEntry.Event -> GoogleCalendarEventCard(entry.event, selectedDate, zoneId)
+                                is TimedAgendaEntry.Plan -> TimedTaskRow(
+                                    task = entry.task,
+                                    selected = entry.task.id == selectedTaskId,
+                                    timeText = stringResource(
+                                        R.string.plan_time_range,
+                                        Instant.ofEpochMilli(entry.startsAt).atZone(zoneId).format(timeFormatter),
+                                        Instant.ofEpochMilli(entry.endsAt).atZone(zoneId).format(timeFormatter)
+                                    ),
+                                    onClick = { onSelectTask(entry.task) },
+                                    onLongClick = onOpenTaskActions?.let { open -> { open(entry.task) } }
+                                )
                                 is TimedAgendaEntry.Task -> TimedTaskRow(
                                     task = entry.task,
                                     selected = entry.task.id == selectedTaskId,

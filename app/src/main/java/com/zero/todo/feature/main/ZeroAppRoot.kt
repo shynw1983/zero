@@ -1,6 +1,12 @@
 package com.zero.todo.feature.main
 
 import android.app.Activity
+import com.zero.todo.R
+import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
 import android.app.LocaleManager
 import android.content.Context
 import android.content.ContextWrapper
@@ -61,6 +67,8 @@ fun ZeroAppRoot(
     val taskParentPicker by viewModel.taskParentPicker.collectAsStateWithLifecycle()
     val aiTestStatus by viewModel.aiTestStatus.collectAsStateWithLifecycle()
     val aiCaptureState by viewModel.aiCaptureState.collectAsStateWithLifecycle()
+    val expiredReminders by viewModel.expiredReminders.collectAsStateWithLifecycle()
+    val sharedCaptureFailed by viewModel.sharedCaptureFailed.collectAsStateWithLifecycle()
     val aiBreakdownState by viewModel.aiBreakdownState.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val baseContext = LocalContext.current
@@ -76,6 +84,7 @@ fun ZeroAppRoot(
         if (window != null && !view.isInEditMode) {
             val isNowAtlas = uiState.workspaceMode == WorkspaceMode.NOW && uiState.executeTheme == ExecuteTheme.ATLAS
             val effectiveDarkSurface = when {
+                uiState.isTriageOpen || uiState.isSettingsOpen -> uiState.isDarkTheme
                 isNowAtlas -> isAtlasMapDark
                 uiState.workspaceMode == WorkspaceMode.NOW -> true
                 else -> uiState.isDarkTheme
@@ -124,15 +133,6 @@ fun ZeroAppRoot(
                 destinationKey = widgetLaunchArgs.destinationKey,
                 taskId = widgetLaunchArgs.taskId,
                 launchQuickInput = widgetLaunchArgs.launchQuickInput
-            )
-        }
-    }
-
-    LaunchedEffect(sharedCapturePayload?.id) {
-        if (sharedCapturePayload != null && sharedCapturePayload.id > 0L) {
-            viewModel.openAiCaptureFromShare(
-                sharedText = sharedCapturePayload.text,
-                sharedImageUri = sharedCapturePayload.imageUri
             )
         }
     }
@@ -194,6 +194,12 @@ fun ZeroAppRoot(
             onTriageDeferTomorrow = viewModel::triageDeferTomorrow,
             onTriageMoveToFolder = viewModel::triageMoveToFolder,
             onTriageSkip = viewModel::triageSkip,
+            onPlanTask = viewModel::planTask,
+            onStartTaskNow = viewModel::startTaskNow,
+            onSaveVaultFilter = viewModel::saveVaultFilter,
+            onBatchMove = viewModel::moveVaultTasks,
+            onBatchTag = viewModel::tagVaultTasks,
+            onBatchReschedule = viewModel::rescheduleVaultTasks,
             onCreateTag = viewModel::createTag,
             onToggleTagExpanded = viewModel::toggleTagExpanded,
             onRenameTag = viewModel::renameTag,
@@ -309,6 +315,9 @@ fun ZeroAppRoot(
             onGenerateMarkdownExport = viewModel::generateMarkdownExport,
             onImportJsonBackup = viewModel::importJsonBackup,
             onReportBackupStatus = viewModel::reportBackupStatus,
+            onConfirmBackupRestore = viewModel::confirmBackupRestore,
+            onCancelBackupRestore = viewModel::cancelBackupRestore,
+            onPreviewPreviousBackup = viewModel::previewPreviousBackup,
             onStartFocus = viewModel::openFocusForTask,
             onSelectFocusMode = viewModel::selectFocusMode,
             onStartOrResumeFocus = viewModel::startOrResumeFocus,
@@ -331,6 +340,71 @@ fun ZeroAppRoot(
             hapticsEnabled = uiState.hapticsEnabled,
             priorityDisplayStyle = uiState.priorityDisplayStyle
         ) {
+            val imageCaptureTitle = stringResource(R.string.share_inbox_image_title)
+            LaunchedEffect(sharedCapturePayload?.id) {
+                val payload = sharedCapturePayload ?: return@LaunchedEffect
+                if (payload.saveOffline) {
+                    val readImage: (suspend () -> ByteArray?)? = payload.imageUri?.let { rawUri ->
+                        suspend {
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                com.zero.todo.core.common.readSharedTaskImage(
+                                    localizedContext.contentResolver, android.net.Uri.parse(rawUri)
+                                )
+                            }
+                        }
+                    }
+                    viewModel.saveShareToInbox(payload.id, payload.text, imageCaptureTitle, readImage)
+                } else {
+                    viewModel.openAiCaptureFromShare(payload.text, payload.imageUri)
+                }
+            }
+            if (sharedCaptureFailed) {
+                AlertDialog(
+                    onDismissRequest = viewModel::dismissOfflineCaptureError,
+                    title = { Text(stringResource(R.string.share_inbox_failed)) },
+                    confirmButton = {
+                        TextButton(onClick = viewModel::dismissOfflineCaptureError) {
+                            Text(stringResource(R.string.action_close))
+                        }
+                    }
+                )
+            }
+            if (expiredReminders.isNotEmpty()) {
+                val tomorrow = java.time.LocalDate.now().plusDays(1)
+                val allDayMinutes = uiState.notificationPreferences.defaultAllDayReminderMinutes
+                val tomorrowMillis = tomorrow.atTime(allDayMinutes / 60, allDayMinutes % 60)
+                    .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                AlertDialog(
+                    onDismissRequest = viewModel::dismissExpiredReminderReview,
+                    title = { Text(stringResource(R.string.reminder_review_title)) },
+                    text = {
+                        Column {
+                            Text(
+                                if (expiredReminders.size == 1) {
+                                    stringResource(R.string.reminder_review_one, expiredReminders.first().title)
+                                } else {
+                                    stringResource(R.string.reminder_review_many, expiredReminders.size)
+                                }
+                            )
+                            TextButton(onClick = { viewModel.rescheduleExpiredReminders(tomorrowMillis) }) {
+                                Text(stringResource(R.string.reminder_review_tomorrow))
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            viewModel.rescheduleExpiredReminders(System.currentTimeMillis() + 15 * 60_000L)
+                        }) {
+                            Text(stringResource(R.string.reminder_review_in_fifteen))
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = viewModel::dismissExpiredReminderReview) {
+                            Text(stringResource(R.string.reminder_review_dismiss))
+                        }
+                    }
+                )
+            }
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = ZeroTheme.colors.background

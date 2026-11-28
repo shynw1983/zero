@@ -52,6 +52,19 @@ class TaskAndTagRepositoryTest {
     }
 
     @Test
+    fun `monthly series retains month end anchor after a short month and late completion catches up`() = runBlocking {
+        val january = java.time.LocalDate.of(2026, 1, 31)
+        fun day(date: java.time.LocalDate) = com.zero.todo.core.common.ZeroDateFormatter.startOfDayMillis(date)
+        val first = taskRepository.createTask("Monthly report", dueDate = day(january), recurrenceRule = "FREQ=MONTHLY")
+        val february = checkNotNull(taskRepository.completeTask(first.id, january)).single()
+        assertEquals(day(java.time.LocalDate.of(2026, 2, 28)), february.dueDate)
+        val april = java.time.LocalDate.of(2026, 4, 1)
+        val next = checkNotNull(taskRepository.completeTask(february.id, april)).single()
+        assertEquals(day(java.time.LocalDate.of(2026, 4, 30)), next.dueDate)
+        assertEquals(day(january), next.recurrenceAnchor)
+    }
+
+    @Test
     fun `tag drop keeps its subtree and task links when inserted into a collapsed parent`() = runBlocking {
         val source = tagRepository.createTag("Source")
         val leaf = tagRepository.createTag("Leaf", parentId = source.id)

@@ -111,12 +111,16 @@ object WidgetTaskQueryEngine {
             .filter { !it.task.isDeleted }
             .filter { item ->
                 val t = item.task
+                val planned = t.plannedDate
+                val plannedToday = planned == today.toString()
+                val plannedThisWeek = planned != null && planned >= today.toString() &&
+                    planned <= today.plusDays(6).toString()
                 when (config.filterScope) {
                     WidgetFilterScope.TODAY -> {
-                        val due = t.dueDate ?: return@filter false
-                        if (due >= todayEndExclusive) return@filter false
-                        if (!config.showCompleted) !t.isCompleted
-                        else !t.isCompleted || due >= todayStart
+                        val due = t.dueDate
+                        val dueInScope = due != null && due < todayEndExclusive &&
+                            (!t.isCompleted || due >= todayStart)
+                        (plannedToday || dueInScope) && (config.showCompleted || !t.isCompleted)
                     }
 
                     WidgetFilterScope.INBOX -> {
@@ -124,10 +128,10 @@ object WidgetTaskQueryEngine {
                     }
 
                     WidgetFilterScope.NEXT_7_DAYS -> {
-                        val due = t.dueDate ?: return@filter false
-                        if (due >= next7DaysEndExclusive) return@filter false
-                        if (!config.showCompleted) !t.isCompleted
-                        else !t.isCompleted || due >= todayStart
+                        val due = t.dueDate
+                        val dueInScope = due != null && due < next7DaysEndExclusive &&
+                            (!t.isCompleted || due >= todayStart)
+                        (plannedThisWeek || dueInScope) && (config.showCompleted || !t.isCompleted)
                     }
 
                     WidgetFilterScope.HIGH_PRIORITY -> {

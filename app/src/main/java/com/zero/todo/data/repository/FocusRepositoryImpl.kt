@@ -28,11 +28,12 @@ class FocusRepositoryImpl @Inject constructor(
         taskId: String?,
         durationSeconds: Int,
         mode: FocusMode,
-        completedAt: Long
+        completedAt: Long,
+        sessionId: String?
     ): FocusSession {
         require(durationSeconds > 0) { "Focus duration must be positive, was $durationSeconds" }
         val entity = FocusSessionEntity(
-            id = UUID.randomUUID().toString(),
+            id = sessionId ?: UUID.randomUUID().toString(),
             taskId = taskId,
             durationSeconds = durationSeconds,
             mode = mode.storageValue,

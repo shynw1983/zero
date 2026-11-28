@@ -128,9 +128,11 @@ data class RecurrenceRule(
      */
     fun nextOccurrenceMillis(
         fromMillis: Long,
-        zoneId: ZoneId = ZoneId.systemDefault()
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        seriesAnchorMillis: Long = fromMillis
     ): Long {
         val current = Instant.ofEpochMilli(fromMillis).atZone(zoneId).toLocalDateTime()
+        val anchor = Instant.ofEpochMilli(seriesAnchorMillis).atZone(zoneId).toLocalDate()
         val next: LocalDateTime = when (frequency) {
             Frequency.DAILY -> current.plusDays(interval.toLong())
             Frequency.WEEKLY -> {
@@ -140,10 +142,31 @@ data class RecurrenceRule(
                     findNextByDay(current)
                 }
             }
-            Frequency.MONTHLY -> current.plusMonths(interval.toLong())
-            Frequency.YEARLY -> current.plusYears(interval.toLong())
+            Frequency.MONTHLY -> {
+                val month = current.toLocalDate().withDayOfMonth(1).plusMonths(interval.toLong())
+                month.withDayOfMonth(minOf(anchor.dayOfMonth, month.lengthOfMonth()))
+                    .atTime(current.toLocalTime())
+            }
+            Frequency.YEARLY -> {
+                val month = anchor.withDayOfMonth(1).withYear(current.year).plusYears(interval.toLong())
+                month.withDayOfMonth(minOf(anchor.dayOfMonth, month.lengthOfMonth()))
+                    .atTime(current.toLocalTime())
+            }
         }
         return next.atZone(zoneId).toInstant().toEpochMilli()
+    }
+
+    fun nextOccurrenceOnOrAfter(
+        fromMillis: Long,
+        firstAllowedMillis: Long,
+        seriesAnchorMillis: Long,
+        zoneId: ZoneId
+    ): Long {
+        var next = nextOccurrenceMillis(fromMillis, zoneId, seriesAnchorMillis)
+        while (next < firstAllowedMillis) {
+            next = nextOccurrenceMillis(next, zoneId, seriesAnchorMillis)
+        }
+        return next
     }
 
     private fun findNextByDay(current: LocalDateTime): LocalDateTime {

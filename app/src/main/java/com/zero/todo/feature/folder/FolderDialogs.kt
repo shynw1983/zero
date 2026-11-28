@@ -662,6 +662,8 @@ internal fun TaskContextMenuDialog(
     onOpenProject: (() -> Unit)?,
     onOpenMainTask: (() -> Unit)?,
     onSkipOccurrence: (() -> Unit)?,
+    onPlanToday: (() -> Unit)? = null,
+    onStartNow: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val colors = ZeroTheme.colors
@@ -682,6 +684,16 @@ internal fun TaskContextMenuDialog(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
+            onStartNow?.let {
+                TactileMenuRow(
+                    Icons.Rounded.ArrowUpward, stringResource(R.string.plan_start_now), colors.accent, it
+                )
+            }
+            onPlanToday?.let {
+                TactileMenuRow(
+                    Icons.Rounded.ArrowUpward, stringResource(R.string.plan_do_today), colors.textPrimary, it
+                )
+            }
             onOpenProject?.let {
                 TactileMenuRow(Icons.AutoMirrored.Rounded.DriveFileMove, stringResource(R.string.task_open_project), colors.textPrimary, it)
             }

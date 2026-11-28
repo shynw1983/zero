@@ -36,6 +36,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -65,7 +68,12 @@ import com.zero.todo.core.designsystem.parseFolderColorHex
 import com.zero.todo.core.designsystem.rememberZeroHaptics
 import com.zero.todo.domain.model.Folder
 import com.zero.todo.domain.model.FolderBadgeDisplay
+import com.zero.todo.domain.model.FolderNode
 import com.zero.todo.domain.model.TaskItem
+import com.zero.todo.feature.folder.FolderPickerDialog
+import com.zero.todo.feature.tasklist.UndoBannerState
+import com.zero.todo.feature.tasklist.UndoCapsule
+import com.zero.todo.feature.tasklist.UndoType
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import kotlin.math.abs
@@ -88,10 +96,16 @@ fun TriageDeckOverlay(
     isFiling: Boolean,
     filingFailed: Boolean,
     quickFolders: List<Folder>,
+    folderTree: List<FolderNode>,
+    folderColorHexById: Map<String, String>,
+    folderFullPathById: Map<String, String>,
+    undoBanner: UndoBannerState?,
+    onUndo: (UndoBannerState) -> Unit,
+    onUndoTimeout: (Long) -> Unit,
     folderBadgeById: Map<String, FolderBadgeDisplay> = emptyMap(),
     onScheduleToday: (TaskItem) -> Unit,
     onDeferTomorrow: (TaskItem) -> Unit,
-    onMoveToFolder: (TaskItem, String) -> Unit,
+    onMoveToFolder: (TaskItem, String?) -> Unit,
     onSkip: (TaskItem) -> Unit,
     onDiscardTask: (TaskItem) -> Unit,
     onDismiss: () -> Unit,
@@ -105,12 +119,31 @@ fun TriageDeckOverlay(
     BackHandler(onBack = onDismiss)
 
     val currentTask = queue.firstOrNull()
+    var openFolderPicker by rememberSaveable(currentTask?.id) { mutableStateOf(false) }
+    var latestDiscardedTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     val offsetX = remember(currentTask?.id) { Animatable(0f) }
     val offsetY = remember(currentTask?.id) { Animatable(0f) }
 
     val latestScheduleToday by rememberUpdatedState(onScheduleToday)
     val latestDeferTomorrow by rememberUpdatedState(onDeferTomorrow)
-    val latestDiscard by rememberUpdatedState(onDiscardTask)
+    val latestDiscard by rememberUpdatedState<(TaskItem) -> Unit> { task ->
+        latestDiscardedTaskId = task.id
+        onDiscardTask(task)
+    }
+
+    if (openFolderPicker && currentTask != null) {
+        FolderPickerDialog(
+            folderTree = folderTree,
+            currentFolderId = currentTask.folderId,
+            folderColorHexById = folderColorHexById,
+            folderFullPathById = folderFullPathById,
+            onSelectFolder = { folderId ->
+                openFolderPicker = false
+                onMoveToFolder(currentTask, folderId)
+            },
+            onDismiss = { openFolderPicker = false }
+        )
+    }
 
     LaunchedEffect(currentTask?.id, isFiling) {
         offsetX.snapTo(0f)
@@ -408,6 +441,13 @@ fun TriageDeckOverlay(
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            TextButton(
+                                onClick = { openFolderPicker = true },
+                                enabled = !isFiling,
+                                modifier = Modifier.heightIn(min = 44.dp)
+                            ) {
+                                Text(stringResource(R.string.triage_more_folders))
+                            }
                             quickFolders.forEach { folder ->
                                 val badge = folderBadgeById[folder.id]
                                 val dotColor = parseFolderColorHex(badge?.colorHex)
@@ -479,7 +519,7 @@ fun TriageDeckOverlay(
                         enabled = !isFiling,
                         onClick = {
                             haptics.confirm()
-                            onDiscardTask(currentTask)
+                            latestDiscard(currentTask)
                         },
                         modifier = Modifier.weight(1f)
                     )
@@ -508,6 +548,14 @@ fun TriageDeckOverlay(
                     )
                 }
             }
+            UndoCapsule(
+                banner = undoBanner?.takeIf {
+                    it.undoType == UndoType.RESTORE_DELETED_TASK && it.taskId == latestDiscardedTaskId
+                },
+                onUndo = onUndo,
+                onTimeout = onUndoTimeout,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
         }
     }
 }

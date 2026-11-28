@@ -13,7 +13,8 @@ interface FocusRepository {
         taskId: String?,
         durationSeconds: Int,
         mode: FocusMode,
-        completedAt: Long = System.currentTimeMillis()
+        completedAt: Long = System.currentTimeMillis(),
+        sessionId: String? = null
     ): FocusSession
 
     suspend fun softDeleteSession(sessionId: String)

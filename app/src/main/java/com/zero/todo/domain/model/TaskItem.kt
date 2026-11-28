@@ -33,7 +33,12 @@ data class TaskItem(
     val updatedAt: Long = 0L,
     val isDeleted: Boolean = false,
     val placeTriggerOverride: PlaceTriggerMode? = null,
-    val tags: List<TagItem> = emptyList()
+    val tags: List<TagItem> = emptyList(),
+    val reminderDisabled: Boolean = false,
+    val recurrenceAnchor: Long? = null,
+    val plannedDate: String? = null,
+    val plannedStartMinute: Int? = null,
+    val deferCount: Int = 0
 )
 
 enum class PlaceTriggerMode(val storageValue: String) {

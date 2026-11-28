@@ -684,6 +684,45 @@ class MainViewModelStateTest {
     }
 
     @Test
+    fun `doing a future task now schedules work without changing its deadline`() = runBlocking {
+        val today = LocalDate.now()
+        val deadline = ZeroDateFormatter.startOfDayMillis(today.plusDays(5))
+        val folder = folderRepository.createFolder("Project")
+        val task = taskRepository.createTask("Start report", folderId = folder.id, dueDate = deadline)
+        val vm = newViewModel()
+        val collect = launch(Dispatchers.Default) { vm.uiState.collect {} }
+        try {
+            vm.startTaskNow(task)
+            val state = withTimeout(5_000L) {
+                vm.uiState.first { it.focusedRunwayTaskId == task.id && it.runwayQueue.firstOrNull()?.id == task.id }
+            }
+            assertEquals(deadline, state.runwayQueue.first().dueDate)
+            assertEquals(today.toString(), state.runwayQueue.first().plannedDate)
+        } finally {
+            collect.cancel()
+        }
+    }
+
+    @Test
+    fun `editing a timed deadline preserves an explicitly disabled reminder`() = runBlocking {
+        val today = LocalDate.now()
+        val due = ZeroDateFormatter.startOfDayMillis(today.plusDays(1)) + 40_000L
+        val task = taskRepository.createTask("Quiet task", dueDate = due, isAllDay = false, reminderAt = due)
+        val vm = newViewModel()
+        vm.updateTaskReminder(task, null)
+        withTimeout(5_000L) {
+            taskRepository.observeTaskWithTags(task.id).filterNotNull().first { it.reminderDisabled }
+        }
+        val nextDue = ZeroDateFormatter.startOfDayMillis(today.plusDays(2)) + 40_000L
+        vm.updateTaskDueDate(task, nextDue, isAllDay = false)
+        val updated = withTimeout(5_000L) {
+            taskRepository.observeTaskWithTags(task.id).filterNotNull().first { it.dueDate == nextDue }
+        }
+        assertTrue(updated.reminderDisabled)
+        assertEquals(null, updated.reminderAt)
+    }
+
+    @Test
     fun `triage skip advances only within the open session`() = runBlocking {
         val overdue = taskRepository.createTask(
             "Overdue task",

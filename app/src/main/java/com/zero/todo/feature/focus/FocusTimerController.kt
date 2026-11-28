@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.json.JSONObject
+import java.util.UUID
 
 enum class FocusPhase {
     READY,
@@ -64,6 +66,41 @@ data class FocusUiState(
     }
 }
 
+data class ActiveFocusCheckpoint(
+    val sessionId: String,
+    val taskId: String?,
+    val mode: FocusMode,
+    val phase: FocusPhase,
+    val elapsedSeconds: Int,
+    val durationSeconds: Int,
+    val startedAt: Long
+) {
+    fun encode(): String = JSONObject().apply {
+        put("id", sessionId)
+        put("taskId", taskId ?: JSONObject.NULL)
+        put("mode", mode.name)
+        put("phase", phase.name)
+        put("elapsed", elapsedSeconds)
+        put("duration", durationSeconds)
+        put("anchor", startedAt)
+    }.toString()
+
+    companion object {
+        fun decode(value: String): ActiveFocusCheckpoint? = runCatching {
+            val json = JSONObject(value)
+            ActiveFocusCheckpoint(
+                sessionId = json.getString("id"),
+                taskId = json.optString("taskId").takeUnless { json.isNull("taskId") || it.isBlank() },
+                mode = FocusMode.valueOf(json.getString("mode")),
+                phase = FocusPhase.valueOf(json.getString("phase")),
+                elapsedSeconds = json.getInt("elapsed").coerceAtLeast(0),
+                durationSeconds = json.getInt("duration").coerceAtLeast(0),
+                startedAt = json.getLong("anchor")
+            )
+        }.getOrNull()
+    }
+}
+
 /**
  * Self-contained wall-clock-anchored state machine for ZERO's Anti-Procrastination Focus System:
  * - Single-task distraction-free focus
@@ -79,7 +116,8 @@ class FocusTimerController(
     private val twoMinSeconds: Int = FocusUiState.DEFAULT_TWO_MIN_SECONDS,
     private val pomodoroSeconds: Int = FocusUiState.DEFAULT_POMODORO_SECONDS,
     private val tickIntervalMs: Long = 1_000L,
-    private val wallClockMillis: () -> Long = { System.currentTimeMillis() }
+    private val wallClockMillis: () -> Long = { System.currentTimeMillis() },
+    private val onCheckpoint: (ActiveFocusCheckpoint?) -> Unit = {}
 ) {
     private val _state = MutableStateFlow(FocusUiState())
     val state: StateFlow<FocusUiState> = _state.asStateFlow()
@@ -87,6 +125,50 @@ class FocusTimerController(
     private var tickerJob: Job? = null
     private var runAnchorWallMillis: Long = 0L
     private var runStartElapsedSeconds: Int = 0
+    private var sessionId: String = UUID.randomUUID().toString()
+    private var finishingSessionId: String? = null
+
+    fun restore(checkpoint: ActiveFocusCheckpoint, task: TaskItem?) {
+        if (_state.value.isActive) return
+        sessionId = checkpoint.sessionId
+        _state.update {
+            it.copy(
+                isActive = true,
+                task = task,
+                mode = checkpoint.mode,
+                phase = checkpoint.phase,
+                remainingSeconds = (checkpoint.durationSeconds - checkpoint.elapsedSeconds).coerceAtLeast(0),
+                elapsedSeconds = checkpoint.elapsedSeconds,
+                totalDurationSeconds = checkpoint.durationSeconds
+            )
+        }
+        if (checkpoint.phase == FocusPhase.RUNNING) {
+            runAnchorWallMillis = checkpoint.startedAt.takeIf { it > 0 } ?: wallClockMillis()
+            runStartElapsedSeconds = checkpoint.elapsedSeconds
+            syncWithWallClock()
+            if (finishingSessionId != sessionId) {
+                startTicker(runAnchorWallMillis, runStartElapsedSeconds)
+            }
+        }
+    }
+
+    private fun checkpoint() {
+        val current = _state.value
+        if (!current.isActive) {
+            onCheckpoint(null)
+            return
+        }
+        val running = current.phase == FocusPhase.RUNNING
+        onCheckpoint(ActiveFocusCheckpoint(
+            sessionId = sessionId,
+            taskId = current.task?.id,
+            mode = current.mode,
+            phase = current.phase,
+            elapsedSeconds = if (running) runStartElapsedSeconds else current.elapsedSeconds,
+            durationSeconds = current.totalDurationSeconds,
+            startedAt = if (running) runAnchorWallMillis else 0L
+        ))
+    }
 
     fun updateTodayFocusSeconds(seconds: Int) {
         _state.update { it.copy(todayFocusSeconds = seconds) }
@@ -117,10 +199,7 @@ class FocusTimerController(
         } else {
             val remaining = (current.totalDurationSeconds - totalElapsed).coerceAtLeast(0)
             if (remaining == 0) {
-                stopTicker()
-                scope.launch {
-                    onCountdownCompleted(current, current.totalDurationSeconds)
-                }
+                finishCountdown(current)
             } else {
                 _state.update {
                     it.copy(
@@ -139,6 +218,7 @@ class FocusTimerController(
     ) {
         stopTicker()
         reminderScheduler.cancelFocusAlert()
+        sessionId = UUID.randomUUID().toString()
         val duration = durationForMode(initialMode)
         _state.update { current ->
             current.copy(
@@ -152,14 +232,13 @@ class FocusTimerController(
                 hapticKind = FocusHapticKind.NONE
             )
         }
-        if (autoStart) {
-            startTicker()
-        }
+        if (autoStart) startTicker() else checkpoint()
     }
 
     fun selectMode(mode: FocusMode) {
         stopTicker()
         reminderScheduler.cancelFocusAlert()
+        sessionId = UUID.randomUUID().toString()
         val duration = durationForMode(mode)
         _state.update { current ->
             current.copy(
@@ -171,12 +250,14 @@ class FocusTimerController(
                 hapticKind = FocusHapticKind.NONE
             )
         }
+        checkpoint()
     }
 
     fun startOrResume() {
         val current = _state.value
         if (current.phase == FocusPhase.RUNNING) return
         if (current.phase == FocusPhase.TWO_MIN_FINISHED_PROMPT || current.phase == FocusPhase.POMODORO_COMPLETED) {
+            sessionId = UUID.randomUUID().toString()
             val duration = durationForMode(current.mode)
             _state.update {
                 it.copy(
@@ -197,11 +278,17 @@ class FocusTimerController(
         stopTicker()
         reminderScheduler.cancelFocusAlert()
         _state.update { current ->
-            if (current.phase == FocusPhase.RUNNING) current.copy(phase = FocusPhase.PAUSED) else current
+            if (current.phase == FocusPhase.RUNNING && finishingSessionId != sessionId) {
+                current.copy(phase = FocusPhase.PAUSED)
+            } else {
+                current
+            }
         }
+        checkpoint()
     }
 
     fun reset() {
+        sessionId = UUID.randomUUID().toString()
         stopTicker()
         reminderScheduler.cancelFocusAlert()
         _state.update { current ->
@@ -213,6 +300,7 @@ class FocusTimerController(
                 totalDurationSeconds = duration
             )
         }
+        checkpoint()
     }
 
     /**
@@ -220,6 +308,7 @@ class FocusTimerController(
      * 25-minute Pomodoro session.
      */
     fun continueToPomodoro() {
+        sessionId = UUID.randomUUID().toString()
         stopTicker()
         reminderScheduler.cancelFocusAlert()
         _state.update { current ->
@@ -244,11 +333,13 @@ class FocusTimerController(
         if (current.mode == FocusMode.STOPWATCH && current.elapsedSeconds > 0) {
             val taskId = current.task?.id
             val elapsed = current.elapsedSeconds
+            val recordedId = sessionId
             scope.launch {
                 focusRepository.recordSession(
                     taskId = taskId,
                     durationSeconds = elapsed,
-                    mode = FocusMode.STOPWATCH
+                    mode = FocusMode.STOPWATCH,
+                    sessionId = recordedId
                 )
             }
             _state.update {
@@ -258,7 +349,9 @@ class FocusTimerController(
                     remainingSeconds = 0
                 )
             }
+            sessionId = UUID.randomUUID().toString()
         }
+        checkpoint()
     }
 
     fun exitFocus() {
@@ -269,11 +362,13 @@ class FocusTimerController(
         if (current.mode == FocusMode.STOPWATCH && current.elapsedSeconds >= 10) {
             val taskId = current.task?.id
             val elapsed = current.elapsedSeconds
+            val recordedId = sessionId
             scope.launch {
                 focusRepository.recordSession(
                     taskId = taskId,
                     durationSeconds = elapsed,
-                    mode = FocusMode.STOPWATCH
+                    mode = FocusMode.STOPWATCH,
+                    sessionId = recordedId
                 )
             }
         }
@@ -283,17 +378,22 @@ class FocusTimerController(
                 phase = FocusPhase.READY
             )
         }
+        checkpoint()
     }
 
-    private fun startTicker() {
+    private fun startTicker(
+        anchorMillis: Long = wallClockMillis(),
+        elapsedAtAnchor: Int = _state.value.elapsedSeconds
+    ) {
         stopTicker()
         val snapshot = _state.value
-        runAnchorWallMillis = wallClockMillis()
-        runStartElapsedSeconds = snapshot.elapsedSeconds
+        runAnchorWallMillis = anchorMillis
+        runStartElapsedSeconds = elapsedAtAnchor
+        checkpoint()
 
         // Schedule background/screen-off completion notification for countdown modes
         if (snapshot.mode != FocusMode.STOPWATCH && snapshot.remainingSeconds > 0) {
-            val triggerAt = runAnchorWallMillis + snapshot.remainingSeconds.toLong() * tickIntervalMs
+            val triggerAt = runAnchorWallMillis + (snapshot.totalDurationSeconds - elapsedAtAnchor).toLong() * tickIntervalMs
             reminderScheduler.scheduleFocusAlert(
                 mode = snapshot.mode,
                 taskTitle = snapshot.task?.title,
@@ -317,7 +417,7 @@ class FocusTimerController(
                 } else {
                     val nextRemaining = (current.totalDurationSeconds - nextElapsed).coerceAtLeast(0)
                     if (nextRemaining == 0) {
-                        onCountdownCompleted(current, current.totalDurationSeconds)
+                        finishCountdown(current)
                         break
                     } else {
                         _state.update {
@@ -332,14 +432,33 @@ class FocusTimerController(
         }
     }
 
-    private suspend fun onCountdownCompleted(snapshot: FocusUiState, completedSeconds: Int) {
+    private fun finishCountdown(snapshot: FocusUiState) {
+        val id = sessionId
+        if (finishingSessionId == id) return
+        finishingSessionId = id
+        val finishedAt = runAnchorWallMillis +
+            (snapshot.totalDurationSeconds - runStartElapsedSeconds).toLong() * tickIntervalMs
+        stopTicker()
         reminderScheduler.cancelFocusAlert()
-        val recordedSeconds = completedSeconds.coerceAtLeast(1)
+        scope.launch {
+            try {
+                recordCountdown(snapshot, id, finishedAt)
+            } finally {
+                if (finishingSessionId == id) finishingSessionId = null
+            }
+        }
+    }
+
+    private suspend fun recordCountdown(snapshot: FocusUiState, id: String, finishedAt: Long) {
+        val recordedSeconds = snapshot.totalDurationSeconds.coerceAtLeast(1)
         focusRepository.recordSession(
             taskId = snapshot.task?.id,
             durationSeconds = recordedSeconds,
-            mode = snapshot.mode
+            mode = snapshot.mode,
+            completedAt = finishedAt,
+            sessionId = id
         )
+        if (sessionId != id || !_state.value.isActive) return
 
         val nextPhase = when (snapshot.mode) {
             FocusMode.TWO_MIN_STARTER -> FocusPhase.TWO_MIN_FINISHED_PROMPT
@@ -361,6 +480,7 @@ class FocusTimerController(
                 hapticKind = haptic
             )
         }
+        checkpoint()
     }
 
     private fun durationForMode(mode: FocusMode): Int = when (mode) {

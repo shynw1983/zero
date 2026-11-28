@@ -103,7 +103,12 @@ fun TaskEntity.toDomain(tags: List<TagItem> = emptyList()): TaskItem = TaskItem(
     updatedAt = updatedAt,
     isDeleted = isDeleted,
     placeTriggerOverride = com.zero.todo.domain.model.PlaceTriggerMode.fromStorageOrNull(placeTriggerOverride),
-    tags = tags
+    tags = tags,
+    reminderDisabled = reminderDisabled,
+    recurrenceAnchor = recurrenceAnchor,
+    plannedDate = plannedDate,
+    plannedStartMinute = plannedStartMinute,
+    deferCount = deferCount
 )
 
 fun TaskWithTags.toDomain(): TaskItem = task.toDomain(
@@ -130,7 +135,12 @@ fun TaskItem.toEntity(): TaskEntity = TaskEntity(
     createdAt = createdAt,
     updatedAt = updatedAt,
     isDeleted = isDeleted,
-    placeTriggerOverride = placeTriggerOverride?.storageValue
+    placeTriggerOverride = placeTriggerOverride?.storageValue,
+    reminderDisabled = reminderDisabled,
+    recurrenceAnchor = recurrenceAnchor,
+    plannedDate = plannedDate,
+    plannedStartMinute = plannedStartMinute,
+    deferCount = deferCount
 )
 
 fun FocusSessionEntity.toDomain(): FocusSession = FocusSession(

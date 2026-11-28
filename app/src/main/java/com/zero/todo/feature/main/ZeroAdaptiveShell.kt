@@ -77,6 +77,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowWidthSizeClass
 import com.zero.todo.R
+import com.zero.todo.data.backup.BackupRestorePreview
 import com.zero.todo.core.designsystem.ZeroAccent
 import com.zero.todo.core.designsystem.ZeroCapsuleShape
 import com.zero.todo.core.designsystem.ZeroMotion
@@ -170,8 +171,14 @@ data class ZeroShellCallbacks(
     val onUpdateTaskEffort: (TaskItem, Int?) -> Unit = { _, _ -> },
     val onTriageScheduleToday: (TaskItem) -> Unit = {},
     val onTriageDeferTomorrow: (TaskItem) -> Unit = {},
-    val onTriageMoveToFolder: (TaskItem, String) -> Unit = { _, _ -> },
+    val onTriageMoveToFolder: (TaskItem, String?) -> Unit = { _, _ -> },
     val onTriageSkip: (TaskItem) -> Unit = {},
+    val onPlanTask: (TaskItem, LocalDate?, Int?) -> Unit = { _, _, _ -> },
+    val onStartTaskNow: (TaskItem) -> Unit = {},
+    val onSaveVaultFilter: (String) -> Unit = {},
+    val onBatchMove: (List<String>, String?) -> Unit = { _, _ -> },
+    val onBatchTag: (List<String>, String) -> Unit = { _, _ -> },
+    val onBatchReschedule: (List<String>, LocalDate) -> Unit = { _, _ -> },
     val onCreateTag: (name: String, parentId: String?) -> Unit = { _, _ -> },
     val onToggleTagExpanded: (tagId: String, isExpanded: Boolean) -> Unit = { _, _ -> },
     val onRenameTag: (tagId: String, newName: String) -> Unit = { _, _ -> },
@@ -269,6 +276,9 @@ data class ZeroShellCallbacks(
     val onGenerateMarkdownExport: suspend () -> String = { "" },
     val onImportJsonBackup: (String) -> Unit = {},
     val onReportBackupStatus: (BackupUiStatus) -> Unit = {},
+    val onConfirmBackupRestore: (BackupRestorePreview) -> Unit = {},
+    val onCancelBackupRestore: () -> Unit = {},
+    val onPreviewPreviousBackup: () -> Unit = {},
     val onStartFocus: (task: TaskItem?, mode: FocusMode) -> Unit = { _, _ -> },
     val onSelectFocusMode: (FocusMode) -> Unit = {},
     val onStartOrResumeFocus: () -> Unit = {},
@@ -694,6 +704,12 @@ fun ZeroAdaptiveShell(
                 isFiling = uiState.isTriageFiling,
                 filingFailed = uiState.triageFilingFailed,
                 quickFolders = uiState.quickFolders,
+                folderTree = uiState.folderTree,
+                folderColorHexById = uiState.folderColorHexById,
+                folderFullPathById = uiState.folderFullPathById,
+                undoBanner = uiState.undoBanner,
+                onUndo = callbacks.onUndo,
+                onUndoTimeout = callbacks.onUndoTimeout,
                 folderBadgeById = uiState.folderBadgeById,
                 onScheduleToday = callbacks.onTriageScheduleToday,
                 onDeferTomorrow = callbacks.onTriageDeferTomorrow,
@@ -769,6 +785,9 @@ fun ZeroAdaptiveShell(
                 onGenerateMarkdownExport = callbacks.onGenerateMarkdownExport,
                 onImportJsonBackup = callbacks.onImportJsonBackup,
                 onReportBackupStatus = callbacks.onReportBackupStatus,
+                onConfirmBackupRestore = callbacks.onConfirmBackupRestore,
+                onCancelBackupRestore = callbacks.onCancelBackupRestore,
+                onPreviewPreviousBackup = callbacks.onPreviewPreviousBackup,
                 onDismiss = callbacks.onCloseSettings
             )
         }
@@ -1091,9 +1110,7 @@ private fun CenterWorkspacePane(
     var taskMenuTarget by remember(uiState.selectedDestination) { mutableStateOf<TaskItem?>(null) }
     val paneUndo = uiState.undoBanner?.takeUnless { it.undoType == UndoType.RESTORE_TASK_OCCURRENCE }
     val openTaskMenu: (TaskItem) -> Unit = { task ->
-        if (task.folderId != null || task.parentTaskId != null ||
-            (!task.isCompleted && RecurrenceRule.parse(task.recurrenceRule) != null)
-        ) {
+        if (!task.isCompleted || task.folderId != null || task.parentTaskId != null) {
             taskMenuTarget = task
         }
     }
@@ -1192,6 +1209,17 @@ private fun CenterWorkspacePane(
                 searchQuery = uiState.searchQuery,
                 taskSortMode = uiState.taskSortMode,
                 scheduledTodayMinutes = uiState.scheduledTodayMinutes,
+                overdueMinutes = uiState.overdueMinutes,
+                weeklyFocusMinutes = uiState.weeklyFocusMinutes,
+                allTags = uiState.tagsWithCounts.map { it.tag },
+                tagPathById = uiState.tagPathById,
+                folderTree = uiState.folderTree,
+                folderPaths = uiState.folderFullPathById,
+                savedFilter = uiState.savedVaultFilter,
+                onSaveFilter = callbacks.onSaveVaultFilter,
+                onBatchMove = callbacks.onBatchMove,
+                onBatchTag = callbacks.onBatchTag,
+                onBatchReschedule = callbacks.onBatchReschedule,
                 dailyCapacityMinutes = uiState.dailyCapacityMinutes,
                 triageCount = uiState.triageQueue.size,
                 tasks = uiState.tasks,
@@ -1268,6 +1296,21 @@ private fun CenterWorkspacePane(
             } else {
                 null
             },
+            onPlanToday = if (!task.isCompleted) {
+                {
+                    taskMenuTarget = null
+                    callbacks.onPlanTask(
+                        task, uiState.currentDate,
+                        task.plannedStartMinute.takeIf { task.plannedDate == uiState.currentDate.toString() }
+                    )
+                }
+            } else null,
+            onStartNow = if (!task.isCompleted) {
+                {
+                    taskMenuTarget = null
+                    callbacks.onStartTaskNow(task)
+                }
+            } else null,
             onDismiss = { taskMenuTarget = null }
         )
     }
@@ -1291,11 +1334,14 @@ private fun BoundTaskDetailPane(
         folderFullPathById = uiState.folderFullPathById,
         folderTree = uiState.folderTree,
         subtasks = uiState.selectedTaskSubtasks,
+        attachmentJpeg = uiState.selectedAttachment,
         parentTask = uiState.selectedTask?.parentTaskId?.let { id -> uiState.allActiveTasks.firstOrNull { it.id == id } },
         showBackButton = showBackButton,
         onNavigateBack = onNavigateBack,
         onToggleComplete = callbacks.onToggleTaskComplete,
         onStartFocus = { task, mode -> callbacks.onStartFocus(task, mode) },
+        onPlanTask = callbacks.onPlanTask,
+        onStartTaskNow = callbacks.onStartTaskNow,
         onMoveTaskToFolder = callbacks.onMoveTaskToFolder,
         onUpdateTitleAndDescription = callbacks.onUpdateTaskTitleAndDescription,
         onUpdatePriority = callbacks.onUpdateTaskPriority,

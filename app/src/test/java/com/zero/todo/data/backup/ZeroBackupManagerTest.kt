@@ -56,7 +56,8 @@ class ZeroBackupManagerTest {
             folderDao = database.folderDao(),
             taskDao = database.taskDao(),
             tagDao = database.tagDao(),
-            focusSessionDao = database.focusSessionDao()
+            focusSessionDao = database.focusSessionDao(),
+            context = context
         )
     }
 
@@ -201,6 +202,37 @@ class ZeroBackupManagerTest {
             assertEquals(task, taskRepository.getTaskById(task.id))
             assertEquals(folder, folderRepository.getFolderById(folder.id))
         }
+    }
+
+    @Test
+    fun `restore previews changes and saves a reversible snapshot including attachments`() = runBlocking {
+        val oldTask = taskRepository.createTask("Old backup task")
+        val olderBackup = backupManager.exportJson()
+        taskRepository.updateTask(oldTask.id) { it.copy(title = "Edited locally") }
+        val image = byteArrayOf(1, 2, 3, 4)
+        val shared = taskRepository.createSharedTask("Shared image", "Original", image)
+        val planDate = "2026-11-29"
+        taskRepository.updateTask(shared.id) {
+            it.copy(plannedDate = planDate, plannedStartMinute = 9 * 60, reminderDisabled = true)
+        }
+
+        val preview = backupManager.previewRestore(olderBackup)
+        assertEquals(0, preview.newTasks)
+        assertEquals(1, preview.localTasksMissingFromBackup)
+        assertEquals(1, preview.differingTasks)
+        assertEquals("Edited locally", taskRepository.getTaskById(oldTask.id)?.title)
+
+        backupManager.importJson(olderBackup, saveRestorePoint = true)
+        assertEquals(null, taskRepository.getTaskById(shared.id))
+        val restorePoint = checkNotNull(backupManager.readRestorePoint())
+        backupManager.importJson(restorePoint, saveRestorePoint = true)
+        assertEquals("Edited locally", taskRepository.getTaskById(oldTask.id)?.title)
+        val restored = checkNotNull(taskRepository.getTaskById(shared.id))
+        assertEquals(planDate, restored.plannedDate)
+        assertEquals(9 * 60, restored.plannedStartMinute)
+        assertTrue(restored.reminderDisabled)
+        val restoredImage = checkNotNull(database.taskDao().getAttachment(shared.id))
+        assertTrue(image.contentEquals(restoredImage))
     }
 
     @Test

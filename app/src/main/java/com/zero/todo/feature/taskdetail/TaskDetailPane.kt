@@ -9,6 +9,9 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -178,6 +181,9 @@ fun TaskDetailPane(
     onDeleteTask: (TaskItem) -> Unit,
     onSkipOccurrence: (TaskItem) -> Unit = {},
     onOpenAiBreakdown: (TaskItem) -> Unit = {},
+    onPlanTask: (TaskItem, LocalDate?, Int?) -> Unit = { _, _, _ -> },
+    attachmentJpeg: ByteArray? = null,
+    onStartTaskNow: (TaskItem) -> Unit = {},
     tagPathById: Map<String, String> = emptyMap(),
     allTags: List<TagItem> = emptyList(),
     defaultAllDayReminderMinutes: Int = 9 * 60,
@@ -252,6 +258,7 @@ fun TaskDetailPane(
     var showCustomRruleEditor by rememberSaveable(task.id) { mutableStateOf(false) }
     var customRruleDraft by rememberSaveable(task.id) { mutableStateOf(task.recurrenceRule ?: "FREQ=DAILY;INTERVAL=2") }
     var showMiniCalendar by rememberSaveable(task.id) { mutableStateOf(false) }
+    var showPlanDialog by rememberSaveable(task.id) { mutableStateOf(false) }
     var showFolderPicker by rememberSaveable(task.id) { mutableStateOf(false) }
 
     LaunchedEffect(task.id, task.title, task.description) {
@@ -452,6 +459,25 @@ fun TaskDetailPane(
                         )
                     }
                     DropdownMenu(expanded = showTaskActions, onDismissRequest = { showTaskActions = false }) {
+                        if (!task.isCompleted) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.plan_start_now)) },
+                                onClick = {
+                                    showTaskActions = false
+                                    onStartTaskNow(task)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.plan_do_today)) },
+                                onClick = {
+                                    showTaskActions = false
+                                    onPlanTask(
+                                        task, currentDate,
+                                        task.plannedStartMinute.takeIf { task.plannedDate == currentDate.toString() }
+                                    )
+                                }
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.task_choose_parent)) },
                             onClick = {
@@ -945,6 +971,48 @@ fun TaskDetailPane(
                 }
 
                 // System Notification Reminder Row
+                val sharedImage = remember(attachmentJpeg) {
+                    attachmentJpeg?.let { bytes ->
+                        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                    }
+                }
+                if (sharedImage != null) {
+                    Image(
+                        bitmap = sharedImage,
+                        contentDescription = stringResource(R.string.share_inbox_image_title),
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).clip(ZeroCardShape),
+                        contentScale = ContentScale.Fit
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 44.dp)
+                        .clip(ZeroSmallShape)
+                        .clickable { showPlanDialog = true }
+                        .padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(stringResource(R.string.plan_task_title), color = colors.textPrimary)
+                    val date = task.plannedDate?.let(LocalDate::parse)
+                    val minute = task.plannedStartMinute
+                    val time = minute?.let {
+                        java.time.LocalTime.of(it / 60, it % 60).format(
+                            java.time.format.DateTimeFormatter.ofLocalizedTime(java.time.format.FormatStyle.SHORT)
+                                .withLocale(activeLocale)
+                        )
+                    }
+                    if (date != null) {
+                        val dateLabel = ZeroDateFormatter.formatMonthDayWeekday(date, activeLocale)
+                        Text(
+                            if (time != null) stringResource(R.string.plan_date_and_time, dateLabel, time) else dateLabel,
+                            color = colors.accent
+                        )
+                    }
+                }
+
                 if (task.dueDate != null) {
                     val defaultReminderTime = LocalTime.of(
                         (defaultAllDayReminderMinutes / 60).coerceIn(0, 23),
@@ -1699,6 +1767,27 @@ fun TaskDetailPane(
 
             Spacer(modifier = Modifier.height(24.dp))
         }
+    }
+
+    if (showPlanDialog) {
+        TaskPlanDialog(
+            initialDate = task.plannedDate?.let(LocalDate::parse) ?: currentDate,
+            initialStartMinute = task.plannedStartMinute,
+            estimatedMinutes = task.estimatedMinutes,
+            onSave = { date, minute ->
+                showPlanDialog = false
+                onPlanTask(task, date, minute)
+            },
+            onClear = if (task.plannedDate != null) {
+                {
+                    showPlanDialog = false
+                    onPlanTask(task, null, null)
+                }
+            } else {
+                null
+            },
+            onDismiss = { showPlanDialog = false }
+        )
     }
 
     if (showFolderPicker) {

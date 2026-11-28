@@ -24,6 +24,8 @@ val ExecuteMaxContentWidth = 600.dp
  * Unified UI state shared seamlessly across every theme in the Execution Theme Engine
  * (`MONOLITH`, `RUNWAY`, and future themes). Switching themes preserves every active field.
  */
+data class NowTaskRequest(val taskId: String, val requestId: Long = System.nanoTime())
+
 data class ExecuteUiState(
     val executeTheme: ExecuteTheme = ExecuteTheme.MONOLITH,
     val currentDate: LocalDate = LocalDate.now(),
@@ -32,6 +34,9 @@ data class ExecuteUiState(
     val focusedTaskIndex: Int = 0,
     val focusedTask: TaskItem? = null,
     val scheduledTodayMinutes: Int = 0,
+    val overdueMinutes: Int = 0,
+    val todayActionTaskIds: Set<String> = emptySet(),
+    val nowTaskRequest: NowTaskRequest? = null,
     val dailyCapacityMinutes: Int = 240,
     val todayCompletedCount: Int = 0,
     val triageCount: Int = 0,

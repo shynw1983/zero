@@ -1,6 +1,13 @@
 package com.zero.todo.feature.execute
 
 import android.Manifest
+import com.zero.todo.core.common.ZeroDateFormatter
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -218,9 +225,12 @@ fun AtlasThemeView(
 
     var is3DMode by remember { mutableStateOf(true) }
     var showQuestRoute by remember { mutableStateOf(true) }
+    var showOnlyToday by rememberSaveable { mutableStateOf(false) }
     var selectedPlaceId by remember { mutableStateOf<String?>(null) }
     var focusedTaskIdxInPlace by remember(selectedPlaceId) { mutableIntStateOf(0) }
     var showAnywhereSheet by remember { mutableStateOf(false) }
+    var lastNowTaskRequest by rememberSaveable { mutableStateOf<Long?>(null) }
+    var requestedMarkerTask by remember { mutableStateOf<String?>(null) }
 
     val mapboxToken = state.atlasMapSettings.mapboxToken.takeIf { state.atlasMapSettings.useMapbox }
     var googleMapRef by remember(mapboxToken) { mutableStateOf<GoogleMap?>(null) }
@@ -382,6 +392,8 @@ fun AtlasThemeView(
 
     val snapshot = remember(
         state.allActiveTasks,
+        state.todayActionTaskIds,
+        showOnlyToday,
         state.tagsWithCounts,
         state.tagPathById,
         state.runwayQueue,
@@ -389,13 +401,35 @@ fun AtlasThemeView(
         userLng
     ) {
         AtlasQuestBuilder.build(
-            allActiveTasks = state.allActiveTasks,
+            allActiveTasks = if (showOnlyToday) {
+                state.allActiveTasks.filter { it.id in state.todayActionTaskIds }
+            } else {
+                state.allActiveTasks
+            },
             tagsWithCounts = state.tagsWithCounts,
             tagPathById = state.tagPathById,
-            runwayQueue = state.runwayQueue,
+            runwayQueue = if (showOnlyToday) {
+                state.runwayQueue.filter { it.id in state.todayActionTaskIds }
+            } else {
+                state.runwayQueue
+            },
             userLat = userLat,
             userLng = userLng
         )
+    }
+
+    LaunchedEffect(state.nowTaskRequest, snapshot.markers, snapshot.anywhereTasks) {
+        val request = state.nowTaskRequest ?: return@LaunchedEffect
+        if (lastNowTaskRequest == request.requestId) return@LaunchedEffect
+        val marker = snapshot.markers.firstOrNull { place -> place.tasks.any { it.id == request.taskId } }
+        if (marker != null) {
+            requestedMarkerTask = request.taskId
+            selectedPlaceId = marker.place.id
+            lastNowTaskRequest = request.requestId
+        } else if (snapshot.anywhereTasks.any { it.id == request.taskId }) {
+            showAnywhereSheet = true
+            lastNowTaskRequest = request.requestId
+        }
     }
 
     val selectedMarker = remember(snapshot.markers, selectedPlaceId) {
@@ -883,6 +917,26 @@ fun AtlasThemeView(
                     }
                 }
 
+                Box(
+                    modifier = Modifier
+                        .height(44.dp)
+                        .clip(ZeroCapsuleShape)
+                        .background(surfaceBg)
+                        .hairlineBorder(shape = ZeroCapsuleShape, color = surfaceBorder)
+                        .clickable(role = Role.Button) {
+                            haptics.reorderTick()
+                            showOnlyToday = !showOnlyToday
+                        }
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        stringResource(if (showOnlyToday) R.string.atlas_scope_today else R.string.atlas_scope_all),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = primaryText
+                    )
+                }
+
                 if (!hasLocationPermission) {
                     Row(
                         modifier = Modifier
@@ -1096,12 +1150,18 @@ fun AtlasThemeView(
         ) {
             Box(modifier = cardWidthMod) {
                 if (selectedMarker != null) {
-                    val safeTaskIdx = focusedTaskIdxInPlace.coerceIn(0, selectedMarker.tasks.lastIndex)
+                    val requestedIndex = selectedMarker.tasks.indexOfFirst { it.id == requestedMarkerTask }
+                    val safeTaskIdx = if (requestedIndex >= 0) {
+                        requestedIndex
+                    } else {
+                        focusedTaskIdxInPlace.coerceIn(0, selectedMarker.tasks.lastIndex)
+                    }
                     val focusedTask = selectedMarker.tasks[safeTaskIdx]
                     AtlasQuestHudCard(
                         marker = selectedMarker,
                         taskIndex = safeTaskIdx,
                         focusedTask = focusedTask,
+                        currentDate = state.currentDate,
                         surfaceBg = surfaceBg,
                         surfaceBorder = surfaceBorder,
                         primaryText = primaryText,
@@ -1109,10 +1169,12 @@ fun AtlasThemeView(
                         accentColor = colors.accent,
                         onPrevTask = {
                             haptics.reorderTick()
+                            requestedMarkerTask = null
                             focusedTaskIdxInPlace = (safeTaskIdx - 1 + selectedMarker.tasks.size) % selectedMarker.tasks.size
                         },
                         onNextTask = {
                             haptics.reorderTick()
+                            requestedMarkerTask = null
                             focusedTaskIdxInPlace = (safeTaskIdx + 1) % selectedMarker.tasks.size
                         },
                         onNavigate = {
@@ -1446,6 +1508,7 @@ private fun AtlasQuestHudCard(
     marker: AtlasQuestMarker,
     taskIndex: Int,
     focusedTask: TaskItem,
+    currentDate: java.time.LocalDate,
     surfaceBg: Color,
     surfaceBorder: Color,
     primaryText: Color,
@@ -1463,6 +1526,8 @@ private fun AtlasQuestHudCard(
     val currentHaptics by rememberUpdatedState(haptics)
     val currentOnHoldProgressChange by rememberUpdatedState(onHoldProgressChange)
     val currentOnCompleteTask by rememberUpdatedState(onCompleteTask)
+    val completeLabel = stringResource(R.string.action_done)
+    val activeLocale = LocalConfiguration.current.locales[0]
     var holdProgress by remember(marker.place.id, focusedTask.id) { mutableFloatStateOf(0f) }
     val animatedHold by animateFloatAsState(
         targetValue = holdProgress,
@@ -1530,7 +1595,7 @@ private fun AtlasQuestHudCard(
 
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(44.dp)
                     .clip(CircleShape)
                     .background(accentColor.copy(alpha = 0.14f))
                     .hairlineBorder(shape = CircleShape, color = accentColor.copy(alpha = 0.42f))
@@ -1544,6 +1609,19 @@ private fun AtlasQuestHudCard(
                     modifier = Modifier.size(16.dp)
                 )
             }
+        }
+
+        focusedTask.dueDate?.let { due ->
+            Text(
+                text = stringResource(R.string.atlas_task_deadline, ZeroDateFormatter.formatDueDate(
+                    dueDateMillis = due,
+                    isAllDay = focusedTask.isAllDay,
+                    now = currentDate.atStartOfDay(),
+                    locale = activeLocale
+                )),
+                color = secondaryText,
+                style = MaterialTheme.typography.labelSmall
+            )
         }
 
         // Row 2: Fluid Animated Task Title + Switcher + Inline Hold-to-Complete Pill
@@ -1580,10 +1658,10 @@ private fun AtlasQuestHudCard(
                     )
                 }
                 if (marker.tasks.size > 1) {
-                    IconButton(onClick = onPrevTask, modifier = Modifier.size(22.dp)) {
+                    IconButton(onClick = onPrevTask, modifier = Modifier.size(44.dp)) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.atlas_previous_task),
                             tint = secondaryText,
                             modifier = Modifier.size(15.dp)
                         )
@@ -1597,10 +1675,10 @@ private fun AtlasQuestHudCard(
                         style = tabular.dateCompact,
                         color = secondaryText
                     )
-                    IconButton(onClick = onNextTask, modifier = Modifier.size(22.dp)) {
+                    IconButton(onClick = onNextTask, modifier = Modifier.size(44.dp)) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.atlas_next_task),
                             tint = secondaryText,
                             modifier = Modifier.size(15.dp)
                         )
@@ -1610,8 +1688,16 @@ private fun AtlasQuestHudCard(
 
             Box(
                 modifier = Modifier
-                    .height(34.dp)
+                    .height(44.dp)
                     .widthIn(min = 84.dp)
+                    .semantics {
+                        role = Role.Button
+                        onClick(label = completeLabel) {
+                            currentHaptics.confirm()
+                            currentOnCompleteTask()
+                            true
+                        }
+                    }
                     .clip(ZeroCapsuleShape)
                     .background(accentColor.copy(alpha = 0.14f))
                     .hairlineBorder(shape = ZeroCapsuleShape, color = accentColor.copy(alpha = 0.48f))

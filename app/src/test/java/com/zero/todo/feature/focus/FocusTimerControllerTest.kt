@@ -87,6 +87,37 @@ class FocusTimerControllerTest {
     }
 
     @Test
+    fun `expired checkpoint restores and records the countdown once even if replayed`() = runBlocking {
+        val task = taskRepository.createTask("Persistent focus")
+        val checkpoint = ActiveFocusCheckpoint(
+            sessionId = "stable-session",
+            taskId = task.id,
+            mode = FocusMode.POMODORO,
+            phase = FocusPhase.RUNNING,
+            elapsedSeconds = 300,
+            durationSeconds = 1500,
+            startedAt = 1_000_000L
+        )
+        assertEquals(checkpoint, ActiveFocusCheckpoint.decode(checkpoint.encode()))
+
+        repeat(2) {
+            val controller = FocusTimerController(
+                scope = this,
+                focusRepository = focusRepository,
+                wallClockMillis = { 2_500_000L }
+            )
+            controller.restore(checkpoint, task)
+            withTimeout(5_000L) {
+                controller.state.first { it.phase == FocusPhase.POMODORO_COMPLETED }
+            }
+        }
+        val saved = focusRepository.observeSessionsForTask(task.id).first().single()
+        assertEquals("stable-session", saved.id)
+        assertEquals(1500, saved.durationSeconds)
+        assertEquals(2_200_000L, saved.completedAt)
+    }
+
+    @Test
     fun `wall clock anchoring keeps countdown accurate across background or lock screen`() = runBlocking {
         var fakeClockMs = 1_000_000L
         val controller = FocusTimerController(

@@ -8,6 +8,7 @@ import com.zero.todo.data.local.ZeroDatabase
 import com.zero.todo.data.local.dao.FolderDao
 import com.zero.todo.data.local.dao.TaskDao
 import com.zero.todo.data.local.entity.TaskEntity
+import com.zero.todo.data.local.entity.TaskAttachmentEntity
 import com.zero.todo.data.local.entity.TaskTagCrossRef
 import com.zero.todo.domain.model.PlaceTriggerMode
 import com.zero.todo.domain.model.TaskItem
@@ -84,6 +85,18 @@ class TaskRepositoryImpl @Inject constructor(
     override suspend fun getUpcomingReminderTasks(nowMillis: Long): List<TaskItem> =
         taskDao.getUpcomingReminderTasks(nowMillis).map { it.toDomain() }
 
+    override fun observeAttachment(taskId: String): Flow<ByteArray?> = taskDao.observeAttachment(taskId)
+
+    override suspend fun createSharedTask(title: String, originalText: String, jpeg: ByteArray?): TaskItem =
+        database.withTransaction {
+            val task = createTask(title = title, description = originalText)
+            if (jpeg != null) {
+                require(jpeg.isNotEmpty() && jpeg.size <= TaskAttachmentEntity.MAX_BYTES)
+                taskDao.saveAttachment(TaskAttachmentEntity(task.id, jpeg))
+            }
+            task
+        }
+
     override suspend fun createTask(
         title: String,
         folderId: String?,
@@ -96,7 +109,9 @@ class TaskRepositoryImpl @Inject constructor(
         recurrenceRule: String?,
         firstStep: String?,
         estimatedMinutes: Int?,
-        placeTriggerOverride: PlaceTriggerMode?
+        placeTriggerOverride: PlaceTriggerMode?,
+        reminderDisabled: Boolean,
+        recurrenceAnchor: Long?
     ): TaskItem {
         val trimmedTitle = title.trim()
         require(trimmedTitle.isNotEmpty()) { "Task title must not be blank" }
@@ -138,7 +153,9 @@ class TaskRepositoryImpl @Inject constructor(
                 createdAt = now,
                 updatedAt = now,
                 isDeleted = false,
-                placeTriggerOverride = placeTriggerOverride?.storageValue
+                placeTriggerOverride = placeTriggerOverride?.storageValue,
+                reminderDisabled = reminderDisabled,
+                recurrenceAnchor = recurrenceAnchor.takeIf { recurrenceRule != null }
             )
             taskDao.upsertTask(entity)
             entity.toDomain()
@@ -175,10 +192,11 @@ class TaskRepositoryImpl @Inject constructor(
             if (task.isCompleted) return@withTransaction null
             setTaskCompleted(taskId, true)
             val rule = RecurrenceRule.parse(task.recurrenceRule) ?: return@withTransaction emptyList()
-            val anchorMillis = task.dueDate ?: ZeroDateFormatter.startOfDayMillis(today)
-            val nextDueMillis = rule.nextOccurrenceMillis(anchorMillis)
-
             val zone = ZoneId.systemDefault()
+            val todayStart = ZeroDateFormatter.startOfDayMillis(today, zone)
+            val anchorMillis = task.dueDate ?: todayStart
+            val seriesAnchor = task.recurrenceAnchor ?: anchorMillis
+            val nextDueMillis = rule.nextOccurrenceOnOrAfter(anchorMillis, todayStart, seriesAnchor, zone)
             fun dateOf(millis: Long) = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
             val days = ChronoUnit.DAYS.between(dateOf(anchorMillis), dateOf(nextDueMillis))
             fun shiftDate(millis: Long?): Long? = millis?.let {
@@ -208,7 +226,9 @@ class TaskRepositoryImpl @Inject constructor(
                     recurrenceRule = source.recurrenceRule,
                     firstStep = source.firstStep,
                     estimatedMinutes = source.estimatedMinutes,
-                    placeTriggerOverride = source.placeTriggerOverride
+                    placeTriggerOverride = source.placeTriggerOverride,
+                    reminderDisabled = source.reminderDisabled,
+                    recurrenceAnchor = if (root) seriesAnchor else source.recurrenceAnchor?.let(::shiftDate) ?: due
                 )
                 source.tags.forEach { tag -> tagDao.attachTagToTask(TaskTagCrossRef(copy.id, tag.id)) }
                 clonedIds[source.id] = copy.id
@@ -225,10 +245,8 @@ class TaskRepositoryImpl @Inject constructor(
             val zone = ZoneId.systemDefault()
             val todayStart = ZeroDateFormatter.startOfDayMillis(today, zone)
             val anchor = task.dueDate ?: task.reminderAt ?: todayStart
-            var nextDue = rule.nextOccurrenceMillis(anchor, zone)
-            while (nextDue < todayStart) {
-                nextDue = rule.nextOccurrenceMillis(nextDue, zone)
-            }
+            val seriesAnchor = task.recurrenceAnchor ?: anchor
+            val nextDue = rule.nextOccurrenceOnOrAfter(anchor, todayStart, seriesAnchor, zone)
             val oldDate = Instant.ofEpochMilli(anchor).atZone(zone).toLocalDate()
             val newDate = Instant.ofEpochMilli(nextDue).atZone(zone).toLocalDate()
             val days = ChronoUnit.DAYS.between(oldDate, newDate)
@@ -241,6 +259,8 @@ class TaskRepositoryImpl @Inject constructor(
                 current.copy(
                     dueDate = if (current.id == taskId) nextDue else shift(current.dueDate),
                     reminderAt = shift(current.reminderAt),
+                    recurrenceAnchor = if (current.id == taskId) seriesAnchor else current.recurrenceAnchor?.let(::shift),
+                    deferCount = if (current.id == taskId) current.deferCount + 1 else current.deferCount,
                     isCompleted = false,
                     completedAt = null,
                     firstStepCompleted = false,
@@ -391,6 +411,22 @@ class TaskRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun moveTasksToFolder(taskIds: List<String>, targetFolderId: String?) {
+        database.withTransaction {
+            val moving = taskIds.distinct().mapNotNull { taskDao.getTaskById(it) }
+                .filterNot { it.isDeleted }
+            val selectedIds = moving.mapTo(HashSet()) { it.id }
+            val covered = HashSet<String>()
+            for (task in moving) {
+                taskDao.getDescendantTaskIds(task.id).filterTo(covered) { it in selectedIds }
+            }
+            moving.filter { it.id !in covered && it.folderId != targetFolderId }.forEach { task ->
+                if (task.parentTaskId != null) promoteSubtaskToTopLevel(task.id)
+                moveTaskToFolder(task.id, targetFolderId)
+            }
+        }
+    }
+
     override suspend fun moveTaskUnderParent(taskId: String, parentTaskId: String): Boolean =
         database.withTransaction {
             val task = taskDao.getTaskById(taskId) ?: return@withTransaction false
@@ -426,6 +462,11 @@ class TaskRepositoryImpl @Inject constructor(
                     entity.copy(
                         dueDate = newDueMillis,
                         reminderAt = newReminder,
+                        deferCount = if (entity.dueDate != null && newDueMillis > entity.dueDate) {
+                            entity.deferCount + 1
+                        } else {
+                            entity.deferCount
+                        },
                         updatedAt = now
                     )
                 )

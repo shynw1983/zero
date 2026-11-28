@@ -20,6 +20,9 @@ interface TaskRepository {
     fun observeAllActiveTasks(): Flow<List<TaskItem>>
     fun observeDeletedTasks(): Flow<List<TaskItem>>
     fun observeTaskWithTags(taskId: String): Flow<TaskItem?>
+    fun observeAttachment(taskId: String): Flow<ByteArray?>
+
+    suspend fun createSharedTask(title: String, originalText: String, jpeg: ByteArray?): TaskItem
 
     suspend fun getTaskById(taskId: String): TaskItem?
     suspend fun getDescendantSubtasksSnapshot(rootTaskId: String): List<TaskItem>
@@ -37,7 +40,9 @@ interface TaskRepository {
         recurrenceRule: String? = null,
         firstStep: String? = null,
         estimatedMinutes: Int? = null,
-        placeTriggerOverride: PlaceTriggerMode? = null
+        placeTriggerOverride: PlaceTriggerMode? = null,
+        reminderDisabled: Boolean = false,
+        recurrenceAnchor: Long? = dueDate
     ): TaskItem
 
     suspend fun updateTask(taskId: String, edit: (TaskItem) -> TaskItem): TaskItem?
@@ -65,6 +70,7 @@ interface TaskRepository {
     suspend fun undoTaskPlacement(change: TaskPlacementChange): Boolean
 
     suspend fun moveTaskToFolder(taskId: String, targetFolderId: String?)
+    suspend fun moveTasksToFolder(taskIds: List<String>, targetFolderId: String?)
     suspend fun moveTaskUnderParent(taskId: String, parentTaskId: String): Boolean
 
     /**

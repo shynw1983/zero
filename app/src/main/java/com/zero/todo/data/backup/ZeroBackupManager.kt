@@ -1,6 +1,11 @@
 package com.zero.todo.data.backup
 
+import android.content.Context
+import android.util.AtomicFile
+import android.util.Base64
 import androidx.room.withTransaction
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
 import com.zero.todo.core.common.RecurrenceRule
 import com.zero.todo.core.common.ZeroDateFormatter
 import com.zero.todo.data.local.ZeroDatabase
@@ -13,6 +18,7 @@ import com.zero.todo.data.local.entity.FolderEntity
 import com.zero.todo.data.local.entity.TagEntity
 import com.zero.todo.data.local.entity.TagPlaceEntity
 import com.zero.todo.data.local.entity.TaskEntity
+import com.zero.todo.data.local.entity.TaskAttachmentEntity
 import com.zero.todo.data.local.entity.TaskTagCrossRef
 import com.zero.todo.domain.model.TagPlace
 import org.json.JSONArray
@@ -31,6 +37,15 @@ data class BackupSummary(
     val focusSessionsCount: Int
 )
 
+data class BackupRestorePreview(
+    val exportedAt: Long?,
+    val incoming: BackupSummary,
+    val local: BackupSummary,
+    val newTasks: Int,
+    val localTasksMissingFromBackup: Int,
+    val differingTasks: Int
+)
+
 internal class InvalidBackupException(cause: JSONException? = null) : IllegalArgumentException(cause)
 
 private data class BackupSnapshot(
@@ -39,8 +54,16 @@ private data class BackupSnapshot(
     val tags: List<TagEntity>,
     val tagPlaces: List<TagPlaceEntity>,
     val crossRefs: List<TaskTagCrossRef>,
-    val sessions: List<FocusSessionEntity>
-)
+    val sessions: List<FocusSessionEntity>,
+    val attachments: List<TaskAttachmentEntity>
+) {
+    fun summary() = BackupSummary(
+        foldersCount = folders.count { !it.isDeleted },
+        tasksCount = tasks.count { !it.isDeleted },
+        tagsCount = tags.count { !it.isDeleted },
+        focusSessionsCount = sessions.count { !it.isDeleted }
+    )
+}
 
 /**
  * Local-first full backup & export manager for ZERO.
@@ -55,7 +78,8 @@ class ZeroBackupManager @Inject constructor(
     private val folderDao: FolderDao,
     private val taskDao: TaskDao,
     private val tagDao: TagDao,
-    private val focusSessionDao: FocusSessionDao
+    private val focusSessionDao: FocusSessionDao,
+    @ApplicationContext private val context: Context? = null
 ) {
 
     suspend fun getLocalStats(): BackupSummary {
@@ -75,17 +99,23 @@ class ZeroBackupManager @Inject constructor(
      * Exports a consistent snapshot of the complete local database as versioned JSON.
      */
     suspend fun exportJson(): String {
-        val snapshot = database.withTransaction {
-            BackupSnapshot(
-                folders = folderDao.getAllFoldersSnapshot(),
-                tasks = taskDao.getAllTasksSnapshot(),
-                tags = tagDao.getAllTagsSnapshot(),
-                tagPlaces = tagDao.getAllTagPlacesSnapshot(),
-                crossRefs = tagDao.getAllCrossRefsSnapshot(),
-                sessions = focusSessionDao.getAllSessionsSnapshot()
-            )
-        }
+        val snapshot = database.withTransaction { readSnapshot() }
+        return encodeSnapshot(snapshot)
+    }
 
+    private suspend fun readSnapshot() = BackupSnapshot(
+        folders = folderDao.getAllFoldersSnapshot(),
+        tasks = taskDao.getAllTasksSnapshot(),
+        tags = tagDao.getAllTagsSnapshot(),
+        tagPlaces = tagDao.getAllTagPlacesSnapshot(),
+        crossRefs = tagDao.getAllCrossRefsSnapshot(),
+        sessions = focusSessionDao.getAllSessionsSnapshot(),
+        attachments = taskDao.getAttachmentTaskIds().mapNotNull { taskId ->
+            taskDao.getAttachment(taskId)?.let { TaskAttachmentEntity(taskId, it) }
+        }
+    )
+
+    private fun encodeSnapshot(snapshot: BackupSnapshot): String {
         val root = JSONObject().apply {
             put("app", "ZERO")
             put("schemaVersion", CURRENT_SCHEMA_VERSION)
@@ -105,6 +135,14 @@ class ZeroBackupManager @Inject constructor(
             put("taskTagCrossRefs", JSONArray().apply {
                 snapshot.crossRefs.forEach { put(it.toJson()) }
             })
+            put("taskAttachments", JSONArray().apply {
+                snapshot.attachments.forEach { attachment ->
+                    put(JSONObject().apply {
+                        put("taskId", attachment.taskId)
+                        put("jpeg", Base64.encodeToString(attachment.jpeg, Base64.NO_WRAP))
+                    })
+                }
+            })
             put("focusSessions", JSONArray().apply {
                 snapshot.sessions.forEach { put(it.toJson()) }
             })
@@ -116,7 +154,7 @@ class ZeroBackupManager @Inject constructor(
      * Validates and restores a JSON backup atomically inside a Room transaction.
      * Topologically sorts folders and tasks so foreign-key references are always valid.
      */
-    suspend fun importJson(json: String, replaceExisting: Boolean = true): BackupSummary = try {
+    private fun decodeSnapshot(json: String): Pair<BackupSnapshot, Long?> = try {
         val root = JSONObject(json)
         val version = root.opt("schemaVersion")
         if (version !is Int || version !in 1..CURRENT_SCHEMA_VERSION) {
@@ -180,8 +218,74 @@ class ZeroBackupManager @Inject constructor(
             session.copy(taskId = validTaskId)
         }
 
+        val attachments = if (root.has("taskAttachments")) {
+            parseArray(root.getJSONArray("taskAttachments")) {
+                val encoded = it.getString("jpeg")
+                if (encoded.length > (TaskAttachmentEntity.MAX_BYTES + 2) / 3 * 4) {
+                    throw InvalidBackupException()
+                }
+                val bytes = try {
+                    Base64.decode(encoded, Base64.DEFAULT)
+                } catch (_: IllegalArgumentException) {
+                    throw InvalidBackupException()
+                }
+                if (bytes.isEmpty() || bytes.size > TaskAttachmentEntity.MAX_BYTES) throw InvalidBackupException()
+                TaskAttachmentEntity(it.getString("taskId"), bytes)
+            }.filter { it.taskId in taskIds }
+        } else {
+            emptyList()
+        }
+        BackupSnapshot(
+            sanitizedFolders, sanitizedTasks, sanitizedTags, validTagPlaces, validCrossRefs, validSessions,
+            attachments
+        ) to root.optNullableLong("exportedAt")
+    } catch (error: JSONException) {
+        throw InvalidBackupException(error)
+    }
+
+    suspend fun previewRestore(json: String): BackupRestorePreview {
+        val (incoming, exportedAt) = decodeSnapshot(json)
+        val local = database.withTransaction { readSnapshot() }
+        val incomingTasks = incoming.tasks.filterNot { it.isDeleted }.associateBy { it.id }
+        val localTasks = local.tasks.filterNot { it.isDeleted }.associateBy { it.id }
+        return BackupRestorePreview(
+            exportedAt = exportedAt,
+            incoming = incoming.summary(),
+            local = local.summary(),
+            newTasks = (incomingTasks.keys - localTasks.keys).size,
+            localTasksMissingFromBackup = (localTasks.keys - incomingTasks.keys).size,
+            differingTasks = incomingTasks.count { (id, task) ->
+                localTasks[id]?.let { it != task } == true
+            }
+        )
+    }
+
+    fun readRestorePoint(): String? = restorePoint()?.takeIf { it.baseFile.isFile }
+        ?.readFully()?.toString(Charsets.UTF_8)
+
+    private fun restorePoint(): AtomicFile? =
+        context?.let { AtomicFile(File(it.noBackupFilesDir, "before-restore.json")) }
+
+    suspend fun importJson(
+        json: String,
+        replaceExisting: Boolean = true,
+        saveRestorePoint: Boolean = false
+    ): BackupSummary {
+        val (snapshot, _) = decodeSnapshot(json)
         database.withTransaction {
             if (replaceExisting) {
+                if (saveRestorePoint) {
+                    val file = checkNotNull(restorePoint())
+                    val payload = encodeSnapshot(readSnapshot()).toByteArray(Charsets.UTF_8)
+                    val stream = file.startWrite()
+                    try {
+                        stream.write(payload)
+                        file.finishWrite(stream)
+                    } catch (error: Exception) {
+                        file.failWrite(stream)
+                        throw error
+                    }
+                }
                 tagDao.clearAllCrossRefs()
                 tagDao.clearAllTagPlaces()
                 focusSessionDao.clearAllSessions()
@@ -190,35 +294,16 @@ class ZeroBackupManager @Inject constructor(
                 folderDao.clearAllFolders()
             }
 
-            // Insert in strict FK order: folders -> tags -> tagPlaces -> tasks -> crossRefs -> focusSessions
-            for (folder in sanitizedFolders) {
-                folderDao.upsertFolder(folder)
-            }
-            if (sanitizedTags.isNotEmpty()) {
-                tagDao.upsertTags(sanitizedTags)
-            }
-            if (validTagPlaces.isNotEmpty()) {
-                tagDao.upsertTagPlaces(validTagPlaces)
-            }
-            for (task in sanitizedTasks) {
-                taskDao.upsertTask(task)
-            }
-            if (validCrossRefs.isNotEmpty()) {
-                tagDao.insertCrossRefs(validCrossRefs)
-            }
-            if (validSessions.isNotEmpty()) {
-                focusSessionDao.insertSessions(validSessions)
-            }
+            // Insert in strict FK order.
+            snapshot.folders.forEach { folderDao.upsertFolder(it) }
+            if (snapshot.tags.isNotEmpty()) tagDao.upsertTags(snapshot.tags)
+            if (snapshot.tagPlaces.isNotEmpty()) tagDao.upsertTagPlaces(snapshot.tagPlaces)
+            snapshot.tasks.forEach { taskDao.upsertTask(it) }
+            snapshot.attachments.forEach { taskDao.saveAttachment(it) }
+            if (snapshot.crossRefs.isNotEmpty()) tagDao.insertCrossRefs(snapshot.crossRefs)
+            if (snapshot.sessions.isNotEmpty()) focusSessionDao.insertSessions(snapshot.sessions)
         }
-
-        BackupSummary(
-            foldersCount = sanitizedFolders.count { !it.isDeleted },
-            tasksCount = sanitizedTasks.count { !it.isDeleted },
-            tagsCount = sanitizedTags.count { !it.isDeleted },
-            focusSessionsCount = validSessions.count { !it.isDeleted }
-        )
-    } catch (error: JSONException) {
-        throw InvalidBackupException(error)
+        return snapshot.summary()
     }
 
     /**
@@ -434,6 +519,11 @@ class ZeroBackupManager @Inject constructor(
         put("updatedAt", updatedAt)
         put("isDeleted", isDeleted)
         put("placeTriggerOverride", placeTriggerOverride ?: JSONObject.NULL)
+        put("reminderDisabled", reminderDisabled)
+        put("recurrenceAnchor", recurrenceAnchor ?: JSONObject.NULL)
+        put("plannedDate", plannedDate ?: JSONObject.NULL)
+        put("plannedStartMinute", plannedStartMinute ?: JSONObject.NULL)
+        put("deferCount", deferCount)
     }
 
     private fun JSONObject.toTaskEntity(): TaskEntity = TaskEntity(
@@ -456,7 +546,19 @@ class ZeroBackupManager @Inject constructor(
         createdAt = optLong("createdAt", System.currentTimeMillis()),
         updatedAt = optLong("updatedAt", System.currentTimeMillis()),
         isDeleted = optBoolean("isDeleted", false),
-        placeTriggerOverride = optNullableString("placeTriggerOverride")
+        placeTriggerOverride = optNullableString("placeTriggerOverride"),
+        reminderDisabled = optBoolean(
+            "reminderDisabled",
+            optNullableLong("dueDate") != null && !optBoolean("isAllDay", true) &&
+                optNullableLong("reminderAt") == null
+        ),
+        recurrenceAnchor = optNullableLong("recurrenceAnchor")
+            ?: optNullableLong("dueDate").takeIf { optNullableString("recurrenceRule") != null },
+        plannedDate = optNullableString("plannedDate")?.takeIf {
+            runCatching { java.time.LocalDate.parse(it) }.isSuccess
+        },
+        plannedStartMinute = optNullableInt("plannedStartMinute")?.takeIf { it in 0..1439 },
+        deferCount = optInt("deferCount", 0).coerceAtLeast(0)
     )
 
     private fun TagEntity.toJson(): JSONObject = JSONObject().apply {
@@ -558,6 +660,6 @@ class ZeroBackupManager @Inject constructor(
         if (isNull(key) || !has(key)) null else optInt(key)
 
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 5
+        const val CURRENT_SCHEMA_VERSION = 6
     }
 }

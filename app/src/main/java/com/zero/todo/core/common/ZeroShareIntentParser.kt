@@ -7,7 +7,8 @@ import android.os.Build
 data class SharedCapturePayload(
     val id: Long = System.nanoTime(),
     val text: String = "",
-    val imageUri: String? = null
+    val imageUri: String? = null,
+    val saveOffline: Boolean = false
 )
 
 /**
@@ -15,12 +16,15 @@ data class SharedCapturePayload(
  * so users can forward chats, bills, or screenshots from WeChat/LINE/Gallery straight into ZERO AI.
  */
 object ZeroShareIntentParser {
+    const val EXTRA_INBOX_CAPTURE_ID = "com.zero.todo.INBOX_CAPTURE_ID"
 
     fun extract(intent: Intent?): SharedCapturePayload? {
         if (intent == null || intent.action != Intent.ACTION_SEND) return null
 
         val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim().orEmpty()
-        val extraText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+        val rawText = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
+        val captureId = intent.getLongExtra(EXTRA_INBOX_CAPTURE_ID, 0L)
+        val extraText = if (captureId != 0L) rawText else rawText.trim()
         val combinedText = when {
             subject.isNotEmpty() && extraText.isNotEmpty() -> {
                 if (extraText.startsWith(subject) || extraText.contains(subject)) extraText
@@ -40,8 +44,10 @@ object ZeroShareIntentParser {
 
         if (combinedText.isEmpty() && streamUri == null) return null
         return SharedCapturePayload(
+            id = captureId.takeUnless { it == 0L } ?: System.nanoTime(),
             text = combinedText,
-            imageUri = streamUri?.toString()
+            imageUri = streamUri?.toString(),
+            saveOffline = captureId != 0L
         )
     }
 }

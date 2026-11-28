@@ -43,6 +43,8 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -87,6 +89,7 @@ import com.zero.todo.data.ai.AiConfig
 import com.zero.todo.data.ai.AiProvider
 import com.zero.todo.data.ai.AiReasoningEffort
 import com.zero.todo.data.ai.AiTestStatus
+import com.zero.todo.data.backup.BackupRestorePreview
 import com.zero.todo.data.backup.BackupSummary
 import com.zero.todo.data.backup.WebDavConfig
 import com.zero.todo.data.preferences.NotificationPreferences
@@ -105,6 +108,9 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 sealed interface BackupUiStatus {
+    data class Preview(val details: BackupRestorePreview) : BackupUiStatus
+    data object Restoring : BackupUiStatus
+    data object NoRestorePoint : BackupUiStatus
     data object ExportJsonSuccess : BackupUiStatus
     data object ExportMarkdownSuccess : BackupUiStatus
     data class ImportSuccess(val summary: BackupSummary) : BackupUiStatus
@@ -158,6 +164,9 @@ fun SettingsOverlay(
     onGenerateMarkdownExport: suspend () -> String,
     onImportJsonBackup: (String) -> Unit,
     onReportBackupStatus: (BackupUiStatus) -> Unit,
+    onConfirmBackupRestore: (BackupRestorePreview) -> Unit,
+    onCancelBackupRestore: () -> Unit,
+    onPreviewPreviousBackup: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -233,6 +242,49 @@ fun SettingsOverlay(
                 onReportBackupStatus(BackupUiStatus.Error(err.message ?: "IO error"))
             }
         }
+    }
+
+    if (backupStatus is BackupUiStatus.Preview) {
+        val details = backupStatus.details
+        val date = details.exportedAt?.let {
+            java.text.DateFormat.getDateTimeInstance(
+                java.text.DateFormat.MEDIUM,
+                java.text.DateFormat.SHORT,
+                java.util.Locale.getDefault()
+            ).format(java.util.Date(it))
+        } ?: stringResource(R.string.restore_date_unknown)
+        val incoming = details.incoming
+        val local = details.local
+        AlertDialog(
+            onDismissRequest = onCancelBackupRestore,
+            title = { Text(stringResource(R.string.restore_preview_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.restore_backup_date, date))
+                    Text(stringResource(
+                        R.string.restore_backup_contents, incoming.tasksCount, incoming.foldersCount,
+                        incoming.tagsCount, incoming.focusSessionsCount
+                    ))
+                    Text(stringResource(
+                        R.string.restore_local_contents, local.tasksCount, local.foldersCount,
+                        local.tagsCount, local.focusSessionsCount
+                    ))
+                    Text(stringResource(
+                        R.string.restore_task_diff, details.newTasks, details.localTasksMissingFromBackup,
+                        details.differingTasks
+                    ))
+                    Text(stringResource(R.string.restore_replace_warning))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { onConfirmBackupRestore(details) }) {
+                    Text(stringResource(R.string.restore_replace_action))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onCancelBackupRestore) { Text(stringResource(R.string.action_cancel)) }
+            }
+        )
     }
 
     Surface(
@@ -676,8 +728,16 @@ fun SettingsOverlay(
                             onClick = { exportMarkdownLauncher.launch("zero_tasks_$dateStamp.md") }
                         )
 
-                        if (backupStatus != null) {
+                        BackupActionButton(
+                            icon = Icons.Rounded.Upload,
+                            title = stringResource(R.string.restore_previous_title),
+                            subtitle = stringResource(R.string.restore_previous_desc),
+                            onClick = onPreviewPreviousBackup
+                        )
+                        if (backupStatus != null && backupStatus !is BackupUiStatus.Preview) {
                             val statusText = when (backupStatus) {
+                                is BackupUiStatus.Preview, BackupUiStatus.Restoring -> stringResource(R.string.restore_working)
+                                BackupUiStatus.NoRestorePoint -> stringResource(R.string.restore_previous_unavailable)
                                 BackupUiStatus.ExportJsonSuccess -> stringResource(R.string.backup_export_json_ok)
                                 BackupUiStatus.ExportMarkdownSuccess -> stringResource(R.string.backup_export_md_ok)
                                 is BackupUiStatus.ImportSuccess -> stringResource(

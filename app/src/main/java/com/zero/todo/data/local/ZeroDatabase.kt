@@ -13,18 +13,20 @@ import com.zero.todo.data.local.entity.FolderEntity
 import com.zero.todo.data.local.entity.TagEntity
 import com.zero.todo.data.local.entity.TagPlaceEntity
 import com.zero.todo.data.local.entity.TaskEntity
+import com.zero.todo.data.local.entity.TaskAttachmentEntity
 import com.zero.todo.data.local.entity.TaskTagCrossRef
 
 @Database(
     entities = [
         FolderEntity::class,
         TaskEntity::class,
+        TaskAttachmentEntity::class,
         TagEntity::class,
         TagPlaceEntity::class,
         TaskTagCrossRef::class,
         FocusSessionEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class ZeroDatabase : RoomDatabase() {
@@ -86,6 +88,23 @@ abstract class ZeroDatabase : RoomDatabase() {
         val MIGRATION_5_6 = object : Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE tags ADD COLUMN sortOrder INTEGER")
+            }
+        }
+
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tasks ADD COLUMN reminderDisabled INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE tasks ADD COLUMN recurrenceAnchor INTEGER")
+                db.execSQL("ALTER TABLE tasks ADD COLUMN plannedDate TEXT")
+                db.execSQL("ALTER TABLE tasks ADD COLUMN plannedStartMinute INTEGER")
+                db.execSQL("ALTER TABLE tasks ADD COLUMN deferCount INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE tasks SET reminderDisabled = 1 WHERE dueDate IS NOT NULL AND isAllDay = 0 AND reminderAt IS NULL")
+                db.execSQL("UPDATE tasks SET recurrenceAnchor = dueDate WHERE recurrenceRule IS NOT NULL")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS task_attachments (" +
+                        "taskId TEXT NOT NULL PRIMARY KEY, jpeg BLOB NOT NULL, " +
+                        "FOREIGN KEY(taskId) REFERENCES tasks(id) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
             }
         }
     }

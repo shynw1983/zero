@@ -3,7 +3,7 @@
 > **给 AI 的强制指令**：
 > 1. **禁止全盘扫描项目**。先阅读本文件，仅根据下方列出的“当前涉及文件”按需读取代码。
 > 2. 忽略 `build/`、`app/build/`、`.gradle/`、`.kotlin/`、`.codex-attachments/` 等构建、缓存与附件目录。
-> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.19.4）。
+> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.20.0）。
 
 ---
 
@@ -29,9 +29,9 @@
   * `feature/main/MainViewModel.kt`（全局状态与几乎所有业务操作入口，体量很大，请按函数名定位读取）
 * **数据模型 / 状态管理**：
   * `domain/model/TaskItem.kt`（`TaskItem`、`TagItem`、`TagPlace`、`PlaceTriggerMode`、`FocusMode`）
-  * `data/local/ZeroDatabase.kt`（Room **`version = 6`**，`MIGRATION_1_2`..`MIGRATION_5_6`）
+  * `data/local/ZeroDatabase.kt`（Room **`version = 7`**，`MIGRATION_1_2`..`MIGRATION_6_7`）
   * `data/local/DatabaseModule.kt`（Hilt 注册迁移）、`data/local/entity/`（实体）、`data/repository/`（`TaskRepository(Impl)`、`EntityMappers.kt`）
-  * `data/backup/ZeroBackupManager.kt`（JSON 备份 `CURRENT_SCHEMA_VERSION = 5`，支持恢复 v1–v5）
+  * `data/backup/ZeroBackupManager.kt`（JSON 备份 `CURRENT_SCHEMA_VERSION = 6`，支持恢复 v1–v6）
   * `data/ai/`（AI 提供方调用）、`data/preferences/`（设置存储）
 * **核心 UI / 页面**：
   * 执行页：`feature/execute/ExecuteHostScreen.kt`（主题切换宿主）、`MonolithThemeView.kt`、`RunwayThemeView.kt`、`AtlasThemeView.kt`（3D 地图主题，含 GroundOverlay 高斯渐变光晕 + 60fps `AtlasSpatialMotionOverlay`）、`AtlasMapStyles.kt`、`AtlasQuestBuilder.kt`
@@ -42,7 +42,7 @@
   * 本地 NLP 快速输入解析：`core/nlp/`；日期/重复格式化：`core/common/`
 * **配置文件**：
   * `app/build.gradle.kts`（版本号、签名、`MAPS_API_KEY` 从 `local.properties` 注入 `manifestPlaceholders`）
-  * `app/schemas/com.zero.todo.data.local.ZeroDatabase/*.json`（Room 导出 schema，当前最新 `6.json`）
+  * `app/schemas/com.zero.todo.data.local.ZeroDatabase/*.json`（Room 导出 schema，当前最新 `7.json`）
   * 资源：`app/src/main/res/values{,-zh,-ja,-ko}/strings.xml`
 * **测试**：`app/src/test/java/com/zero/todo/`（含 `LocalizationCompletenessTest`、`MainViewModelStateTest`、`core/geofence/PlaceGeofenceTest.kt`）
 
@@ -66,11 +66,18 @@
 * [x] **v2.19.2 VAULT 侧栏返回**：窄屏和折叠双栏的侧栏处于打开过程中或已打开时，系统返回先关闭侧栏。再次返回时按原有顺序退出任务详情或离开应用。
 * [x] **v2.19.3 ATLAS Google 夜间底图**：地面和加载背景使用哑光黑，建筑、水域与不同级别道路用中性灰区分，浅灰地名搭配焦橙任务光晕。
 * [x] **v2.19.4 30 秒卡片整理**：卡片显示待归类或已逾期及截止日期。支持本轮跳过，任务归类保存成功后自动翻卡。仍待整理的任务下次打开时再显示。
+* [x] **v2.20.0 数据可靠性**：备份恢复支持差异预览和本机恢复点，改期保留主动关闭提醒的设置，循环保存日期锚点，专注重开可恢复。
+* [x] **v2.20.0 任务规划**：计划与截止日期独立，VAULT 可发起「今天做」和「立即做」，日历支持时间块，ATLAS 可切换今日行动和全部地点任务。
+* [x] **v2.20.0 收集与整理**：支持普通系统分享、组合筛选、批量改期/移动/加标签、本周回顾、整理页完整文件夹和撤销放弃。优先级看板、状态栏和地图触控同步调整。
 
 ## 4. 当前进度与待解决问题
 * **当前进度**：v2.19.4 已发布到 GitHub Release 和 App Labs。147 项测试通过，新增回归覆盖本轮跳过、关闭重开、归类失败及逾期日期保留。APK 签名与 v2.19.3 一致，16 KB ZIP 对齐通过。公开 APK 返回 HTTP 200，内容与本地逐字节一致，门户 SHA-256 已核对。
 * **发布记录**：应用标签 `v2.19.4` 指向 `146f246`，APK 为 95,951,934 字节。App Labs 生产部署来自 `shynw1983/app-hub` 的 `a84ed95`，Vercel 状态 `READY`。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.19.4) · [App Labs](https://app-hub-eight-flax.vercel.app)
 * **当前涉及的核心文件**：
+  * `data/backup/ZeroBackupManager.kt`、`feature/settings/SettingsOverlay.kt`（恢复差异预览、确认和设备恢复点）。
+  * `domain/model/TaskItem.kt`、`data/local/ZeroDatabase.kt`、`data/repository/TaskRepositoryImpl.kt`、`core/common/RecurrenceRule.kt`（提醒开关、循环锚点、计划日期及时间块）。
+  * `feature/taskdetail/TaskPlanDialog.kt`、`domain/model/RunwayQueueBuilder.kt`、`feature/execute/AtlasThemeView.kt`、`feature/calendar/CalendarPane.kt`（计划、立即执行、地图任务范围和日历）。
+  * `feature/tasklist/VaultReviewDialogs.kt`（组合筛选、批量和本周回顾），`feature/focus/FocusTimerController.kt`（专注恢复），`InboxShareActivity.kt`、`core/common/SharedTaskImage.kt`（系统分享离线收集）。
   * `feature/triage/TriageDeckOverlay.kt`（入选原因、本轮跳过和结束提示）、`feature/main/MainViewModel.kt`（会话队列与归类失败重试）、`ZeroAdaptiveShell.kt`、`ZeroAppRoot.kt`（界面状态和回调）；回归测试 `feature/main/MainViewModelStateTest.kt`。
   * `feature/execute/AtlasMapStyles.kt`（Google 夜间黑灰配色）、`ExecuteHostScreen.kt`、`feature/main/ZeroAdaptiveShell.kt`（ATLAS 夜间加载背景）。
   * `feature/main/ZeroAdaptiveShell.kt`（窄屏和折叠双栏抽屉的系统返回）；回归测试 `feature/main/VaultDrawerBackTest.kt`。
@@ -98,6 +105,7 @@
   * `feature/ai/AiAssistantDialogs.kt`（AI 提取/拆解及预编辑）
   * `feature/tasklist/QuickInputCapsule.kt`（快速输入、语音识别回填）
 * **卡点 / 已知问题**：
+  * v2.20.0 的通知投递、应用重启后恢复、系统分享的 URI 授权及新版 ATLAS 行为待日语折叠屏真机验收。旧循环任务用迁移时的当前截止日期建立锚点。
   * 30 秒卡片整理待日语折叠屏真机验收，覆盖跳过最后一张、归类逾期任务以及关闭重开后的恢复。
   * Google 地图夜间配色待折叠屏真机验收，重点检查 3D 建筑层次、日文地名、河流和焦橙光晕。
   * VAULT 侧栏返回修复待窄屏与折叠双栏真机手势验收。
@@ -126,9 +134,9 @@
 本轮 ZERO 功能或修复完成并通过验证后，按既有流程在同一轮发布。途中用户转向新任务时，优先按新指示处理。
 
 1. 在日语折叠屏上分别验收外屏抽屉与展开双栏的系统返回手势、文件夹和标签拖动、轻振及长按菜单。
-2. 原地升级到 v2.19.4，验收卡片整理、旧数据与备份，覆盖从 Room v5 迁移及标签排序往返。
+2. 原地升级到 v2.20.0，验收从 Room v5/v6 迁移、快照撤回、提醒关闭及改期、循环月末、专注重开与计划时间块。
 3. 在折叠屏外屏和展开状态验收 ATLAS 的 Google 夜间黑灰配色、Mapbox 样式和应用语言切换、冷启动首帧、定位晚到时居中及光晕，再回归地点通知、地址换行、2 小时负荷、循环任务撤销和 AI 弹窗。
-4. 发布新版本时按流程：`app/build.gradle.kts` 递增 `versionCode`/`versionName` → 运行测试与 `assembleRelease` → 复制 APK 到 `/tmp/ZERO-v<VER>-release.apk` 并计算 `shasum -a 256` → 推送 `main` → `gh release create v<VER> ... -R shynw1983/zero` → 在 `/tmp/app-hub-push` 更新 `data/apps.json`（`latestVersion`、`updatedAt`、`fileSize`、`fileName`、`downloadUrl`、`sha256`、`downloads[0]`、`releases` 头部插入中文更新说明）→ 推送并验证 HTTP 200。
+4. 发布新版本时按流程：`app/build.gradle.kts` 递增 `versionCode`/`versionName` → 运行测试与 `assembleRelease` → 复制通用 APK 到 `/tmp/ZERO-v<VER>-release.apk` → 用 `-PzeroArm64Only=true` 另构建 `/tmp/ZERO-v<VER>-arm64.apk` → 校验两包与各自的 `shasum -a 256` → 推送 `main` → `gh release create v<VER> ... -R shynw1983/zero` 同时上传两包 → 在 `/tmp/app-hub-push` 更新 `data/apps.json`（`latestVersion`、`updatedAt`、`fileSize`、`fileName`、`downloadUrl`、`sha256`、`downloads` 的通用与 ARM64 项、`releases` 头部插入中文更新说明）→ 推送并验证 HTTP 200。
 5. 每次发布或改动数据库/架构后，同步更新本文件与 `AGENTS.md` 的版本号、数据库版本及关键文件说明。
 
 > 交接规则见 `AGENTS.md` 第 0 节：新对话开局自动先读本文件；每完成并提交一项工作即刷新本文件；用户说「交接」时立即更新、提交并推送。

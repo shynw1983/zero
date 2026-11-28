@@ -60,7 +60,8 @@ data class UserPreferences(
     val notifications: NotificationPreferences = NotificationPreferences(),
     val webDavConfig: WebDavConfig = WebDavConfig(),
     val aiConfig: AiConfig = AiConfig(),
-    val atlasMapSettings: AtlasMapSettings = AtlasMapSettings()
+    val atlasMapSettings: AtlasMapSettings = AtlasMapSettings(),
+    val savedVaultFilter: String? = null
 )
 
 interface UserPreferencesRepository {
@@ -82,6 +83,9 @@ interface UserPreferencesRepository {
     fun setNotificationPreferences(config: NotificationPreferences)
     fun setWebDavConfig(config: WebDavConfig)
     fun setAiConfig(config: AiConfig)
+    fun readActiveFocus(): String?
+    fun writeActiveFocus(checkpoint: String?)
+    fun saveVaultFilter(filter: String)
 }
 
 @Singleton
@@ -208,6 +212,17 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
         _preferences.update { it.copy(aiConfig = config) }
     }
 
+    override fun readActiveFocus(): String? = prefs.getString(KEY_ACTIVE_FOCUS, null)
+
+    override fun writeActiveFocus(checkpoint: String?) {
+        prefs.edit().putString(KEY_ACTIVE_FOCUS, checkpoint).apply()
+    }
+
+    override fun saveVaultFilter(filter: String) {
+        prefs.edit().putString(KEY_SAVED_VAULT_FILTER, filter).apply()
+        _preferences.update { it.copy(savedVaultFilter = filter) }
+    }
+
     private fun loadInitial(): UserPreferences {
         val isDark = prefs.getBoolean(KEY_DARK_THEME, true)
         val accentName = prefs.getString(KEY_ACCENT, ZeroAccent.SlateBlue.name)
@@ -287,6 +302,7 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
             notifications = notifications,
             webDavConfig = webDavConfig,
             aiConfig = aiConfig,
+            savedVaultFilter = prefs.getString(KEY_SAVED_VAULT_FILTER, null),
             atlasMapSettings = AtlasMapSettings(
                 provider = AtlasMapProvider.entries.firstOrNull {
                     it.name == prefs.getString(KEY_ATLAS_MAP_PROVIDER, null)
@@ -333,6 +349,8 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
         private const val KEY_AI_OPENAI_MODEL = "ai_openai_model"
         private const val KEY_AI_OPENAI_BASE_URL = "ai_openai_base_url"
         private const val KEY_AI_CUSTOM_INSTRUCTIONS = "ai_custom_instructions"
+        private const val KEY_SAVED_VAULT_FILTER = "saved_vault_filter"
+        private const val KEY_ACTIVE_FOCUS = "active_focus"
         private const val KEY_AI_REASONING_EFFORT = "ai_reasoning_effort"
     }
 }
@@ -342,6 +360,18 @@ class InMemoryUserPreferencesRepository(
 ) : UserPreferencesRepository {
     private val _preferences = MutableStateFlow(initial)
     override val preferences: StateFlow<UserPreferences> = _preferences.asStateFlow()
+
+    private var activeFocus: String? = null
+
+    override fun readActiveFocus(): String? = activeFocus
+
+    override fun writeActiveFocus(checkpoint: String?) {
+        activeFocus = checkpoint
+    }
+
+    override fun saveVaultFilter(filter: String) {
+        _preferences.update { it.copy(savedVaultFilter = filter) }
+    }
 
     override fun setDarkTheme(isDark: Boolean) {
         _preferences.update { it.copy(isDarkTheme = isDark) }

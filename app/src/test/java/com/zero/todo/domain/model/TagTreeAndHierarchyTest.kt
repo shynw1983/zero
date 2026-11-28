@@ -166,7 +166,7 @@ class TagTreeAndHierarchyTest {
     }
 
     @Test
-    fun `v5 database migrates to v6 and keeps tag data and alphabetical fallback`() {
+    fun `v5 database migrates through v7 and keeps tag data and alphabetical fallback`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "zero_tag_sort_migration.db"
         val schema = File("schemas/com.zero.todo.data.local.ZeroDatabase/5.json")
@@ -193,7 +193,7 @@ class TagTreeAndHierarchyTest {
                 sqlite.version = 5
             }
             val migrated = Room.databaseBuilder(context, ZeroDatabase::class.java, name)
-                .addMigrations(ZeroDatabase.MIGRATION_5_6)
+                .addMigrations(ZeroDatabase.MIGRATION_5_6, ZeroDatabase.MIGRATION_6_7)
                 .allowMainThreadQueries()
                 .build()
             try {
