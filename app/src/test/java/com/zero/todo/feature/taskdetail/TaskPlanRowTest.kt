@@ -140,7 +140,14 @@ class TaskPlanRowTest {
             }
             val textLayouts = mutableListOf<TextLayoutResult>()
             assertTrue(summaryNode.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(textLayouts) == true)
-            assertTrue("Value $summary at $summaryBounds must fit: $textLayouts", textLayouts.none { it.hasVisualOverflow })
+            val layout = textLayouts.single()
+            val lastLine = layout.lineCount - 1
+            assertEquals(summary.length, layout.getLineEnd(lastLine, visibleEnd = true))
+            // Android fallback fonts can round a line's extents to the next physical pixel.
+            for (line in 0..lastLine) {
+                assertTrue(layout.getLineRight(line) <= summaryBounds.width + 1f)
+                assertTrue(layout.getLineBottom(line) <= summaryBounds.height + 1f)
+            }
             assertTrue(button.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true)
             assertEquals(1, edits)
         } finally {
