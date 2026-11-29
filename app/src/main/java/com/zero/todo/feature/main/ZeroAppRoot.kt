@@ -71,6 +71,8 @@ data class WidgetLaunchArgs(
 fun ZeroAppRoot(
     widgetLaunchArgs: WidgetLaunchArgs? = null,
     sharedCapturePayload: com.zero.todo.core.common.SharedCapturePayload? = null,
+    onWidgetHandled: () -> Unit = {},
+    onCaptureHandled: () -> Unit = {},
     viewModel: MainViewModel = hiltViewModel()
 ) {
     if (com.zero.todo.BuildConfig.SUPABASE_URL.isNotEmpty()) com.zero.todo.feature.settings.ForegroundAccountSync(viewModel::refreshAccountWorkspace)
@@ -148,6 +150,7 @@ fun ZeroAppRoot(
                 taskId = widgetLaunchArgs.taskId,
                 launchQuickInput = widgetLaunchArgs.launchQuickInput
             )
+            onWidgetHandled()
         }
     }
 
@@ -379,6 +382,7 @@ fun ZeroAppRoot(
                 } else {
                     viewModel.openAiCaptureFromShare(payload.text, payload.imageUri)
                 }
+                onCaptureHandled()
             }
             val captureSaved = stringResource(R.string.share_inbox_saved)
             val openCapture = stringResource(R.string.share_inbox_open)
@@ -459,6 +463,9 @@ fun ZeroAppRoot(
                                 aiBreakdownState = aiBreakdownState,
                                 isAtlasMapDark = isAtlasMapDark,
                                 onToggleAtlasMapDark = { isAtlasMapDark = !isAtlasMapDark },
+                                invitationInbox = {
+                                    if (com.zero.todo.BuildConfig.SUPABASE_URL.isNotEmpty()) com.zero.todo.feature.settings.InvitationInbox()
+                                },
                                 windowWidthSizeClass = windowWidthSizeClass
                             )
                         }

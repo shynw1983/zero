@@ -311,7 +311,8 @@ fun ZeroAdaptiveShell(
     isAtlasMapDark: Boolean = uiState.isDarkTheme,
     onToggleAtlasMapDark: () -> Unit = {},
     windowWidthSizeClass: WindowWidthSizeClass = currentWindowAdaptiveInfo().windowSizeClass.windowWidthSizeClass,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    invitationInbox: @Composable () -> Unit = {}
 ) {
     val colors = ZeroTheme.colors
     val focusManager = LocalFocusManager.current
@@ -546,17 +547,18 @@ fun ZeroAdaptiveShell(
                     accentOverride = AtlasAccent,
                     hapticsEnabled = uiState.hapticsEnabled
                 ) {
-                    DualStateModeBar(
-                        activeMode = uiState.workspaceMode,
-                        runwayCount = uiState.runwayQueue.size,
-                        vaultBadgeCount = uiState.triageQueue.size,
-                        isDarkStage = isAtlasMapDark,
-                        frostedGlass = true,
-                        onSelectMode = callbacks.onSetWorkspaceMode,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .graphicsLayer { alpha = modeBarAlpha }
-                    )
+                    Column(Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {
+                        invitationInbox()
+                        DualStateModeBar(
+                            activeMode = uiState.workspaceMode,
+                            runwayCount = uiState.runwayQueue.size,
+                            vaultBadgeCount = uiState.triageQueue.size,
+                            isDarkStage = isAtlasMapDark,
+                            frostedGlass = true,
+                            onSelectMode = callbacks.onSetWorkspaceMode,
+                            modifier = Modifier.graphicsLayer { alpha = modeBarAlpha }
+                        )
+                    }
                 }
             }
         } else {
@@ -687,6 +689,7 @@ fun ZeroAdaptiveShell(
                 accent = uiState.activeAccent,
                 hapticsEnabled = uiState.hapticsEnabled
             ) {
+                invitationInbox()
                 DualStateModeBar(
                     activeMode = uiState.workspaceMode,
                     runwayCount = uiState.runwayQueue.size,
@@ -1355,7 +1358,6 @@ private fun BoundTaskDetailPane(
     modifier: Modifier = Modifier
 ) {
     TaskDetailPane(
-        onOpenSettings = callbacks.onOpenSettings,
         task = uiState.selectedTask,
         currentDate = uiState.currentDate,
         folderName = uiState.selectedTask?.folderId?.let { uiState.folderNameById[it] },

@@ -166,7 +166,7 @@ class WidgetConfigActivity : ComponentActivity() {
                 accent = prefs.accent,
                 hapticsEnabled = prefs.hapticsEnabled
             ) {
-                WidgetConfigScreen(
+                com.zero.todo.feature.account.AccountEntry { WidgetConfigScreen(
                     isQuickCapture = isQuickCapture,
                     appIsDark = prefs.isDarkTheme,
                     appAccent = prefs.accent,
@@ -199,7 +199,7 @@ class WidgetConfigActivity : ComponentActivity() {
                         )
                         finish()
                     }
-                )
+                ) }
             }
         }
     }

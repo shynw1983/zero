@@ -15,6 +15,9 @@ interface CloudStateDao {
     @Query("SELECT value FROM cloud_state WHERE name = :name")
     suspend fun get(name: String): String?
 
+    @Query("SELECT value FROM cloud_state WHERE name='account' AND EXISTS (SELECT 1 FROM cloud_state WHERE name='session' AND value<>'') AND EXISTS (SELECT 1 FROM cloud_state WHERE name='nickname' AND value<>'')")
+    suspend fun registeredAccount(): String?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun put(state: CloudState)
 

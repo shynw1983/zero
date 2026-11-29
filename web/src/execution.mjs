@@ -1,7 +1,6 @@
 import {btn, esc, tr} from './ui.mjs';
 import {runway, triageItems} from './model.mjs';
 import {quickCapsule} from './quick-input.mjs';
-import {signInButton} from './cloud-account.mjs';
 
 const glyphs = {
   palette: '<path d="M12 3a9 9 0 0 0 0 18h1.1a2.3 2.3 0 0 0 1.6-3.9 1.05 1.05 0 0 1 .75-1.8h1.4A4.2 4.2 0 0 0 21 11a8.5 8.5 0 0 0-9-8Z" fill="currentColor"/><g fill="var(--surface,#141417)"><circle cx="7.4" cy="10.4" r="1.4"/><circle cx="11" cy="7.2" r="1.4"/><circle cx="15.7" cy="8.2" r="1.4"/><circle cx="17.6" cy="12" r="1.3"/></g>',
@@ -23,7 +22,6 @@ function header(theme, queue, activeId, triageCount) {
     <div class="exec-heading"><i aria-hidden="true"></i><h1>${esc(title)}</h1>
     ${index<0?'':`<small data-exec-counter>${counter(index,queue.length)}</small>`}</div>
     <div class="exec-tools">
-      ${signInButton()}
       ${triageCount?btn('triage',tr('now_triage_pill',triageCount),{art:'triage',cls:'exec-triage'}):''}
       ${actionButton('themes',tr('cd_switch_execute_theme'),{symbol:'palette',cls:'exec-tool exec-palette',only:true})}
       ${btn('settings',tr('cd_open_settings'),{art:'gear',cls:'exec-tool',only:true})}

@@ -1399,6 +1399,7 @@ class MainViewModel @Inject constructor(
     }
 
     fun prepareAccountSwitch() {
+        closeSettings()
         exitFocus()
         setSearchOpen(false)
         selectTask(null)

@@ -5,7 +5,7 @@ insert into auth.users(id,email,email_confirmed_at) values
  ('308bcaaf-bbc6-4169-b617-7dbc59770001','tree-owner@example.test',now()),
  ('308bcaaf-bbc6-4169-b617-7dbc59770002','tree-member@example.test',now()),
  ('308bcaaf-bbc6-4169-b617-7dbc59770003','tree-team@example.test',now());
-insert into zero_private.testers values (3,'tree-owner@example.test'),(4,'tree-member@example.test'),(5,'tree-team@example.test');
+insert into zero_private.profiles(person,nickname) select id,split_part(email,'@',1) from auth.users where email in ('tree-owner@example.test','tree-member@example.test','tree-team@example.test');
 
 -- Physical project and overlay format written by v2.24.2.
 insert into zero_private.projects(id,owner_id,root_task,storage_scope) values

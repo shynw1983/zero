@@ -52,6 +52,7 @@ class ZeroGeofenceReceiver : BroadcastReceiver() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 val ep = ZeroWidgetUpdater.entryPoint(context)
+                if (ep.database().cloudState().registeredAccount() == null) return@launch
                 val tagDao = ep.tagDao()
                 val prefs = context.getSharedPreferences(COOLDOWN_PREFS, Context.MODE_PRIVATE)
                 val now = System.currentTimeMillis()

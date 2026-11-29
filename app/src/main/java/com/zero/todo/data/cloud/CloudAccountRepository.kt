@@ -19,6 +19,11 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
+data class PendingTaskInvitation(val token: String, val title: String, val sender: String)
+
+data class AccountIdentity(val loaded: Boolean = false, val email: String? = null, val nickname: String? = null)
+data class RecipientProfile(val id: String, val nickname: String)
+
 @Singleton
 class CloudAccountRepository internal constructor(
     private val db: ZeroDatabase,
@@ -39,8 +44,10 @@ class CloudAccountRepository internal constructor(
     private val dao get() = db.cloudState()
     private val _workspaceChanges = MutableStateFlow(0L)
     val workspaceChanges = _workspaceChanges.asStateFlow()
-    private val _email = MutableStateFlow<String?>(null)
-    val email = _email.asStateFlow()
+    private val _identity = MutableStateFlow(AccountIdentity())
+    val identity = _identity.asStateFlow()
+    private val _invitations = MutableStateFlow<List<PendingTaskInvitation>>(emptyList())
+    val invitations = _invitations.asStateFlow()
     private suspend fun <T> serialized(block: suspend () -> T): T = withContext(Dispatchers.IO) { lock.withLock { block() } }
 
     // Alternating slots let the Room transaction commit the file pointer with the workspace.
@@ -58,9 +65,26 @@ class CloudAccountRepository internal constructor(
         JSONObject(AtomicFile(File(context.noBackupFilesDir,"cloud-$name-$slot.json")).readFully().toString(Charsets.UTF_8))
     }
     private suspend fun workspace() = JSONObject(backup.exportJson()).apply { remove("exportedAt") }
-    suspend fun load() = serialized { _email.value = dao.get("email") }
-    suspend fun send(email: String) = serialized {
-        request("/auth/v1/otp", JSONObject().put("email", email.trim()).put("create_user", false), null)
+    suspend fun load() = serialized {
+        val email = dao.get("email").takeIf { dao.get("session") != null }
+        _identity.value = AccountIdentity(true, email, email?.let { dao.get("nickname") })
+    }
+    private fun nicknameOf(profile: JSONObject) = if (profile.isNull("nickname")) null else profile.getString("nickname")
+    suspend fun restoreProfile() = serialized {
+        val name = nicknameOf(rpc("profile", JSONObject()) as JSONObject)
+        if (name != null) saveNickname(name)
+    }
+    private suspend fun saveNickname(name: String) {
+        dao.put(CloudState("nickname", name))
+        _identity.value = AccountIdentity(true, dao.get("email"), name)
+        _workspaceChanges.value++
+        com.zero.todo.widget.ZeroWidgetUpdater.refreshAll(context)
+    }
+    suspend fun registerProfile(name: String) = serialized {
+        saveNickname(rpc("register_profile", JSONObject().put("nickname", name.trim())) as String)
+    }
+    suspend fun send(email: String, register: Boolean = false) = serialized {
+        request("/auth/v1/otp", JSONObject().put("email", email.trim()).put("create_user", register), null)
         Unit
     }
 
@@ -74,8 +98,7 @@ class CloudAccountRepository internal constructor(
     suspend fun verify(email: String, code: String) = serialized {
         val auth = prepare(request("/auth/v1/verify", JSONObject().put("email",email.trim())
             .put("token",code.trim()).put("type","email"), null) as JSONObject)
-        // Check the beta roster before switching or sending any device data.
-        request("/rest/v1/rpc/zero_sync", JSONObject(), auth.getString("access"))
+        val nickname = nicknameOf(request("/rest/v1/rpc/zero_profile", JSONObject(), auth.getString("access")) as JSONObject)
         db.withTransaction {
             val id = auth.getString("id")
             val oldId = dao.get("account")
@@ -85,12 +108,15 @@ class CloudAccountRepository internal constructor(
                 clearAccountAlarms(departing.getJSONArray("tasks").objects().map { it.getString("id") })
                 backup.importJson((readFile("park-$id") ?: emptyWorkspace()).toString())
             }
+            if (nickname == null) dao.remove("nickname") else dao.put(CloudState("nickname", nickname))
             dao.put(CloudState("account",id))
             dao.put(CloudState("email",auth.getString("email")))
             dao.put(CloudState("session",seal(auth.toString())))
         }
-        _email.value = auth.getString("email")
+        _invitations.value = emptyList()
+        _identity.value = AccountIdentity(true, auth.getString("email"), nickname)
         _workspaceChanges.value++
+        com.zero.todo.widget.ZeroWidgetUpdater.refreshAll(context)
     }
 
     private suspend fun auth(): JSONObject {
@@ -107,12 +133,16 @@ class CloudAccountRepository internal constructor(
 
     suspend fun sync(reset: Boolean = false) = serialized { syncLocked(reset) }
     private suspend fun syncLocked(reset: Boolean = false) {
-        val id = dao.get("account") ?: return
+        val id = dao.registeredAccount() ?: return
         val baseline = readFile("base-$id")
         val local = workspace()
         val result = rpc("sync", JSONObject()
             .put("changes", if (reset) JSONArray() else changesSince(local,baseline))
             .put("known", if (reset) JSONObject() else baseline?.getJSONObject("versions") ?: JSONObject())) as JSONObject
+        _invitations.value = result.optJSONArray("invitations")?.objects().orEmpty().map {
+            PendingTaskInvitation(it.getString("token"), it.getString("title"), it.getString("sender"))
+        }
+        result.remove("invitations")
         val rows = result.optJSONArray("rows") ?: return
         db.withTransaction {
             // UI and widget edits made while the request was in flight must survive.
@@ -123,7 +153,7 @@ class CloudAccountRepository internal constructor(
         _workspaceChanges.value++
     }
     suspend fun copyGuest() = serialized {
-        check(dao.get("account") != null)
+        check(dao.registeredAccount() != null)
         val guest = readFile("park-guest") ?: return@serialized
         db.withTransaction {
             val local = workspace()
@@ -136,31 +166,40 @@ class CloudAccountRepository internal constructor(
         }
         syncLocked()
     }
-    suspend fun invite(task: String, recipient: String): String = serialized {
+    suspend fun findRecipient(lookup: String): RecipientProfile = serialized {
+        val person = rpc("find_recipient", JSONObject().put("lookup", lookup.trim())) as JSONObject
+        RecipientProfile(person.getString("id"), person.getString("nickname"))
+    }
+    suspend fun sendInvitation(task: String, recipient: String): Boolean = serialized {
         syncLocked()
-        val token = rpc("invite",JSONObject().put("task_id",task).put("recipient",recipient.trim())) as String
-        syncLocked()
-        "https://zero2do.vercel.app/#invite=$token"
+        rpc("invite_person", JSONObject().put("task_id",task).put("recipient_id",recipient)) as Boolean
     }
     suspend fun join(link: String) = serialized {
         val token = link.trim().substringAfterLast("#invite=")
         require(runCatching { UUID.fromString(token).toString().equals(token,true) }.getOrDefault(false)) { "cloud_invite_invalid" }
         rpc("join",JSONObject().put("invitation",token))
+        _invitations.value = _invitations.value.filterNot { it.token == token }
         syncLocked()
     }
-    suspend fun logout() = serialized {
-        val id = dao.get("account") ?: return@serialized
-        runCatching {
-            request("/auth/v1/logout?scope=local", JSONObject(), auth().getString("access"))
+    suspend fun logout() {
+        val token = serialized {
+            val id = dao.get("account") ?: return@serialized null
+            val access = runCatching { JSONObject(open(checkNotNull(dao.get("session")))).getString("access") }.getOrNull()
+            db.withTransaction {
+                val departing = workspace()
+                writeFile("park-$id", departing)
+                clearAccountAlarms(departing.getJSONArray("tasks").objects().map { it.getString("id") })
+                backup.importJson((readFile("park-guest") ?: emptyWorkspace()).toString())
+                listOf("account", "email", "session", "nickname").forEach { dao.remove(it) }
+            }
+            _invitations.value = emptyList()
+            _identity.value = AccountIdentity(loaded = true)
+            _workspaceChanges.value++
+            com.zero.todo.widget.ZeroWidgetUpdater.refreshAll(context)
+            access
         }
-        db.withTransaction {
-            val departing = workspace()
-            writeFile("park-$id",departing)
-            clearAccountAlarms(departing.getJSONArray("tasks").objects().map { it.getString("id") })
-            backup.importJson((readFile("park-guest") ?: emptyWorkspace()).toString())
-            listOf("account","email","session").forEach { dao.remove(it) }
+        if (token != null) withContext(Dispatchers.IO) {
+            runCatching { request("/auth/v1/logout?scope=local", JSONObject(), token) }
         }
-        _email.value = null
-        _workspaceChanges.value++
     }
 }

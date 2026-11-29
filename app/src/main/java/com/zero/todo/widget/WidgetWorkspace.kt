@@ -17,11 +17,12 @@ internal data class WidgetWorkspace(
 
 // A sign-in swaps both the account and its rows in a single Room transaction.
 internal suspend fun ZeroDatabase.widgetWorkspace() = withTransaction {
-    WidgetWorkspace(cloudState().get("account") ?: GUEST_WORKSPACE,
+    val account = cloudState().registeredAccount() ?: return@withTransaction WidgetWorkspace(GUEST_WORKSPACE, emptyList(), emptyList(), emptyList())
+    WidgetWorkspace(account,
         taskDao().getActiveTasksWithTagsSnapshot(), folderDao().getActiveFolders(), tagDao().getActiveTagsSnapshot())
 }
 
 internal suspend fun <T> ZeroDatabase.inWidgetWorkspace(expected: String, action: suspend () -> T): T? =
     withTransaction {
-        if ((cloudState().get("account") ?: GUEST_WORKSPACE) == expected) action() else null
+        if (cloudState().registeredAccount() == expected) action() else null
     }

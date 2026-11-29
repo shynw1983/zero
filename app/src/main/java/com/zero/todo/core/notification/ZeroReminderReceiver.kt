@@ -32,6 +32,7 @@ class ZeroReminderReceiver : BroadcastReceiver() {
                 CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                     try {
                         val ep = ZeroWidgetUpdater.entryPoint(context)
+                        if (ep.database().cloudState().registeredAccount() == null) return@launch
                         val task = ep.taskRepository().getTaskById(taskId)
                         if (task != null && !task.isCompleted && !task.isDeleted) {
                             val folderLabel = task.folderId?.let { fid ->
@@ -86,6 +87,7 @@ class ZeroReminderReceiver : BroadcastReceiver() {
                 CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                     try {
                         val ep = ZeroWidgetUpdater.entryPoint(context)
+                        if (ep.database().cloudState().registeredAccount() == null) return@launch
                         val scheduler = ep.reminderScheduler()
                         val copies = ep.taskRepository().completeTask(taskId)
                         scheduler.cancelTaskReminder(taskId)
@@ -109,6 +111,7 @@ class ZeroReminderReceiver : BroadcastReceiver() {
                 CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                     try {
                         val ep = ZeroWidgetUpdater.entryPoint(context)
+                        if (ep.database().cloudState().registeredAccount() == null) return@launch
                         val task = ep.taskRepository().getTaskById(taskId)
                         if (task != null && !task.isCompleted) {
                             ep.taskRepository().updateTask(task.id) { current ->
@@ -128,6 +131,7 @@ class ZeroReminderReceiver : BroadcastReceiver() {
                 CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                     try {
                         val ep = ZeroWidgetUpdater.entryPoint(context)
+                        if (ep.database().cloudState().registeredAccount() == null) return@launch
                         val schedule = TaskSchedule()
                         val active = ep.taskDao().getActiveTasksDueOrPlannedForToday(
                             schedule.today.toString(), schedule.tomorrowStart
@@ -157,6 +161,7 @@ class ZeroReminderReceiver : BroadcastReceiver() {
                 CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                     try {
                         val ep = ZeroWidgetUpdater.entryPoint(context)
+                        if (ep.database().cloudState().registeredAccount() == null) return@launch
                         val schedule = TaskSchedule()
                         val active = ep.taskDao().getActiveTasksDueOrPlannedForToday(
                             schedule.today.toString(), schedule.tomorrowStart
@@ -183,6 +188,7 @@ class ZeroReminderReceiver : BroadcastReceiver() {
                 CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                     try {
                         val ep = ZeroWidgetUpdater.entryPoint(context)
+                        if (ep.database().cloudState().registeredAccount() == null) return@launch
                         val upcoming = ep.taskRepository().getUpcomingReminderTasks(System.currentTimeMillis())
                         val scheduler = ep.reminderScheduler()
                         for (task in upcoming) {

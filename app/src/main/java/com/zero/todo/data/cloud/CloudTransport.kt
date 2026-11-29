@@ -34,6 +34,8 @@ internal object CloudTransport {
                 val reason = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 val code = runCatching { JSONObject(reason).optString("message") }.getOrDefault("")
                 error(when (code) {
+                    "zero_nickname_invalid" -> "cloud_nickname_invalid"
+                    "zero_nickname_taken" -> "cloud_nickname_taken"
                     "zero_conflict" -> "cloud_conflict"
                     "zero_scope" -> "cloud_scope_error"
                     "zero_access" -> "cloud_access"

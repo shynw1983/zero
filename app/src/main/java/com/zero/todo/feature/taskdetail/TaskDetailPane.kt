@@ -196,7 +196,6 @@ fun TaskDetailPane(
     tagPathById: Map<String, String> = emptyMap(),
     allTags: List<TagItem> = emptyList(),
     defaultAllDayReminderMinutes: Int = 9 * 60,
-    onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = ZeroTheme.colors
@@ -265,7 +264,7 @@ fun TaskDetailPane(
     var showTaskActions by rememberSaveable(task.id) { mutableStateOf(false) }
     var showShare by rememberSaveable(task.id) { mutableStateOf(false) }
     if (showShare && !task.isDeleted) {
-        TaskShareDialog(task, onOpenSettings, onDismiss = { showShare = false })
+        TaskShareDialog(task, onDismiss = { showShare = false })
     }
     var newTagDraft by rememberSaveable(task.id) { mutableStateOf("") }
     var showCustomRruleEditor by rememberSaveable(task.id) { mutableStateOf(false) }

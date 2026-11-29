@@ -17,6 +17,7 @@ import com.zero.todo.core.common.SharedCapturePayload
 import com.zero.todo.core.common.ZeroShareIntentParser
 import com.zero.todo.data.preferences.SharedPrefsUserPreferencesRepository
 import com.zero.todo.domain.model.AppLanguage
+import com.zero.todo.feature.account.AccountEntry
 import com.zero.todo.feature.main.WidgetLaunchArgs
 import com.zero.todo.feature.main.ZeroAppRoot
 import com.zero.todo.widget.ZeroWidgetIntents
@@ -60,10 +61,14 @@ class MainActivity : ComponentActivity() {
         )
         handleIntent(intent)
         setContent {
-            ZeroAppRoot(
-                widgetLaunchArgs = widgetLaunchArgs,
-                sharedCapturePayload = sharedCapturePayload
-            )
+            AccountEntry {
+                ZeroAppRoot(
+                    widgetLaunchArgs = widgetLaunchArgs,
+                    sharedCapturePayload = sharedCapturePayload,
+                    onWidgetHandled = { widgetLaunchArgs = null },
+                    onCaptureHandled = { sharedCapturePayload = null }
+                )
+            }
         }
     }
 

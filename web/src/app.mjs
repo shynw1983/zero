@@ -5,7 +5,7 @@ import {installTreeDrag,moveGroup} from './tree.mjs';
 import {mountAtlas} from './maps.mjs';
 import {read,save,selectWorkspace,readGuest} from './store.mjs';
 import * as account from './cloud-api.mjs';
-import {accountView,taskShareView} from './cloud-account.mjs';
+import {accountView,taskShareView,inboxButton,inboxList} from './cloud-account.mjs';
 import {changesSince,materialize,inviteToken,protectSharedRestore} from './cloud-sync.mjs';
 import {executionView,executionTaskActions,mountExecution,updateExecutionClock} from './execution.mjs';
 import {mountAndroidOverlay,updateOverlayClock} from './overlays.mjs';
@@ -41,6 +41,7 @@ function render() {
   root.innerHTML=`<div class="shell ${u.drawer?'open':''} ${!isNow&&selected?'withdetail':''} ${u.treeHidden?'treehidden':''}" data-mode="${isNow?'now':'vault'}" data-execution="${esc(theme)}" data-palette="${palette}" data-accent="${esc(state.prefs.accent)}">
     ${isNow?`<main class="execution-stage">${theme==='atlas'?atlasView(state,u):executionView(state,u)}</main>`:
       `<div class="vaultgrid">${sidebar(db,u)}${btn('drawer',tr('action_close'),{cls:'drawerback',only:true})}<main class="listpane">${vault(state,u)}</main><aside class="detailpane">${detail(db,selected,u)}</aside></div>`}
+    <div data-inbox-bar ${cloudInvitations.length?'':'hidden'}>${inboxButton(cloudInvitations)}</div>
     <nav class="modebar" aria-label="${tr('web_workspace')}">${switchPart('now','mode_now','bolt',runway(db.tasks,u).queue.length,isNow)}${switchPart('all','mode_vault','vaultmode',backlogCount,!isNow)}</nav>
     <span id="update-control">${updateButton()}</span></div>`;
   document.querySelector('meta[name=theme-color]').content=palette==='dark'?'#09090B':'#F7F7F9';
@@ -265,7 +266,21 @@ function group(key,id='') {
 }
 function editplace(tagId,p) {dialog('place',tr('place_edit_dialog_title'),placeDialog(tagId,p),p?.id);}
 function refreshTriage() {dialog('triage',tr('triage_title'),triageDialog(state.backup,triage,state.prefs.triageFolders));}
-let cloudEmail='',cloudStatus='',cloudTimer,cloudWork;
+let cloudStatus='',cloudTimer,cloudWork;
+let cloudInvitations=[];
+function refreshInvitations(invitations) {
+  if(JSON.stringify(cloudInvitations)===JSON.stringify(invitations))return;
+  cloudInvitations=invitations;
+  const bar=root.querySelector('[data-inbox-bar]');
+  if(bar){bar.hidden=!invitations.length;bar.innerHTML=inboxButton(invitations);}
+  const settings=modal.querySelector('[data-account-inbox]');
+  if(settings)settings.innerHTML=inboxButton(invitations);
+  if(modalKey==='cloudInbox') {
+    const list=modal.querySelector('[data-inbox-list]');
+    if(invitations.length)list.innerHTML=inboxList(invitations);
+    else closeModal();
+  }
+}
 function scheduleSync() {
   if(!account.session())return;
   clearTimeout(cloudTimer);
@@ -278,6 +293,7 @@ async function synchronize(reset=false) {
     const local=await read();
     const response=await account.rpc('sync',{changes:reset?[]:changesSince(local.backup,local.cloud),known:reset?{}:local.cloud?.versions??{}});
     if(identity!==account.session()?.id)return;
+    refreshInvitations(response.invitations??[]);
     if(response.rows) {
       const remote=materialize(response.rows);
       const next=await save(local.revision,s=>{
@@ -317,7 +333,7 @@ function autoSync() {
   if(!document.hidden && !cloudWork && account.session() && !document.querySelector('form[data-dirty]'))synchronize().catch(()=>{});
 }
 function showSettings(page='') {
-  if(page==='account'){dialog('settings',tr('cloud_title'),'<div class="pref-body" data-settings-page="account">'+accountView(cloudEmail,cloudStatus)+'</div>',page);return;}
+  if(page==='account'){dialog('settings',tr('cloud_title'),'<div class="pref-body" data-settings-page="account">'+accountView(cloudStatus,cloudInvitations)+'</div>',page);return;}
   dialog('settings',settingsTitle(page),settingsView(state,cfg,page),page);}
 const themeIds=['monolith','runway','atlas'];
 function themePicker() {
@@ -395,11 +411,19 @@ async function action(key,id,el) {
       if(task && !task.isDeleted) dialog('shareTask',tr('cloud_share_task'),taskShareView(task),id);
       break;
     }
-    case 'copyInvite': {
-      const field=el.closest('form').elements.link;
-      field.select();
-      try { await navigator.clipboard.writeText(field.value); message(tr('cloud_link_copied')); }
-      catch { field.focus();field.select();message(tr('cloud_copy_selected')); }
+    case 'cloudInbox':
+      if(cloudInvitations.length)dialog('cloudInbox',tr('cloud_inbox'),'<div data-inbox-list>'+inboxList(cloudInvitations)+'</div>');
+      break;
+    case 'cloudAccept': {
+      const screen=epoch;
+      el.disabled=true;
+      try {
+        await account.rpc('join',{invitation:id});
+        if(sessionStorage.getItem('zero-pending-invite')===id)sessionStorage.removeItem('zero-pending-invite');
+        if(screen===epoch && cloudInvitations.length===1)navigate('all');
+        await synchronize();
+        message(tr('cloud_joined'));
+      } finally {el.disabled=false;}
       break;
     }
     case 'cloudSync':await synchronize();break;
@@ -580,31 +604,35 @@ function splitGroup(value) {const idx=value.indexOf(':');return [value.slice(0,i
 async function submitForm(f,op) {
   const key=f.dataset.form,id=f.dataset.id,data=getForm(f),db=state.backup;
   switch(key) {
-    case 'cloudEmail':{
-      cloudEmail=data.email.trim();showSettings('account');
-      const screen=epoch;
-      await account.sendCode(cloudEmail);
-      if(epoch===screen)message(tr('cloud_sent'));
-      break;
-    }
-    case 'cloudCode':await account.verifyCode(cloudEmail,data.code.trim());location.reload();break;
     case 'cloudInvite': {
       const screen=epoch, recipient=data.recipient.trim();
       const submit=f.querySelector('button[type=submit]');
       f.elements.recipient.readOnly=true;
       submit.disabled=true;
       try {
+        if (!f.dataset.person) {
+          const person=await account.rpc('find_recipient',{lookup:recipient});
+          if(epoch===screen) {
+            f.dataset.person=person.id;
+            f.dataset.nickname=person.nickname;
+            const result=f.querySelector('[data-invite-result]');
+            result.textContent=person.nickname;
+            result.hidden=false;
+            submit.textContent=tr('cloud_invite');
+          }
+          break;
+        }
         await synchronize();
         if(epoch!==screen) break;
         const task=bracketState(id);
         if(!task || task.isDeleted) throw Error('cloud_scope_error');
-        const token=await account.rpc('invite',{task_id:id,recipient});
+        const sent=await account.rpc('invite_person',{task_id:id,recipient_id:f.dataset.person});
         if(epoch===screen) {
-          f.elements.link.value=location.origin+'/#invite='+token;
-          f.querySelector('[data-invite-result]').hidden=false;
+          const result=f.querySelector('[data-invite-result]');
+          result.textContent=tr(sent?'cloud_invite_sent':'cloud_already_joined',f.dataset.nickname);
+          result.hidden=false;
           submit.hidden=true;
         }
-        await synchronize();
       } catch(error) {
         if(epoch===screen) {
           if(error.message==='cloud_scope_error') message(tr('cloud_invite_scope'));
@@ -802,7 +830,9 @@ document.addEventListener('change',guarded(async e=>{
 document.addEventListener('input',e=>{
   const invitation=e.target.closest('form[data-form=cloudInvite]');
   if(invitation && e.target.name==='recipient') {
-    invitation.elements.link.value='';
+    delete invitation.dataset.person;
+    delete invitation.dataset.nickname;
+    invitation.querySelector('button[type=submit]').textContent=tr('cloud_find');
     invitation.querySelector('[data-invite-result]').hidden=true;
     invitation.querySelector('button[type=submit]').hidden=false;
   }
@@ -879,7 +909,7 @@ try {
   if(pending){sessionStorage.setItem('zero-pending-invite',pending);history.replaceState(null,'',location.pathname+location.search);}
   const loginPage=location.pathname==='/login/' || location.pathname==='/login';
   if(loginPage)history.replaceState(null,'','/'+location.search+location.hash);
-  if(loginPage || sessionStorage.getItem('zero-pending-invite'))showSettings('account');
+  if(sessionStorage.getItem('zero-pending-invite'))showSettings('account');
   autoSync();setInterval(autoSync,30000);window.addEventListener('online',autoSync);
   document.addEventListener('visibilitychange',autoSync);
   const share=new URLSearchParams(location.search);

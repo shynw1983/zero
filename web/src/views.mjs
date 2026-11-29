@@ -1,7 +1,6 @@
 import {tr,esc,icon,btn,formLabel,input,select,textArea,fmtDate,clockTime,minute,priority,named,pathsFor,checklist,lang} from './ui.mjs';
 import {dateKey,localDay,overdue,triageItems,treeRows} from './model.mjs';
 import {quickCapsule} from './quick-input.mjs';
-import {signInButton} from './cloud-account.mjs';
 export const pages={now:['web_now','now'],all:['nav_all_tasks','all'],inbox:['nav_inbox','inbox'],today:['nav_today','today'],tomorrow:['nav_tomorrow','cal'],week:['nav_next_7_days','cal'],calendar:['nav_calendar','cal'],matrix:['nav_matrix','matrix'],review:['weekly_review_title','review'],trash:['nav_trash','trash']};
 export const priorityChoices=[1,2,3,4].map(i=>[i,()=>priority(i)]);
 const active=db=>db.tasks.filter(t=>!t.isDeleted);
@@ -80,7 +79,7 @@ export function calendarView(db,u) {
   }).join('');
   const period=mode==='month'?u.day.slice(0,7).replace('-','.'):mode==='day'?u.day.replaceAll('-','.'):[0,6].map(n=>dateKey(localDay(n,start)).slice(5).replace('-','.')).join(' – ');
   const header=`<header class="cal-head"><div class="cal-period">${btn('drawer',tr('cd_open_drawer'),{art:'menu',only:true,cls:'mobilemenu'})}
-    ${btn('calstep',tr('cd_prev_period'),{id:'-1',art:'prev',only:true})}<b>${esc(period)}</b>${btn('calstep',tr('cd_next_period'),{id:'1',art:'arrow',only:true})}${signInButton()}</div><div class="cal-views"><div class="cal-tabs">${tabs}</div>
+    ${btn('calstep',tr('cd_prev_period'),{id:'-1',art:'prev',only:true})}<b>${esc(period)}</b>${btn('calstep',tr('cd_next_period'),{id:'1',art:'arrow',only:true})}</div><div class="cal-views"><div class="cal-tabs">${tabs}</div>
     ${u.day!==dateKey()?btn('day',tr('cal_today_short'),{id:dateKey()}):''}</div></header>`;
   const grid=mode==='day'?'':`<div class="calendar">${Array.from({length:7},(_,i)=>`<small>${esc(fmtDate(localDay(i,start),{weekday:'narrow'}))}</small>`).join('')}${days}</div>`;
   const dueHere=t=>t.dueDate!=null && dateKey(t.dueDate)===u.day;
@@ -146,7 +145,6 @@ export function vault(state,u) {
   const total=rows.filter(t=>!t.isCompleted).length;
   const head=`<header class="vaulthead"><div class="vaultbar">${btn('drawer',tr('cd_open_drawer'),{art:'menu',only:true,cls:'mobilemenu'})}<h1>${esc(titleOf(db,u))}</h1>
     ${standard?`<small>${tally(total)}</small>`:''}<div class="spacer"></div>
-    ${signInButton()}
     ${standard?btn('filters',tr('list_filter'),{cls:'wide-action flat'})+btn('focus',tr('cd_enter_focus'),{art:'clock',only:true,cls:'wide-action'}):''}
     ${btn('search',tr('cd_search_tasks'),{art:u.searchOpen?'close':'search',only:true})}
     ${btn('listmenu',tr('more_options'),{art:'more',only:true})}</div>

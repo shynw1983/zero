@@ -51,5 +51,10 @@ dialog[data-view=settings] .modalstatus:not(:empty) {
 }
 
 dialog[data-view=shareTask] .pref-form,
-dialog[data-view=shareTask] [data-invite-result]:not([hidden]) {display:grid;gap:10px}
+[data-inbox-bar] {text-align:center}
+.shell:has(> [data-inbox-bar]:not([hidden])) {grid-template-rows:minmax(0,1fr) auto auto}
+.pending-invite {padding:8px 0;overflow-wrap:anywhere}
+.pending-invite + .pending-invite {border-top:var(--hairline) solid var(--line)}
+.pending-invite p {margin:4px 0 8px}
+[data-account-inbox]:empty {display:none}
 dialog[data-view=shareTask] [hidden] {display:none}

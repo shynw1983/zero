@@ -132,11 +132,70 @@ async function checkPlanner(page) {
   await quick.locator('.quick-send').click();
   await storedTask(page,'From native capsule');
 }
+async function signedInFixture(context) {
+  await context.addInitScript(() => sessionStorage.setItem('zero-pilot-session', JSON.stringify({
+    id:'layout-fixture', nickname:'Robin', email:'fixture@example.test', token:'fixture', expires:Date.now()+3600000,
+  })));
+  await context.route('**/rest/v1/rpc/zero_sync', route=>route.fulfill({json:{versions:{},invitations:[]}}));
+}
+
+async function checkEntry(browser,mobile) {
+  const context=await browser.newContext({...mobile?devices['iPhone 13']:{viewport:{width:1280,height:900}},locale:'en-US',serviceWorkers:'block'});
+  const requests=[];
+  let nickname=null;
+  await context.route('**/auth/v1/**',route=>{
+    const path=new URL(route.request().url()).pathname;
+    requests.push({path,data:route.request().postDataJSON()});
+    const data=path.endsWith('/verify')?{user:{id:'reg',email:'new@example.test'},access_token:'fixture',refresh_token:'fixture',expires_in:3600}:{};
+    return route.fulfill({json:data});
+  });
+  await context.route('**/rest/v1/rpc/zero_*',route=>{
+    const op=route.request().url().split('/').pop();
+    if(op==='zero_register_profile'){
+      const chosen=route.request().postDataJSON().nickname;
+      if(chosen==='Taken')return route.fulfill({status:400,json:{message:'zero_nickname_taken'}});
+      nickname=chosen;return route.fulfill({json:nickname});
+    }
+    return route.fulfill({json:op==='zero_profile'?{nickname}:{versions:{},invitations:[]}});
+  });
+  try {
+    const page=await context.newPage();
+    await page.goto(origin+'/login/');
+    await page.getByRole('heading',{name:'Sign in to ZERO'}).waitFor();
+    assert.equal(await page.locator('.shell').count(),0);
+    await page.keyboard.press('Escape');
+    await assertFits(page);
+    if(process.env.ZERO_ENTRY_SCREENSHOTS)await page.screenshot({path:process.env.ZERO_ENTRY_SCREENSHOTS+'/'+(mobile?'mobile':'desktop')+'.png'});
+    await page.locator('[data-entry=register]').click();
+    await page.getByLabel('Email address').fill('new@example.test');
+    await page.getByLabel('Nickname',{exact:true}).fill('Taken');
+    await submit(page.locator('form'));
+    await page.getByLabel('6-digit code').fill('123456');
+    await submit(page.locator('form'));
+    await page.getByText('This nickname is in use. Choose another.',{exact:true}).waitFor();
+    assert.equal(await page.locator('.shell').count(),0);
+    await page.getByLabel('Nickname',{exact:true}).fill('Robin');
+    await submit(page.locator('form'));
+    await page.locator('.shell').waitFor();
+    await control(page,'settings').click();
+    await control(page.getByRole('dialog'),'settingsPage','account').click();
+    await page.getByText('Robin',{exact:true}).waitFor();
+    await control(page.getByRole('dialog'),'cloudLogout').click();
+    await page.getByRole('heading',{name:'Sign in to ZERO'}).waitFor();
+    await page.getByLabel('Email address').fill('new@example.test');
+    await submit(page.locator('form'));
+    await page.getByLabel('6-digit code').fill('123456');
+    await submit(page.locator('form'));
+    await page.locator('.shell').waitFor();
+    assert.deepEqual(requests.filter(r=>r.path.endsWith('/otp')).map(r=>r.data.create_user),[true,false]);
+  } finally {await context.close();}
+}
 async function scenario(browser, engine, mobile) {
   const context = await browser.newContext({
     ...(mobile ? devices['iPhone 13'] : { viewport: { width: 1280, height: 900 } }),
     locale: 'en-US', timezoneId: 'Asia/Tokyo', serviceWorkers: 'allow',
   });
+  await signedInFixture(context);
   let proxy;
   const page = await context.newPage();
   page.setDefaultTimeout(30000);
@@ -151,13 +210,6 @@ async function scenario(browser, engine, mobile) {
     assert.equal(await page.locator('html').getAttribute('lang'), 'en');
     await assertFits(page);
 
-    const login = page.getByRole('button', { name: 'Sign in', exact: true });
-    const email = page.locator('dialog[open] form[data-form=cloudEmail] input[type=email]');
-    await login.click();
-    await email.waitFor();
-    await control(page.locator('dialog[open]'), 'settingsPage', '').click();
-    await control(page.locator('dialog[open]'), 'close').click();
-
     await capture.click();
     await control(page.locator('dialog[open]'),'capture').click();
     const form = page.locator('dialog[open] form[data-form=capture]');
@@ -171,18 +223,16 @@ async function scenario(browser, engine, mobile) {
     await focusTimer(page, id);
 
     await control(page, 'nav', 'all').click();
-    assert.ok(await login.isVisible(), 'Signed-out VAULT exposes sign in');
     if (mobile) await checkNarrowTriage(page);
     await control(page, 'task', id).click();
     const detail = page.locator('form[data-form=detail]:visible');
     assert.equal(await detail.locator('[name=title]').inputValue(), title);
     await control(detail, 'rowoptions', id).click();
     await control(page.locator('dialog[open]'), 'shareTask', id).click();
-    const guestShare = page.getByRole('dialog');
-    await guestShare.getByText(title, {exact:true}).waitFor();
-    assert.ok(await guestShare.getByRole('button', {name:'Sign in', exact:true}).isVisible());
-    assert.equal(await guestShare.locator('[name=recipient]').count(), 0);
-    await control(guestShare, 'close').click();
+    const shareDialog = page.getByRole('dialog');
+    await shareDialog.getByText(title, {exact:true}).waitFor();
+    assert.equal(await shareDialog.locator('[name=recipient]').count(), 1);
+    await control(shareDialog, 'close').click();
     for (const field of ['firstStep', 'newCheck', 'description', 'priority', 'estimatedMinutes', 'recurrenceRule']) {
       assert.ok(await detail.locator(`[name="${field}"]`).isVisible(), `Direct access to ${field}`);
     }
@@ -250,7 +300,7 @@ async function scenario(browser, engine, mobile) {
     await storedTask(page, title, { isCompleted: false, plannedDate: plan });
     await assertFits(page);
     await page.goto(new URL('/login/', page.url()).href, { waitUntil: 'domcontentloaded' });
-    await email.waitFor();
+    await capture.waitFor();
     await storedTask(page, title, { isCompleted: false, plannedDate: plan });
     assert.deepEqual(errors, []);
     console.log(`Passed ${engine} ${mobile ? '390px mobile' : '1280px desktop'}`);
@@ -267,23 +317,44 @@ async function checkTaskSharing(browser, mobile) {
   const rows = tasks.map(body => ({kind:'tasks', id:body.id, body}));
   const token = '6cdad953-698a-419b-b005-8091b33515e4';
   const invites = [];
+  const joins = [];
+  const incomingTask = newTask('Incoming task');
+  const offered = {token, title:incomingTask.title, sender:'Aiko'};
   const context = await browser.newContext({
     ...(mobile ? devices['iPhone 13'] : {}), locale:'en-US', serviceWorkers:'block',
   });
   try {
     await context.addInitScript(() => sessionStorage.setItem('zero-pilot-session', JSON.stringify({
-      id:'test-owner', email:'owner@example.test', token:'fixture', expires:Date.now()+3600000,
+      id:'test-owner', nickname:'Robin', email:'owner@example.test', token:'fixture', expires:Date.now()+3600000,
     })));
     await context.route('**/rest/v1/rpc/zero_*', async route => {
-      const isInvite = route.request().url().endsWith('/zero_invite');
-      if (isInvite) invites.push(route.request().postDataJSON());
-      await route.fulfill({json:isInvite ? token : {rows,versions:{owner:1}}});
+      const req=route.request(), op=req.url().split('/').pop();
+      if(op==='zero_find_recipient')return route.fulfill({json:{id:'recipient-id',nickname:'Mina'}});
+      if(op==='zero_invite_person') {
+        invites.push(req.postDataJSON());
+        return route.fulfill({json:true});
+      }
+      if(op==='zero_join') {
+        joins.push(req.postDataJSON());
+        return route.fulfill({json:'test-project'});
+      }
+      return route.fulfill({json:{rows:joins.length?[...rows,{kind:'tasks',id:incomingTask.id,body:incomingTask}]:rows,
+        versions:{owner:1}, invitations:joins.length?[]:[offered]}});
     });
     const page = await context.newPage();
     await page.goto(origin);
+    await control(page,'cloudInbox').click();
+    const inbox=page.getByRole('dialog');
+    await inbox.getByText(offered.title,{exact:true}).waitFor();
+    await inbox.getByText('Invited by '+offered.sender,{exact:true}).waitFor();
+    await control(inbox,'cloudAccept',token).click();
+    await control(page,'cloudInbox').waitFor({state:'detached'});
+    assert.deepEqual(joins,[{invitation:token}]);
+    await control(page,'task',incomingTask.id).waitFor();
+    await control(page,'nav','now').click();
     await control(page, 'settings').click();
     await control(page.getByRole('dialog'), 'settingsPage', 'account').click();
-    await page.locator('form[data-form=cloudJoin]').waitFor();
+    await page.getByText('Robin',{exact:true}).waitFor();
     assert.equal(await page.locator('form[data-form=cloudInvite]').count(), 0);
     await control(page.getByRole('dialog'), 'settingsPage', '').click();
     await control(page.getByRole('dialog'), 'close').click();
@@ -300,12 +371,15 @@ async function checkTaskSharing(browser, mobile) {
     const email = dialog.locator('input[name=recipient]');
     await email.fill('member@example.test');
     await submit(dialog.locator('form'));
-    const link = dialog.locator('input[name=link]');
-    await link.waitFor();
-    assert.equal(await link.inputValue(), origin+'/#invite='+token);
-    assert.deepEqual(invites, [{task_id:tasks[1].id, recipient:'member@example.test'}]);
+    await dialog.getByText('Mina',{exact:true}).waitFor();
+    await submit(dialog.locator('form'));
+    const result=dialog.locator('[data-invite-result]');
+    await dialog.getByText('Invitation sent. Mina can accept in ZERO.',{exact:true}).waitFor();
+    assert.equal(await result.textContent(),'Invitation sent. Mina can accept in ZERO.');
+    assert.equal(await dialog.locator('input[name=link]').count(),0);
+    assert.deepEqual(invites, [{task_id:tasks[1].id, recipient_id:'recipient-id'}]);
     await email.fill('another@example.test');
-    assert.equal(await link.isVisible(), false, 'Changing recipient clears the old link');
+    assert.equal(await result.isVisible(), false, 'Changing recipient clears the confirmation');
     await control(dialog, 'close').click();
     // Navigate through the nested task link in the selected project's detail.
     const detail = page.locator('form[data-form=detail]:visible');
@@ -315,8 +389,11 @@ async function checkTaskSharing(browser, mobile) {
     await dialog.getByText(tasks[2].title, {exact:true}).waitFor();
     await email.fill('child-member@example.test');
     await submit(dialog.locator('form'));
-    await link.waitFor();
-    assert.deepEqual(invites[1], {task_id:tasks[2].id, recipient:'child-member@example.test'});
+    await dialog.getByText('Mina',{exact:true}).waitFor();
+    await submit(dialog.locator('form'));
+    await dialog.getByText('Invitation sent. Mina can accept in ZERO.',{exact:true}).waitFor();
+    assert.equal(await result.textContent(),'Invitation sent. Mina can accept in ZERO.');
+    assert.deepEqual(invites[1], {task_id:tasks[2].id, recipient_id:'recipient-id'});
     assert.equal(invites.length, 2);
   } finally { await context.close(); }
 }
@@ -326,6 +403,7 @@ async function main() {
   if (target !== 'webkit') {
     const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });
     try {
+      await checkEntry(browser,false);
       await checkTaskSharing(browser, false);
       await scenario(browser, 'chromium', false);
       await scenario(browser, 'chromium', true);
@@ -334,6 +412,7 @@ async function main() {
   if (target === 'webkit' || target === 'all' || (target === 'auto' && existsSync(webkit.executablePath()))) {
     const browser = await webkit.launch();
     try {
+      await checkEntry(browser,true);
       await checkTaskSharing(browser, true);
       await scenario(browser, 'webkit', true);
     } finally { await browser.close(); }

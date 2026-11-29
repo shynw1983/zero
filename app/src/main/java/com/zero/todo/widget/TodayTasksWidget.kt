@@ -129,6 +129,15 @@ class TodayTasksWidget : GlanceAppWidget() {
                 db.invalidationTrackerFlow("tasks", "task_tag_cross_ref", "folders", "tags", "cloud_state")
                     .map { db.widgetWorkspace() }
             }.collectAsState(initial)
+            if (workspace.id == GUEST_WORKSPACE) {
+                val signIn = Intent(context, MainActivity::class.java)
+                Box(GlanceModifier.fillMaxSize().background(palette.background).cornerRadius(16.dp)
+                    .clickable(actionStartActivity(signIn)).padding(8.dp), contentAlignment = Alignment.Center) {
+                    Text(locContext.getString(R.string.cloud_welcome),
+                        style = TextStyle(color = ColorProvider(palette.textPrimary), fontSize = 15.sp))
+                }
+                return@provideContent
+            }
             val folders = workspace.folders
             val tags = workspace.tags
             val tagPaths = WidgetTaskQueryEngine.buildTagPathMap(tags)

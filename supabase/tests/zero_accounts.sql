@@ -4,7 +4,7 @@ insert into auth.users(id,email,email_confirmed_at) values
  ('00000000-0000-4000-8000-000000000001','zero-a@example.test',now()),
  ('00000000-0000-4000-8000-000000000002','zero-b@example.test',now()),
  ('00000000-0000-4000-8000-000000000003','zero-c@example.test',now());
-insert into zero_private.testers values(1,'zero-a@example.test'),(2,'zero-b@example.test');
+insert into zero_private.profiles(person,nickname) select id,split_part(email,'@',1) from auth.users where email in ('zero-a@example.test','zero-b@example.test');
 set local role authenticated;
 do $$
 declare a text:='00000000-0000-4000-8000-000000000001'; b text:='00000000-0000-4000-8000-000000000002';

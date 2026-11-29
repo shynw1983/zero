@@ -59,21 +59,26 @@ class LocalSupabaseAccountTest {
                 if(code==null)kotlinx.coroutines.delay(150)
             }
             service.verify(email,checkNotNull(code) { "Local OTP delivery timed out" })
+            service.registerProfile(name)
             service.sync()
         }
         val id=UUID.randomUUID().toString()
         val privateId=UUID.randomUUID().toString()
         val childId=UUID.randomUUID().toString()
         try {
+            signIn("native-b")
+            service.logout()
             signIn("native-a")
             val seed=JSONObject(backup.exportJson())
             seed.getJSONArray("tasks").put(JSONObject().put("id",privateId).put("title","Personal project"))
                 .put(JSONObject().put("id",id).put("title","Letter Pack").put("parentTaskId",privateId).put("plannedDate","2026-12-01"))
             backup.importJson(seed.toString())
-            val link=service.invite(id,"native-b@zero.example.test")
+            assertTrue(service.sendInvitation(id,service.findRecipient("native-b").id))
             service.logout()
             signIn("native-b")
-            service.join(link)
+            val invitation = service.invitations.value.single { it.title == "Letter Pack" && it.sender == "native-a" }
+            service.join(invitation.token)
+            assertTrue(service.invitations.value.none { it.token == invitation.token })
             val received=JSONObject(backup.exportJson())
             val rows=received.getJSONArray("tasks").objects()
             assertTrue(rows.none {it.getString("id")==privateId})

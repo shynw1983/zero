@@ -24,8 +24,12 @@ class WidgetWorkspaceTest {
             val task = TaskEntity(id = "shared-id", title = "Guest")
             db.taskDao().upsertTask(task)
             val guest = db.widgetWorkspace()
+            assertTrue(guest.tasks.isEmpty())
+            assertNull(db.inWidgetWorkspace(guest.id) { true })
             db.withTransaction {
                 db.cloudState().put(CloudState("account", "account-a"))
+                db.cloudState().put(CloudState("session", "fixture"))
+                db.cloudState().put(CloudState("nickname", "Alice"))
                 db.taskDao().upsertTask(task.copy(title = "Account A"))
             }
             val signedIn = db.widgetWorkspace()
