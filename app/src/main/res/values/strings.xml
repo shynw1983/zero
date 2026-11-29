@@ -829,4 +829,5 @@
     <string name="web_amap_code">Web security code (this session)</string>
     <string name="web_map_fallback">Showing Google Maps while the selected map is unavailable.</string>
     <string name="web_keep_reminder">Keep current reminder</string>
+    <string name="web_apply_update">Install available update</string>
 </resources>

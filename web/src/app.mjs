@@ -20,7 +20,7 @@ function design() {
   document.documentElement.dataset.accent=state.prefs.accent;
   document.querySelector('meta[name=theme-color]').content=dark?'#09090B':'#F7F7F9';
 }
-let removeMap;
+let removeMap,registration,applyingUpdate=false;
 function render() {
   removeMap?.(); removeMap=null;
   design();
@@ -29,7 +29,7 @@ function render() {
   const section=isNow?tr('mode_now'):tr('mode_vault'), heading=titleOf(db,u);
   root.innerHTML=`<div class="shell ${u.drawer?'open':''} ${!isNow&&selected?'withdetail':''}">
     ${sidebar(db,u,version)}${btn('drawer',tr('action_close'),{cls:'drawerback',only:true})}
-    <main class="main"><header class="topbar">${btn('drawer',tr('cd_open_drawer'),{art:'menu',only:true,cls:'mobilemenu'})}<strong>${tr('web_workspace')}</strong><span class="pathsep">/</span><span class="pathname">${esc(section)}</span><div class="spacer"></div>${btn('search',tr('cd_search_tasks'),{art:'search',only:true})}${btn('capture',tr('web_capture'),{art:'plus',cls:'capture'})}</header>
+    <main class="main"><header class="topbar">${btn('drawer',tr('cd_open_drawer'),{art:'menu',only:true,cls:'mobilemenu'})}<strong>${tr('web_workspace')}</strong><span class="pathsep">/</span><span class="pathname">${esc(section)}</span><div class="spacer"></div><span id="update-control">${updateButton()}</span>${btn('search',tr('cd_search_tasks'),{art:'search',only:true})}${btn('capture',tr('web_capture'),{art:'plus',cls:'capture'})}</header>
     <div class="pagehead"><div><div class="eyebrow">${esc(section)}</div><h1>${esc(heading)}</h1></div><span class="date">${esc(date)}</span></div>
     ${isNow?nowView(state,u):`<div class="vaultgrid"><div class="listpane workspacebody">${vault(state,u)}</div><aside class="detailpane">${detail(db,selected,u)}</aside></div>`}
     </main><nav class="modebar" aria-label="${tr('web_workspace')}">${btn('nav',tr('mode_now'),{id:'now',art:'now',cls:isNow?'active':''})}${btn('nav',tr('mode_vault'),{id:'all',art:'vault',cls:isNow?'':'active'})}</nav></div>`;
@@ -40,6 +40,29 @@ function render() {
       onSelect:id=>{u.place=id;render();},onError:()=>{const note=root.querySelector('[data-map-status]');if(note)note.textContent=tr('web_map_fallback');}});
   }
   tickTimer();
+}
+function updateButton() {
+  return registration?.waiting && navigator.serviceWorker.controller ? btn('applyupdate',tr('web_apply_update'),{art:'bolt',only:true}) : '';
+}
+async function registerOffline() {
+  if(!('serviceWorker' in navigator))return;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(applyingUpdate)location.reload();});
+  registration=await navigator.serviceWorker.register('/sw.js');
+  function refreshButton() {
+    const slot=document.querySelector('#update-control');
+    if(slot)slot.innerHTML=updateButton();
+  }
+  function watch() {
+    const worker=registration.installing;
+    worker?.addEventListener('statechange',()=>{if(worker.state==='installed')setTimeout(refreshButton,0);});
+    refreshButton();
+  }
+  registration.addEventListener('updatefound',watch);
+  watch();
+  let last=Date.now();
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden && Date.now()-last>300000){last=Date.now();registration.update().catch(()=>{});}
+  });
 }
 function closeModal() {
   if(modal.open) modal.close();
@@ -239,6 +262,7 @@ function setDeleted(db,id,deleted) {
 async function action(key,id,el) {
   const db=state.backup;
   switch(key) {
+    case 'applyupdate':if(registration?.waiting){applyingUpdate=true;registration.waiting.postMessage('zero-apply-update');}break;
     case 'nav': navigate(id);break;
     case 'scope': {const [page,scope]=splitGroup(id);navigate(page,scope);break;}
     case 'drawer':u.drawer=!u.drawer;render();break;
@@ -547,7 +571,7 @@ try {
   state=await read();
   try{Object.assign(cfg,JSON.parse(sessionStorage.getItem('zero2do-connections')??'{}'));}catch{}
   render();
-  if('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});
+  registerOffline().catch(()=>{});
   const share=new URLSearchParams(location.search);
   const shared=[share.get('title'),share.get('text'),share.get('url')].filter(Boolean).join(' ');
   if(shared){history.replaceState(null,'',location.pathname);dialog('capture',tr('web_capture'),captureDialog(state.backup,u,'',shared));}

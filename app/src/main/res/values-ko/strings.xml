@@ -829,4 +829,5 @@
     <string name="web_amap_code">웹 보안 코드(현재 세션)</string>
     <string name="web_map_fallback">선택한 지도를 사용할 수 없어 Google 지도를 표시합니다.</string>
     <string name="web_keep_reminder">현재 알림 설정 유지</string>
+    <string name="web_apply_update">사용 가능한 업데이트 적용</string>
 </resources>

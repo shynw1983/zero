@@ -829,4 +829,5 @@
     <string name="web_amap_code">Web セキュリティコード（このセッション）</string>
     <string name="web_map_fallback">選択した地図を表示できないため Google マップを表示しています。</string>
     <string name="web_keep_reminder">現在の通知設定を保持</string>
+    <string name="web_apply_update">利用可能な更新を適用</string>
 </resources>

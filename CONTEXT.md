@@ -93,6 +93,7 @@
 **2026-11-29 交接。** 前端审查的 17 项改动已随 v2.23.0 发布，随后 v2.23.1 修复了 ATLAS 任务选择器高度。两次发布的应用代码均已提交，当前待办是真机验收。本机保留[原始设计审查](outputs/design-review-v2.22.1/ZERO-前端设计审查.html)和[五组新旧界面对照](outputs/design-review-v2.23.0/ZERO-界面对照.html)。
 
 * **当前进度**：v2.23.1 / code 69 已通过两项日语 320dp 地点卡布局回归，实测默认与 160% 字号下单任务、多任务和完成按钮同高 44dp。195 项测试全部通过，已发布到 GitHub 和 App Labs。Room 8、备份 v7。
+* **Web 首发记录**：`ae896b5` 已部署到 https://zero2do.vercel.app ，正式首页与本地构建一致，Vercel 已绑定 `shynw1983/zero:main`。19 项 Web 规则回归、195 项 Android 测试通过；GitHub CI 与生产浏览器验收覆盖 Chromium 桌面/手机和 WebKit 手机视口的新增、存储、计划、专注、长按、撤销与断网重载。新版本就绪后顶栏可应用更新。
 * **发布记录**：应用标签 `v2.23.1` 对应 `8d11604`；ARM64 73,212,894 字节，通用版 165,007,725 字节。两包沿用上一版签名，已验证 16 KB 对齐、地图资源及相同的应用代码。App Labs 提交 `ca6cd50` 的 Vercel 检查成功，生产目录、两包 SHA-256 和两个公网下载均已核对。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.23.1) · [App Labs](https://app-hub-eight-flax.vercel.app)
 * **当前涉及的核心文件**：
   * Web / iOS：`web/src/{app,ui,views,dialogs,model,store,tree,integrations,maps}.mjs`、`app.css`、`sw.js`、`map-frame.html`；发布基线 `web/android-baseline`、`web/build.py`、`web/platform.md`、`web/tests/`、`vercel.json`、`.github/workflows/webapp.yml`。Vercel 项目 `zero2do` 随同仓库 `main` 部署到 https://zero2do.vercel.app 。

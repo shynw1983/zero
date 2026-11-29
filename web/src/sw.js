@@ -4,6 +4,9 @@ self.addEventListener('install',event=>{
   event.waitUntil(caches.open(NAME).then(cache=>cache.addAll(FILES)));
 });
 // A release activates after the tabs using the previous bundle close.
+self.addEventListener('message',event=>{
+  if(event.data==='zero-apply-update')event.waitUntil(self.skipWaiting());
+});
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
   for(const key of await caches.keys()) if(key.startsWith('zero2do-') && key!==NAME) await caches.delete(key);
   await self.clients.claim();
