@@ -1649,7 +1649,7 @@ private fun DockDivider(color: Color) {
 }
 
 @Composable
-private fun AtlasQuestHudCard(
+internal fun AtlasQuestHudCard(
     navigationLabel: String,
     marker: AtlasQuestMarker,
     taskIndex: Int,
@@ -1681,6 +1681,7 @@ private fun AtlasQuestHudCard(
         label = "atlas_hold_progress"
     )
     val cardShape = RoundedCornerShape(18.dp)
+    val taskActionHeight = 44.dp
 
     Column(
         modifier = Modifier
@@ -1766,10 +1767,11 @@ private fun AtlasQuestHudCard(
             Row(
                 modifier = Modifier
                     .weight(1f)
+                    .height(taskActionHeight)
                     .clip(ZeroSmallShape)
                     .background(primaryText.copy(alpha = 0.045f))
                     .clickable(onClick = onOpenTaskDetail)
-                    .padding(horizontal = 9.dp, vertical = 7.dp),
+                    .padding(horizontal = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -1791,7 +1793,7 @@ private fun AtlasQuestHudCard(
                     )
                 }
                 if (marker.tasks.size > 1) {
-                    IconButton(onClick = onPrevTask, modifier = Modifier.size(44.dp)) {
+                    IconButton(onClick = onPrevTask, modifier = Modifier.size(taskActionHeight)) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                             contentDescription = stringResource(R.string.atlas_previous_task),
@@ -1805,10 +1807,12 @@ private fun AtlasQuestHudCard(
                             taskIndex + 1,
                             marker.tasks.size
                         ),
+                        maxLines = 1,
+                        softWrap = false,
                         style = tabular.dateCompact,
                         color = secondaryText
                     )
-                    IconButton(onClick = onNextTask, modifier = Modifier.size(44.dp)) {
+                    IconButton(onClick = onNextTask, modifier = Modifier.size(taskActionHeight)) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                             contentDescription = stringResource(R.string.atlas_next_task),
@@ -1821,7 +1825,7 @@ private fun AtlasQuestHudCard(
 
             Box(
                 modifier = Modifier
-                    .height(44.dp)
+                    .height(taskActionHeight)
                     .widthIn(min = 84.dp)
                     .semantics {
                         role = Role.Button

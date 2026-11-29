@@ -3,7 +3,7 @@
 > **给 AI 的强制指令**：
 > 1. **禁止全盘扫描项目**。先阅读本文件，仅根据下方列出的“当前涉及文件”按需读取代码。
 > 2. 忽略 `build/`、`app/build/`、`.gradle/`、`.kotlin/`、`.codex-attachments/` 等构建、缓存与附件目录。
-> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.23.0）。
+> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.23.1）。
 
 ---
 
@@ -85,10 +85,13 @@
 * [x] **v2.23.0 前端与交互**：整理库按每栏宽度排工具栏，筛选留在主列表，详情优先展示已有内容，周回顾按顶层项目任务汇总。快录收拢工具；日历支持分钟排程；窄栏看板按优先级分组。执行主题遵循配色，卡片整理突出跳过。
 * [x] **v2.23.0 操作与设置**：永久删除前确认实际整棵任务树，切换专注时保护进度；支持读屏或键盘完成任务及移动目录、桌面 10 秒撤销。ATLAS 显示导航目的应用，地图选点预览半径；全局设置分组，AI 和 WebDAV 凭据可先测试再保存。
 
+* [x] **v2.23.1 ATLAS 任务选择器**：单任务和多任务使用同一行高，与长按完成对齐。多任务在行内提供上一项、页码和下一项。
+
 ## 4. 当前进度与待解决问题
-* **当前进度**：v2.23.0 已发布，193 项测试全部通过。另核对 5 个日语原生渲染场景，320dp 外屏 160% 字号和 700dp 双栏的标题、首屏清单布局已纳入回归。Room 8、备份 v7。
+* **当前进度**：v2.23.1 / code 69 已通过两项日语 320dp 地点卡布局回归，实测默认与 160% 字号下单任务、多任务和完成按钮同高 44dp。正在进行全量测试与发布。Room 8、备份 v7。
 * **发布记录**：应用标签 `v2.23.0` 对应 `6f02766`；ARM64 73,212,894 字节，通用版 165,007,725 字节。两包沿用上一版签名，已验证 16 KB 对齐、地图资源及相同的应用代码。App Labs 提交 `ae3abd8` 的 Vercel 检查成功，生产目录、两包 SHA-256 和两个公网下载均已核对。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.23.0) · [App Labs](https://app-hub-eight-flax.vercel.app)
 * **当前涉及的核心文件**：
+  * `feature/execute/AtlasThemeView.kt`（底部地点卡任务切换行）；回归用例 `feature/execute/AtlasTaskSelectorLayoutTest.kt`。
   * 本轮界面：`feature/tasklist/{TaskListPane,VaultReviewDialogs,QuickInputCapsule}.kt`、`feature/taskdetail/TaskDetailPane.kt`、`feature/calendar/CalendarPlanPicker.kt`、`feature/matrix/MatrixPane.kt`、`feature/settings/SettingsOverlay.kt`。
   * 交互保护：`feature/trash/TrashPane.kt`、`data/repository/TaskRepositoryImpl.kt`、`feature/focus/FocusTimerController.kt`、`feature/folder/{FolderTreePanel,SidebarTreeDrag,PlaceMapPickerDialog}.kt`、`widget/TodayTasksWidget.kt`。
   * 布局和数据回归：`feature/main/VaultDrawerBackTest.kt`、`feature/execute/AtlasChromeLayoutTest.kt`、`feature/focus/FocusTimerControllerTest.kt`、`data/repository/TaskAndTagRepositoryTest.kt`。
@@ -135,6 +138,7 @@
   * `feature/ai/AiAssistantDialogs.kt`（AI 提取/拆解及预编辑）
   * `feature/tasklist/QuickInputCapsule.kt`（快速输入、语音识别回填）
 * **卡点 / 已知问题**：
+  * 本轮地点任务行的实体折叠屏触感待验收。
   * 本轮无连接的 Android 真机。实体启动器撤销、TalkBack 移动目录、输入法展开和大陆在线底图仍待实测。
   * 地图选择、配置页和按返回回到供应商列表仍待日语折叠屏真机核对。
   * 高德原生地图、搜址、跨省和边界内外切图、Android 外部跳转待 ARM 设备和中国大陆网络验收。后台围栏监测继续使用 Google Play Services 或 Android 系统定位，选点和搜址遵循全局地图设置。
@@ -171,7 +175,7 @@
 
 本轮 ZERO 功能或修复完成并通过验证后，按既有流程在同一轮发布。途中用户转向新任务时，优先按新指示处理。
 
-1. 在日语折叠屏上分别验收外屏抽屉与展开双栏的系统返回手势、文件夹和标签拖动、轻振及长按菜单。
+1. 先在 ATLAS 切换单任务及多任务地点，验收任务行、翻页和长按完成。再在日语折叠屏上分别验收外屏抽屉与展开双栏的系统返回手势、文件夹和标签拖动、轻振及长按菜单。
 2. 原地升级到 v2.23.0，在日语折叠屏尝试筛选后批量改期、清单首屏、桌面撤销、TalkBack 换层级，核对修改围栏半径和实际导航客户端。
 3. 在折叠屏上验收 ATLAS 的 Mapbox 卫星影像和样式切换，覆盖日夜模式、改语言、断网后重试及保持镜头。再验收 Google 夜间配色、冷启动首帧、定位晚到时居中、光晕和地点通知。
 4. 发布新版本时按流程：`app/build.gradle.kts` 递增 `versionCode`/`versionName` → 运行测试与 `assembleRelease` → 复制通用 APK 到 `/tmp/ZERO-v<VER>-release.apk` → 用 `-PzeroArm64Only=true` 另构建 `/tmp/ZERO-v<VER>-arm64.apk` → 校验两包与各自的 `shasum -a 256` → 推送 `main` → `gh release create v<VER> ... -R shynw1983/zero` 同时上传两包 → 在 `/tmp/app-hub-push` 更新 `data/apps.json`（`latestVersion`、`updatedAt`、`fileSize`、`fileName`、`downloadUrl`、`sha256`、`downloads` 的通用与 ARM64 项、`releases` 头部插入中文更新说明）→ 推送并验证 HTTP 200。
