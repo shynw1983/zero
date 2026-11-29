@@ -97,7 +97,7 @@
 
 **2026-11-29 交接。** 前端审查的 17 项改动已随 v2.23.0 发布，v2.23.1 统一了 ATLAS 任务选择器高度，v2.23.2 恢复了任务详情的直接编辑。待折叠屏真机验收。本机保留[原始设计审查](outputs/design-review-v2.22.1/ZERO-前端设计审查.html)和[五组新旧界面对照](outputs/design-review-v2.23.0/ZERO-界面对照.html)。
 
-* **当前进度**：v2.23.3 / code 71 正在完成发布验证。上一版 v2.23.2 / code 70 已发布。196 项 Android 测试、21 项 Web 测试及 GitHub CI 通过。Android 回归覆盖空任务与已有清单，正式网页版通过 Chromium 桌面、手机和 WebKit 手机视口的直接编辑、保存及离线重载验证。Room 8、备份 v7。[Web / iOS PWA](https://zero2do.vercel.app)
+* **当前进度**：v2.23.3 / code 71 已验证日语 360dp 双栏详情、优先级热区和日期在首屏的位置，正在完成发布验证。上一版 v2.23.2 / code 70 已发布。196 项 Android 测试、21 项 Web 测试及 GitHub CI 通过。Android 回归覆盖空任务与已有清单，正式网页版通过 Chromium 桌面、手机和 WebKit 手机视口的直接编辑、保存及离线重载验证。Room 8、备份 v7。[Web / iOS PWA](https://zero2do.vercel.app)
 * **Web 首发记录**：`ae896b5` 已部署到 https://zero2do.vercel.app ，正式首页与本地构建一致，Vercel 已绑定 `shynw1983/zero:main`。19 项 Web 规则回归、195 项 Android 测试通过；GitHub CI 与生产浏览器验收覆盖 Chromium 桌面/手机和 WebKit 手机视口的新增、存储、计划、专注、长按、撤销与断网重载。新版本就绪后顶栏可应用更新。
 * **Web 安卓界面移植**：`8104444` 已发布到同一域名。21 项规则回归通过，正式站点经 Chromium 与 WebKit 验证三种主题、八套配色、七种宽度及录入、计划、专注、撤销、离线恢复。本地对照报告位于 `outputs/web-android-ui/index.html`。主题回归等待选择器关闭后读取舞台，并检查在配色保存期间连按返回能退出设置。偏好写入按序执行，后台完成的保存尊重当前页面。
 * **发布记录**：应用标签 `v2.23.2` 对应 `0225999`，ARM64 73,236,422 字节，通用版 165,031,253 字节。两包沿用上一版签名，已验证 16 KB 对齐、地图资源及相同的应用代码。App Labs 提交 `94bbd04` 已部署，生产目录、两包 SHA-256 和两个公网下载均已核对。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.23.2) · [App Labs](https://app-hub-eight-flax.vercel.app)

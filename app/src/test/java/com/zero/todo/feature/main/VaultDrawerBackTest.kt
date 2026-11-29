@@ -128,7 +128,7 @@ class VaultDrawerBackTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Config(qualifiers = "ja-w360dp-h800dp-mdpi")
+    @Config(qualifiers = "ja-w720dp-h800dp-mdpi")
     fun `long task title keeps priority and dates accessible above its notes`() {
         val today = java.time.LocalDate.now()
         val task = TaskItem(
@@ -143,7 +143,7 @@ class VaultDrawerBackTest {
             isAllDay = true,
             estimatedMinutes = 25
         )
-        withVault(WindowWidthSizeClass.COMPACT, task, width = 360, height = 800) { view, _, _ ->
+        withVault(WindowWidthSizeClass.MEDIUM, task, width = 720, height = 800) { view, _, _ ->
             val nodes = view.semanticsNodes()
             val title = nodes.single { it.config.getOrNull(SemanticsProperties.EditableText)?.text == task.title }.boundsInRoot
             val priority = nodes.single { node ->
@@ -163,7 +163,8 @@ class VaultDrawerBackTest {
             System.getenv("ZERO_DETAIL_PREVIEW_PNG")?.let { path ->
                 val bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
                 view.draw(android.graphics.Canvas(bitmap))
-                java.io.File(path).outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                val pane = android.graphics.Bitmap.createBitmap(bitmap, view.width / 2, 0, view.width / 2, view.height)
+                java.io.File(path).outputStream().use { pane.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
             }
         }
     }
