@@ -77,6 +77,28 @@ async function focusTimer(page, id) {
   await page.locator('dialog[open]').waitFor({ state: 'hidden' });
 }
 
+async function checkNarrowTriage(page) {
+  const originalSize = page.viewportSize();
+  await page.setViewportSize({width:320,height:720});
+  await control(page, 'listmenu').click();
+  await control(page.locator('dialog[open]'), 'triage').click();
+  const deck = page.locator('.triage-screen');
+  await deck.waitFor();
+  await page.evaluate(() => { document.documentElement.style.fontSize = '160%'; });
+  const actions = await deck.locator('.triage-bottom button').evaluateAll(nodes => nodes.map(el => {
+    const {width,height,top} = el.getBoundingClientRect();
+    return {width,height,top,fits:el.scrollWidth <= el.clientWidth + 1};
+  }));
+  assert.equal(actions.length, 3);
+  for (const action of actions) {
+    assert.ok(action.fits && action.height >= 54 && action.top === actions[0].top);
+    assert.ok(Math.abs(action.width-actions[0].width) <= 1 && action.height === actions[0].height);
+  }
+  await control(deck, 'close').click();
+  await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
+  await page.setViewportSize(originalSize);
+}
+
 async function hold(page, button, milliseconds) {
   await button.scrollIntoViewIfNeeded();
   const rect = await button.boundingBox();
@@ -142,6 +164,7 @@ async function scenario(browser, engine, mobile) {
     await focusTimer(page, id);
 
     await control(page, 'nav', 'all').click();
+    if (mobile) await checkNarrowTriage(page);
     await control(page, 'task', id).click();
     const detail = page.locator('form[data-form=detail]:visible');
     assert.equal(await detail.locator('[name=title]').inputValue(), title);

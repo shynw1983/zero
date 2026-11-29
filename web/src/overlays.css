@@ -61,6 +61,7 @@
 .triage-bottom {align-items:stretch;gap:8px;padding:2px 0 16px;}
 @container (max-width:22.5em) {.triage-bottom button .icon{display:none;}}
 .triage-bottom button {flex:1;min-width:0;min-height:54px;padding:4px 8px;gap:6px;border-radius:999px;font-size:.875rem;text-align:center;}
+.triage-bottom button span {min-width:0;hyphens:auto;overflow-wrap:anywhere;}
 .triage-bottom button .icon {width:18px;height:18px;flex:none;}
 .triage-bottom .triage-today {color:var(--on-accent);background:var(--accent);border-color:var(--accent);}
 .triage-bottom .triage-skip {border-color:color-mix(in srgb,var(--secondary,var(--muted)) 55%,transparent);}

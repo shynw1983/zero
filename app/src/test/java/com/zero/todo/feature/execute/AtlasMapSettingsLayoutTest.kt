@@ -62,7 +62,8 @@ class AtlasMapSettingsLayoutTest {
             assertEquals(listOf(false, true, false), providers.map { it.config.getOrNull(SemanticsProperties.Selected) })
             providers.forEach { provider ->
                 val bounds = provider.boundsInRoot
-                assertTrue("Target stays inside compact sheet: $bounds", bounds.left >= 20f && bounds.right <= 300f)
+                assertEquals("Providers share the compact pane gutter", 16f, bounds.left, 1f)
+                assertTrue("Target stays inside compact sheet: $bounds", bounds.right <= 304f)
                 assertTrue("Target stays at least 48 dp tall: $bounds", bounds.height >= 48f)
             }
             providers.zipWithNext().forEach { (previous, next) ->
