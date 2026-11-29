@@ -86,7 +86,7 @@
 * [x] **v2.23.0 操作与设置**：永久删除前确认实际整棵任务树，切换专注时保护进度；支持读屏或键盘完成任务及移动目录、桌面 10 秒撤销。ATLAS 显示导航目的应用，地图选点预览半径；全局设置分组，AI 和 WebDAV 凭据可先测试再保存。
 
 ## 4. 当前进度与待解决问题
-* **当前进度**：v2.23.0 / code 68 正在完成回归和发布核验。Room 8、备份 v7。
+* **当前进度**：v2.23.0 / code 68 已核对五个日语原生渲染场景，320dp 外屏 160% 字号与 700dp 双栏的关键布局已加入回归。正在完成签名发布核验。Room 8、备份 v7。
 * **发布记录**：应用标签 `v2.22.1` 指向 `757fb63`，ARM64 为 73,166,094 字节，通用版为 164,960,925 字节。App Labs 生产部署来自 `shynw1983/app-hub` 的 `dd0fc00`，Vercel 状态 `READY`。GitHub 和门户的 SHA-256 均已核对，两个公网链接均可下载。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.22.1) · [App Labs](https://app-hub-eight-flax.vercel.app)
 * **当前涉及的核心文件**：
   * 本轮界面：`feature/tasklist/{TaskListPane,VaultReviewDialogs,QuickInputCapsule}.kt`、`feature/taskdetail/TaskDetailPane.kt`、`feature/calendar/CalendarPlanPicker.kt`、`feature/matrix/MatrixPane.kt`、`feature/settings/SettingsOverlay.kt`。

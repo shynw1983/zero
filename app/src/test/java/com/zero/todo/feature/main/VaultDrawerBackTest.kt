@@ -34,6 +34,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowChoreographer
 import java.time.Duration
@@ -86,22 +87,25 @@ class VaultDrawerBackTest {
         }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "ja-w320dp-h720dp-mdpi")
     fun `folder title fits beside tools on cover screen at large font scale`() =
         withVault(WindowWidthSizeClass.COMPACT, width = 320, height = 720, fontScale = 1.6f) { view, _, _ ->
             val title = view.boundsFor("新店舗")
-            assertTrue(title.width >= 70f)
+            assertTrue("Large Japanese title bounds: $title", title.width >= 70f)
             assertTrue(title.right < 220f)
         }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "ja-w700dp-h840dp-mdpi")
     fun `folded out list has a readable title and existing checklist item appears on first screen`() {
         val task = TaskItem(id = "task", title = "物件情報整理", description = "- [ ] 資料を確認")
         withVault(WindowWidthSizeClass.MEDIUM, task, width = 700, height = 840) { view, _, _ ->
-            assertTrue(view.boundsFor("新店舗").width >= 48f)
+            val title = view.boundsFor("新店舗")
+            assertTrue("Japanese folder title bounds: $title", title.width >= 48f)
             val item = view.boundsFor("資料を確認")
-            assertTrue(item.left >= 350f && item.height > 0 && item.bottom < 750f)
+            assertTrue("Checklist bounds: $item", item.left >= 350f && item.height > 0 && item.bottom < 750f)
         }
     }
 
@@ -149,12 +153,14 @@ class VaultDrawerBackTest {
                 }
             }
             activity.setContentView(view)
-            view.measure(
-                View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
-            )
-            view.layout(0, 0, width, height)
-            advanceFrames()
+            repeat(3) {
+                view.measure(
+                    View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
+                )
+                view.layout(0, 0, width, height)
+                advanceFrames(18)
+            }
             check(view, activity.onBackPressedDispatcher::onBackPressed, events)
         } finally {
             controller.pause().stop().destroy()
