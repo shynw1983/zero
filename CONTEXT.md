@@ -9,7 +9,7 @@
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **小组件候选版**：v2.23.6，206 项 Android 回归和 21 项 Web 回归通过。
+* **小组件候选版**：v2.23.6 / code 74（独立分支，尚未公开发布），206 项 Android 回归和 21 项 Web 回归通过。
 * **当前发布版本**：`v2.23.5`（`versionCode = 73`）。发布提交使用 `git rev-parse 'v2.23.5^{commit}'` 查询，当前分支 HEAD 使用 `git rev-parse --short HEAD` 查询。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
@@ -102,7 +102,7 @@
 
 **2026-11-29 交接。** 前端审查的 17 项改动已随 v2.23.0 发布，v2.23.1 统一了 ATLAS 任务选择器高度，v2.23.2 恢复了任务详情的直接编辑，v2.23.3 将优先级和时间安排移到顶部，v2.23.4 统一了详情的对齐、间距和录入行。待折叠屏真机验收。本机保留[原始设计审查](outputs/design-review-v2.22.1/ZERO-前端设计审查.html)和[五组新旧界面对照](outputs/design-review-v2.23.0/ZERO-界面对照.html)。
 
-* **小组件进度**：已在 Android 14 桌面集合渲染测试核对三种列表、跨组末项、周/月布局和单日任务。当前候选包基于 Room 8，同包名的账号内测 v2.24.0 / code 74 使用 Room 9，发布前须协调安装版本。
+* **小组件进度**：已在 Android 14 桌面集合渲染测试核对三种列表、跨组末项、周/月布局和单日任务。Chromium 和 WebKit 已通过桌面 / 手机流程及主题布局回归。通用与 ARM64 安装包位于 `/tmp/ZERO-v2.23.6-{release,arm64}.apk`，已核对原签名、ABI、16 KB 对齐及 SHA-256。当前候选包基于 Room 8，同包名的账号内测 v2.24.0 / code 74 使用 Room 9，公开发布前需确认内测安装情况和版本顺序。
 * **当前进度**：v2.23.5 / code 73 已发布。200 项 Android 测试、21 项 Web 测试及 GitHub CI 通过。生产站已完成 Chromium、WebKit 的桌面或手机流程、七档分栏和八种配色回归。本地单独覆盖四语在 320px、700px 和 160% 字号下整理翻卡。Room 8，备份 v7。[Web / iOS PWA](https://zero2do.vercel.app)
 * **Web 首发记录**：`ae896b5` 已部署到 https://zero2do.vercel.app ，正式首页与本地构建一致，Vercel 已绑定 `shynw1983/zero:main`。19 项 Web 规则回归、195 项 Android 测试通过；GitHub CI 与生产浏览器验收覆盖 Chromium 桌面/手机和 WebKit 手机视口的新增、存储、计划、专注、长按、撤销与断网重载。新版本就绪后顶栏可应用更新。
 * **Web 安卓界面移植**：`8104444` 已发布到同一域名。21 项规则回归通过，正式站点经 Chromium 与 WebKit 验证三种主题、八套配色、七种宽度及录入、计划、专注、撤销、离线恢复。本地对照报告位于 `outputs/web-android-ui/index.html`。主题回归等待选择器关闭后读取舞台，并检查在配色保存期间连按返回能退出设置。偏好写入按序执行，后台完成的保存尊重当前页面。
