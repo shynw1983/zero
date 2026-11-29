@@ -196,7 +196,7 @@ export function detail(db,t,u) {
   <div class="detailsummary">
     ${dateButton('plan',tr('plan_task_title'),detailDateValue(t.plannedDate,clockTime(t.plannedStartMinute),true))}
     ${dateButton('deadline',tr('deadline'),detailDateValue(date,time,false))}
-    <label class="summaryfield"><span>${tr('detail_estimate')}</span>${select('estimatedMinutes',estimates,t.estimatedMinutes)}</label>
+    <label class="summaryfield estimate"><span>${tr('detail_estimate')}</span><small>${esc(t.estimatedMinutes==null?tr('plan_unset'):tr('web_min',t.estimatedMinutes))}</small>${select('estimatedMinutes',estimates,t.estimatedMinutes,`aria-label="${esc(tr('detail_estimate'))}"`)}</label>
   </div>
   <div class="dateeditor" data-date-editor="plan" hidden><div class="pair">${formLabel(tr('plan_date_label'),input('plannedDate',t.plannedDate,'date'))}${formLabel(tr('plan_start_time_label'),input('plannedTime',clockTime(t.plannedStartMinute),'time'))}</div></div>
   <div class="dateeditor" data-date-editor="deadline" hidden><div class="pair">${formLabel(tr('detail_date_only'),input('due',date,'date'))}${formLabel(tr('web_time'),input('dueTime',time,'time'))}</div></div>
@@ -205,8 +205,13 @@ export function detail(db,t,u) {
   ${db.taskAttachments.filter(a=>a.taskId===t.id).map(a=>`<img class="attachment" alt="${esc(tr('ai_capture_image_attached'))}" src="data:image/jpeg;base64,${esc(a.jpeg)}">`).join('')}
   </section>
   <section class="contentblock"><div class="stepheading"><label for="step-${esc(t.id)}">${tr('now_first_step_label')}</label>${btn('breakdown',tr('detail_ai_breakdown_btn'),{id:t.id})}</div>${input('firstStep',t.firstStep,'text',`id="step-${esc(t.id)}"`)}</section>
-  <section class="contentblock"><h3>${tr('detail_checklist_title')} <small>${checks.filter(c=>c.done).length} / ${checks.length}</small></h3>${checks.map(c=>`<label class="checkline"><input type="checkbox" data-check="${c.index}" data-id="${esc(t.id)}" ${c.done?'checked':''}><span>${esc(c.label)}</span></label>`).join('')}${formLabel(tr('detail_add_checklist_item'),input('newCheck'))}</section>
-  <section class="contentblock"><h3>${tr('detail_subtasks')} <small>${subs.filter(s=>s.isCompleted).length} / ${subs.length}</small></h3>${subs.map(s=>taskRow(s,db,u)).join('')}${btn('child',tr('cd_add_nested_subtask'),{art:'plus',id:t.id})}</section>
+  <section class="contentblock">
+    <h3>${tr('detail_checklist_title')} <small>${checks.filter(c=>c.done).length} / ${checks.length}</small></h3>
+    ${checks.length?`<div class="detailchecks">${checks.map(c=>`<label class="checkline"><input type="checkbox" data-check="${c.index}" data-id="${esc(t.id)}" ${c.done?'checked':''}><span>${esc(c.label)}</span></label>`).join('')}</div>`:''}
+    <div class="detailadd">${input('newCheck','','text',`aria-label="${esc(tr('detail_add_checklist_item'))}" placeholder="${esc(tr('detail_add_checklist_item'))}"`)}
+      ${btn('addcheck',tr('detail_add_checklist_item'),{art:'plus',only:true,id:t.id,attr:'disabled'})}</div>
+  </section>
+  <section class="contentblock"><h3>${tr('detail_subtasks')} <small>${subs.filter(s=>s.isCompleted).length} / ${subs.length}</small></h3>${subs.map(s=>taskRow(s,db,u)).join('')}${btn('child',tr('cd_add_nested_subtask'),{art:'plus',id:t.id,cls:'childadd'})}</section>
   <div class="propertybody">
     <div data-reminder-home>${reminder}</div>
   ${formLabel(tr('detail_recurrence'),select('recurrenceRule',repeat,t.recurrenceRule))}

@@ -158,8 +158,22 @@ class VaultDrawerBackTest {
                 val field = view.boundsFor(view.context.getString(label))
                 assertTrue("Schedule $field / notes $notes", field.top >= title.bottom && field.bottom <= notes.top)
             }
+            val timingCells = listOf(R.string.plan_task_title, R.string.deadline, R.string.detail_estimate).map { id ->
+                val label = view.context.getString(id)
+                nodes.single { node -> node.config.getOrNull(SemanticsActions.OnClick) != null &&
+                    node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true }.boundsInRoot
+            }
+            for ((previous, next) in timingCells.zipWithNext()) {
+                assertEquals(previous.right, next.left, 1f)
+                assertEquals(previous.width, next.width, 1f)
+                assertEquals(previous.top, next.top, 1f)
+                assertEquals(previous.bottom, next.bottom, 1f)
+            }
+            assertEquals(title.left, timingCells.first().left, 1f)
+            assertEquals(priority.right, timingCells.last().right, 1f)
             val firstStep = view.boundsFor(view.context.getString(R.string.now_first_step_label))
             assertTrue(firstStep.top >= notes.bottom)
+            assertEquals(notes.left, firstStep.left, 1f)
             System.getenv("ZERO_DETAIL_PREVIEW_PNG")?.let { path ->
                 val bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
                 view.draw(android.graphics.Canvas(bitmap))

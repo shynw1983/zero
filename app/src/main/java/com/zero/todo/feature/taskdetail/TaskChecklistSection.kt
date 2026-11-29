@@ -72,32 +72,16 @@ internal fun TaskChecklistSection(
         haptics.reorderTick()
     }
 
-    Column(
-        modifier = Modifier.fillMaxWidth().hairlineDividerTop().padding(top = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = stringResource(R.string.detail_checklist_title),
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.textMuted
-            )
-            if (items.isNotEmpty()) {
-                val checked = items.count { it.checked }
-                val description = stringResource(R.string.detail_checklist_progress, checked, items.size)
-                Text(
-                    text = stringResource(R.string.detail_checklist_count, checked, items.size),
-                    style = ZeroTheme.tabularTypography.dateCompact,
-                    color = colors.textSecondary,
-                    modifier = Modifier.semantics { contentDescription = description }
-                )
-            }
-        }
+    TaskDetailSection(stringResource(R.string.detail_checklist_title), trailing = {
+        val checked = items.count { it.checked }
+        val description = stringResource(R.string.detail_checklist_progress, checked, items.size)
+        Text(
+            text = stringResource(R.string.detail_checklist_count, checked, items.size),
+            style = ZeroTheme.tabularTypography.dateCompact,
+            color = colors.textSecondary,
+            modifier = Modifier.semantics { contentDescription = description }
+        )
+    }) {
         if (items.isNotEmpty()) {
             Column(
                 modifier = Modifier
@@ -121,30 +105,8 @@ internal fun TaskChecklistSection(
                 }
             }
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .clip(ZeroSmallShape)
-                .background(colors.surface)
-                .hairlineBorder(shape = ZeroSmallShape),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ChecklistTextInput(
-                value = draft,
-                onEdit = { draft = it },
-                placeholder = stringResource(R.string.detail_add_checklist_item),
-                onSubmit = ::add,
-                modifier = Modifier.weight(1f).padding(start = 12.dp)
-            )
-            IconButton(onClick = ::add, enabled = draft.isNotBlank(), modifier = Modifier.size(48.dp)) {
-                Icon(
-                    Icons.Rounded.Add,
-                    contentDescription = stringResource(R.string.detail_add_checklist_item),
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-        }
+        val hint = stringResource(R.string.detail_add_checklist_item)
+        TaskDetailAddRow(draft, { draft = it }, hint, hint, ::add)
     }
 
     editingLine?.let { line ->
@@ -307,6 +269,36 @@ private fun ChecklistEditDialog(initial: String, onSave: (String) -> Unit, onDis
                     Text(stringResource(R.string.action_save))
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun TaskDetailAddRow(value: String, onEdit: (String) -> Unit, placeholder: String, actionLabel: String, onSubmit: () -> Unit) {
+    val colors = ZeroTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(ZeroSmallShape)
+            .background(colors.surface)
+            .hairlineBorder(shape = ZeroSmallShape),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        ChecklistTextInput(
+            value = value,
+            onEdit = onEdit,
+            placeholder = placeholder,
+            onSubmit = onSubmit,
+            modifier = Modifier.weight(1f).padding(start = 12.dp)
+        )
+        IconButton(onClick = onSubmit, enabled = value.isNotBlank(), modifier = Modifier.size(48.dp)) {
+            Icon(
+                Icons.Rounded.Add,
+                contentDescription = actionLabel,
+                tint = if (value.isBlank()) colors.textMuted else colors.accent,
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }

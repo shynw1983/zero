@@ -16,6 +16,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -52,9 +53,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -546,8 +545,8 @@ fun TaskDetailPane(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             if (parentTask != null) {
                 TextButton(onClick = { onOpenRelatedTask(parentTask.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -612,10 +611,7 @@ fun TaskDetailPane(
 
             var editingDeadline by rememberSaveable(task.id) { mutableStateOf(false) }
             val checks = remember(descriptionDraft) { markdownChecklistItems(descriptionDraft) }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
+            TaskTimingGrid {
                 TaskPlanRow(
                     plannedDate = plannedDate,
                     startMinute = task.plannedStartMinute,
@@ -872,81 +868,30 @@ fun TaskDetailPane(
                 TaskDeadlineReminder(task, defaultAllDayReminderMinutes, zoneId) { applyReminderWithPermission(task, it) }
             }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .hairlineDividerTop()
-                    .padding(top = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.detail_markdown_notes),
-                        style = tabular.dateCompact,
-                        color = colors.textMuted
-                    )
-                    if (descriptionDraft.isNotBlank() || markdownPreviewMode) {
-                        Row(
-                            modifier = Modifier
-                                .clip(ZeroSmallShape)
-                                .background(colors.surface)
-                                .hairlineBorder(shape = ZeroSmallShape)
-                                .padding(2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            ModeSegmentChip(
-                                label = stringResource(R.string.detail_mode_edit),
-                                selected = !markdownPreviewMode,
-                                onClick = { markdownPreviewMode = false },
-                                minHeight = 44.dp
-                            )
-                            ModeSegmentChip(
-                                label = stringResource(R.string.detail_mode_preview),
-                                selected = markdownPreviewMode,
-                                onClick = { markdownPreviewMode = true },
-                                minHeight = 44.dp
-                            )
+            TaskDetailSection(stringResource(R.string.detail_markdown_notes), trailing = {
+                if (descriptionDraft.isNotBlank() || markdownPreviewMode) {
+                    Row {
+                        ModeSegmentChip(stringResource(R.string.detail_mode_edit), !markdownPreviewMode, 44.dp) {
+                            markdownPreviewMode = false
+                        }
+                        ModeSegmentChip(stringResource(R.string.detail_mode_preview), markdownPreviewMode, 44.dp) {
+                            markdownPreviewMode = true
                         }
                     }
                 }
-
+            }) {
                 if (!markdownPreviewMode) {
                     MarkdownNoteLinkRows(
                         links = remember(descriptionDraft) { markdownNoteLinks(descriptionDraft) },
                         onOpenLink = ::openNoteLink
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(ZeroCardShape)
-                        .background(colors.surface)
-                        .hairlineBorder(shape = ZeroCardShape)
-                        .padding(12.dp)
-                ) {
-                    if (markdownPreviewMode) {
+                if (markdownPreviewMode) {
+                    Box(modifier = Modifier.detailInputSurface(), contentAlignment = Alignment.CenterStart) {
                         ZeroMarkdownPreview(markdown = descriptionDraft, onOpenLink = ::openNoteLink)
-                    } else {
-                        if (descriptionDraft.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.detail_note_hint),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.textMuted
-                            )
-                        }
-                        BasicTextField(
-                            value = descriptionDraft,
-                            onValueChange = ::updateDescription,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
-                            cursorBrush = SolidColor(colors.accent),
-                            minLines = 1,
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     }
+                } else {
+                    DetailTextInput(descriptionDraft, stringResource(R.string.detail_note_hint), onValueChange = ::updateDescription)
                 }
             }
 
@@ -968,80 +913,22 @@ fun TaskDetailPane(
             var firstStepDraft by rememberSaveable(task.id, task.firstStep) {
                 mutableStateOf(task.firstStep.orEmpty())
             }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(ZeroCardShape)
-                    .background(colors.surface)
-                    .hairlineBorder(shape = ZeroCardShape)
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
+            TaskDetailSection(stringResource(R.string.now_first_step_label), trailing = {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier.heightIn(min = 44.dp).clip(ZeroSmallShape).clickable(role = Role.Button) {
+                        haptics.reorderTick()
+                        onOpenAiBreakdown(task)
+                    }.padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
-                        text = stringResource(R.string.now_first_step_label),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.textMuted
-                    )
-                    Row(
-                        modifier = Modifier
-                            .height(28.dp)
-                            .clip(ZeroSmallShape)
-                            .background(colors.accentSubtle)
-                            .hairlineBorder(shape = ZeroSmallShape, color = colors.accent.copy(alpha = 0.55f))
-                            .clickable {
-                                haptics.reorderTick()
-                                onOpenAiBreakdown(task)
-                            }
-                            .padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            tint = colors.accent,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.detail_ai_breakdown_btn),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.accent
-                        )
-                    }
+                    Icon(Icons.Rounded.AutoAwesome, null, tint = colors.accent, modifier = Modifier.size(14.dp))
+                    Text(stringResource(R.string.detail_ai_breakdown_btn), style = MaterialTheme.typography.labelMedium, color = colors.accent)
                 }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 40.dp)
-                        .clip(ZeroSmallShape)
-                        .background(colors.background)
-                        .hairlineBorder(shape = ZeroSmallShape)
-                        .padding(horizontal = 10.dp, vertical = 10.dp),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    if (firstStepDraft.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.now_first_step_placeholder),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textMuted
-                        )
-                    }
-                    BasicTextField(
-                        value = firstStepDraft,
-                        onValueChange = { updated ->
-                            firstStepDraft = updated.take(36)
-                            onUpdateFirstStep(task, firstStepDraft.trim().ifBlank { null })
-                        },
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodySmall.copy(color = colors.textPrimary),
-                        cursorBrush = SolidColor(colors.accent),
-                        modifier = Modifier.fillMaxWidth()
-                    )
+            }) {
+                DetailTextInput(firstStepDraft, stringResource(R.string.now_first_step_placeholder), singleLine = true) { updated ->
+                    firstStepDraft = updated.take(36)
+                    onUpdateFirstStep(task, firstStepDraft.trim().ifBlank { null })
                 }
             }
 
@@ -1056,31 +943,13 @@ fun TaskDetailPane(
             )
 
             // Related tasks open the same detail editor at every depth.
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .hairlineDividerTop()
-                    .padding(top = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.detail_subtasks),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.textMuted
-                    )
-                    val doneSub = flattenedSubtasks.count { it.task.isCompleted }
-                    Text(
-                        text = "$doneSub/${flattenedSubtasks.size}",
-                        style = tabular.counter,
-                        color = colors.textSecondary
-                    )
-                }
-
+            TaskDetailSection(stringResource(R.string.detail_subtasks), trailing = {
+                val done = flattenedSubtasks.count { it.task.isCompleted }
+                Text(
+                    stringResource(R.string.detail_checklist_count, done, flattenedSubtasks.size),
+                    style = tabular.dateCompact, color = colors.textSecondary
+                )
+            }) {
                 flattenedSubtasks.forEach { entry ->
                     val sub = entry.task
                     val indent = (entry.depth.coerceAtMost(ZeroDimens.MaxVisibleTreeDepth) * 12).dp
@@ -1146,52 +1015,20 @@ fun TaskDetailPane(
                     }
                 }
 
-                // Add root subtask row
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(ZeroSmallShape)
-                        .background(colors.surface)
-                        .hairlineBorder(shape = ZeroSmallShape)
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        tint = colors.textMuted,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (newSubtaskDraft.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.detail_add_subtask_placeholder),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.textMuted
-                            )
-                        }
-                        BasicTextField(
-                            value = newSubtaskDraft,
-                            onValueChange = { newSubtaskDraft = it },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodySmall.copy(color = colors.textPrimary),
-                            cursorBrush = SolidColor(colors.accent),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(
-                                onDone = {
-                                    val clean = newSubtaskDraft.trim()
-                                    if (clean.isNotEmpty()) {
-                                        haptics.confirm()
-                                        onAddSubtask(task.id, clean)
-                                        newSubtaskDraft = ""
-                                    }
-                                }
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
+                fun addSubtask() {
+                    val title = newSubtaskDraft.trim()
+                    if (title.isEmpty()) return
+                    haptics.confirm()
+                    onAddSubtask(task.id, title)
+                    newSubtaskDraft = ""
                 }
+                TaskDetailAddRow(
+                    value = newSubtaskDraft,
+                    onEdit = { newSubtaskDraft = it },
+                    placeholder = stringResource(R.string.cd_add_nested_subtask),
+                    actionLabel = stringResource(R.string.cd_add_nested_subtask),
+                    onSubmit = ::addSubtask
+                )
             }
 
             if (!editingDeadline) {
@@ -1199,43 +1036,13 @@ fun TaskDetailPane(
             }
 
             // Recurrence Rule (RRULE) Section
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(ZeroCardShape)
-                    .background(colors.surface)
-                    .hairlineBorder(shape = ZeroCardShape)
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Repeat,
-                            contentDescription = null,
-                            tint = if (task.recurrenceRule != null) colors.accent else colors.textMuted,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.detail_recurrence),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.textSecondary
-                        )
-                    }
-                    Text(
-                        text = RecurrenceRule.formatLabel(task.recurrenceRule, activeLocale),
-                        style = tabular.dateCompact,
-                        color = if (task.recurrenceRule != null) colors.accent else colors.textMuted
-                    )
-                }
-
+            TaskDetailSection(stringResource(R.string.detail_recurrence), trailing = {
+                Text(
+                    RecurrenceRule.formatLabel(task.recurrenceRule, activeLocale),
+                    style = tabular.dateCompact,
+                    color = if (task.recurrenceRule != null) colors.accent else colors.textMuted
+                )
+            }) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1334,18 +1141,7 @@ fun TaskDetailPane(
             }
 
             // Tags Section
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .hairlineDividerTop()
-                    .padding(top = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.detail_tags),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.textMuted
-                )
+            TaskDetailSection(stringResource(R.string.detail_tags)) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1677,14 +1473,14 @@ private fun QuickDateOptionTile(
 private fun ModeSegmentChip(
     label: String,
     selected: Boolean,
-    minHeight: Dp = 0.dp,
+    minHeight: Dp = 44.dp,
     onClick: () -> Unit
 ) {
     val colors = ZeroTheme.colors
     Box(
         modifier = Modifier
             .clip(ZeroSmallShape)
-            .background(if (selected) colors.surfaceElevated else colors.background)
+            .then(if (selected) Modifier.hairlineDividerBottom(color = colors.accent) else Modifier)
             .clickable(onClick = onClick)
             .heightIn(min = minHeight)
             .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -1758,43 +1554,11 @@ private fun TaskDeadlineReminder(
         val presetOffsets = listOf(0L, 5L * 60_000L, 15L * 60_000L, 60L * 60_000L, 24L * 60L * 60_000L)
         val isCustomSelected = task.reminderAt != null && activeOffset !in presetOffsets
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .hairlineDividerTop()
-                .padding(top = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.NotificationsActive,
-                        contentDescription = null,
-                        tint = if (task.reminderAt != null) colors.accent else colors.textMuted,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.detail_reminder),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.textSecondary
-                    )
-                }
-                if (reminderTimeText != null) {
-                    Text(
-                        text = reminderTimeText,
-                        style = tabular.dateCompact,
-                        color = colors.accent
-                    )
-                }
+        TaskDetailSection(stringResource(R.string.detail_reminder), trailing = {
+            if (reminderTimeText != null) {
+                Text(reminderTimeText, style = tabular.dateCompact, color = colors.accent)
             }
-
+        }) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1897,8 +1661,6 @@ private fun TaskPriorityMenu(priority: TaskPriority, onSelect: (TaskPriority) ->
                 .widthIn(min = 48.dp, max = 120.dp)
                 .heightIn(min = 48.dp)
                 .clip(ZeroSmallShape)
-                .background(colors.surface)
-                .hairlineBorder(shape = ZeroSmallShape)
                 .clickable(role = Role.Button) { open = true }
                 .semantics { contentDescription = "$label, $value" }
                 .padding(horizontal = 8.dp),
@@ -1928,7 +1690,7 @@ private fun TaskPriorityMenu(priority: TaskPriority, onSelect: (TaskPriority) ->
 private fun TaskEffortMenu(minutes: Int?, onSelect: (Int?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val value = minutes?.let { stringResource(R.string.web_min, it) } ?: stringResource(R.string.plan_unset)
-    Box {
+    Box(propagateMinConstraints = true) {
         TaskSummaryField(stringResource(R.string.detail_estimate), value, minutes != null) { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             EffortTier.entries.forEach { tier ->
@@ -1946,4 +1708,50 @@ private fun TaskEffortMenu(minutes: Int?, onSelect: (Int?) -> Unit) {
             }
         }
     }
+}
+
+@Composable
+internal fun TaskDetailSection(
+    title: String,
+    trailing: @Composable () -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth().hairlineDividerTop()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = ZeroTheme.colors.textSecondary)
+            trailing()
+        }
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    }
+}
+
+@Composable
+private fun Modifier.detailInputSurface(): Modifier = fillMaxWidth()
+    .heightIn(min = 48.dp)
+    .clip(ZeroSmallShape)
+    .background(ZeroTheme.colors.surface)
+    .hairlineBorder(shape = ZeroSmallShape)
+    .padding(horizontal = 12.dp, vertical = 8.dp)
+
+@Composable
+private fun DetailTextInput(value: String, hint: String, singleLine: Boolean = false, onValueChange: (String) -> Unit) {
+    val colors = ZeroTheme.colors
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = singleLine,
+        textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
+        cursorBrush = SolidColor(colors.accent),
+        modifier = Modifier.fillMaxWidth(),
+        decorationBox = { input ->
+            Box(modifier = Modifier.detailInputSurface(), contentAlignment = Alignment.CenterStart) {
+                if (value.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
+                input()
+            }
+        }
+    )
 }

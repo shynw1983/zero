@@ -359,6 +359,13 @@ async function action(key,id,el) {
     case 'quickplan':u.quickPlan=u.quickPlan===id?'':id;render();root.querySelector('form[data-form=quick] [name=title]')?.focus();break;
     case 'expandgroup':{const [type,gid]=splitGroup(id);await change(s=>{const group=s.backup[type==='folder'?'folders':'tags'].find(r=>r.id===gid);group.isExpanded=group.isExpanded===false;group.updatedAt=Date.now();});break;}
     case 'task':if(['review','rowoptions'].includes(modalKey))closeModal();openTask(id);break;
+    case 'addcheck':{
+      const scroll=el.closest('.detailbody').scrollTop;
+      openTask(id);
+      const editor=(modal.open?modal:root).querySelector('form[data-form=detail]');
+      editor.querySelector('.detailbody').scrollTop=scroll;
+      editor.elements.newCheck.focus({preventScroll:true});
+      break;}
     case 'folderpick':{const field=el.closest('form')?.elements.folderId;if(field)field.focus();break;}
     case 'monoactions':dialog('monoactions',tr('cd_task_actions'),executionTaskActions(bracketState(id)),id);break;
     case 'execselect':u.executionFocus=id;render();break;
@@ -650,6 +657,8 @@ document.addEventListener('change',guarded(async e=>{
     const plan=el.name.startsWith('planned'), fields=detailForm.elements;
     detailForm.querySelector(`[data-edit-date="${plan?'plan':'deadline'}"] small`).textContent=
       detailDateValue((plan?fields.plannedDate:fields.due).value,(plan?fields.plannedTime:fields.dueTime).value,plan);
+  } else if(detailForm && el.name==='estimatedMinutes'){
+    el.parentElement.querySelector('small').textContent=el.selectedOptions[0].text;
   } else if(detailForm && el.name==='priority'){
     el.parentElement.dataset.priority=el.value;
     el.previousElementSibling.textContent=el.value==='4'?tr('detail_priority'):el.selectedOptions[0].text;
@@ -674,6 +683,7 @@ document.addEventListener('input',e=>{
   const quick=e.target.closest('form[data-form=quick]');
   if(quick && e.target.name==='title'){u.quickText=e.target.value;quick.dataset.filled=String(!!u.quickText.trim());}
   const edit=e.target.closest('form[data-form=detail]');if(edit)edit.dataset.dirty='true';
+  if(edit && e.target.name==='newCheck') edit.querySelector('[data-action=addcheck]').disabled=!e.target.value.trim();
   if(e.target.name==='search') {
     u.search=e.target.value;
     const caret=e.target.selectionStart;render();
@@ -682,6 +692,11 @@ document.addEventListener('input',e=>{
 });
 modal.addEventListener('cancel',guarded(async e=>{e.preventDefault();if(await savePendingDetail())dismissDialog();}));
 document.addEventListener('keydown',e=>{
+  if(e.key==='Enter' && !e.isComposing && e.target.matches('form[data-form=detail] [name=newCheck]')){
+    e.preventDefault();
+    e.target.form.querySelector('[data-action=addcheck]').click();
+    return;
+  }
   if(e.key==='Escape' && !modal.open) {if(u.drawer){u.drawer=false;render();}else if(u.selected)guarded(async()=>{if(await savePendingDetail()){u.selected=null;render();}})();return;}
   if(!(e.ctrlKey||e.metaKey)) return;
   const key=e.key.toLowerCase(),cmd={n:['capture',''],f:['search',''],',':['settings',''],'1':['nav','inbox'],'2':['nav','today'],'3':['nav','calendar'],'4':['nav','matrix'],'5':['nav','all']}[key];

@@ -139,6 +139,27 @@ class TaskPlanRowTest {
         }
     }
 
+    @Test
+    fun `large font keeps long schedule values readable in three full width rows`() {
+        val labels = listOf("Work plan", "Deadline", "Estimate")
+        val values = listOf("December 30, 2027, 11:45 PM", "January 3, 2028", "120 min")
+        withRow(260, 1.6f, true, content = {
+            TaskTimingGrid {
+                labels.forEachIndexed { i, label -> TaskSummaryField(label, values[i], true) {} }
+            }
+        }) { _, owner ->
+            val buttons = owner.getAllSemanticsNodes(mergingEnabled = true)
+                .filter { it.config.getOrNull(SemanticsProperties.Role) == Role.Button }.sortedBy { it.boundsInRoot.top }
+            assertEquals(3, buttons.size)
+            buttons.forEachIndexed { i, button ->
+                assertEquals(listOf(labels[i], values[i]), button.config.getOrNull(SemanticsProperties.Text)?.map { it.text })
+                assertEquals(260f, button.boundsInRoot.width, 1f)
+                assertTrue(button.boundsInRoot.height >= 52f)
+                if (i > 0) assertEquals(buttons[i - 1].boundsInRoot.bottom, button.boundsInRoot.top, 1f)
+            }
+        }
+    }
+
     private fun checkProjectMonth(width: Int, fontScale: Float, belowTitle: Boolean) {
         val project = TaskItem(id = "project", title = "福岡新店の開店準備", projectStartMonth = YearMonth.of(2027, 1))
         var edits = 0

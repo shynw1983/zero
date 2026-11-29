@@ -34,6 +34,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -43,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.zero.todo.R
 import com.zero.todo.core.common.ZeroDateFormatter
+import com.zero.todo.core.designsystem.ZeroDimens
 import com.zero.todo.core.designsystem.ZeroCardShape
 import com.zero.todo.core.designsystem.ZeroSmallShape
 import com.zero.todo.core.designsystem.ZeroTheme
@@ -71,17 +76,48 @@ internal fun TaskPlanRow(
     TaskSummaryField(stringResource(R.string.plan_task_title), summary, plannedDate != null, onClick)
 }
 
+// All three controls share the tallest value's height, including when a localized date wraps.
+@Composable
+internal fun TaskTimingGrid(content: @Composable () -> Unit) {
+    val colors = ZeroTheme.colors
+    val minimumGridWidth = 252.dp
+    Layout(
+        content = content,
+        modifier = Modifier.fillMaxWidth().clip(ZeroCardShape).background(colors.surface)
+            .hairlineBorder(shape = ZeroCardShape)
+            .drawWithContent {
+                drawContent()
+                val stacked = size.width < minimumGridWidth.toPx() * fontScale
+                for (i in 1..2) {
+                    val x = size.width * i / 3
+                    val y = size.height * i / 3
+                    val start = if (stacked) Offset(0f, y) else Offset(x, 0f)
+                    val end = if (stacked) Offset(size.width, y) else Offset(x, size.height)
+                    drawLine(colors.hairlineBorder, start, end, ZeroDimens.HairlineWidth.toPx())
+                }
+            }
+    ) { cells, constraints ->
+        val width = constraints.maxWidth
+        val stacked = width < minimumGridWidth.toPx() * fontScale
+        val columns = if (stacked) 1 else 3
+        fun cellWidth(i: Int) = width * (i % columns + 1) / columns - width * (i % columns) / columns
+        val height = cells.mapIndexed { i, cell -> cell.maxIntrinsicHeight(cellWidth(i)) }.max()
+        val placeables = cells.mapIndexed { i, cell -> cell.measure(Constraints.fixed(cellWidth(i), height)) }
+        layout(width, if (stacked) height * cells.size else height) {
+            placeables.forEachIndexed { i, cell -> cell.placeRelative(width * (i % columns) / columns, height * (i / columns)) }
+        }
+    }
+}
+
 @Composable
 internal fun TaskSummaryField(label: String, value: String, active: Boolean, onClick: () -> Unit) {
     val colors = ZeroTheme.colors
     Column(
         modifier = Modifier
-            .heightIn(min = 48.dp)
-            .clip(ZeroSmallShape)
-            .background(colors.surface)
-            .hairlineBorder(shape = ZeroSmallShape)
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.Center
     ) {
         Text(label, color = colors.textSecondary, style = MaterialTheme.typography.labelSmall)

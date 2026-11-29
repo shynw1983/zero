@@ -149,6 +149,30 @@ async function scenario(browser, engine, mobile) {
       assert.ok(await detail.locator(`[name="${field}"]`).isVisible(), `Direct access to ${field}`);
     }
     assert.ok(await control(detail, 'child', id).isVisible());
+    const geometry = await detail.evaluate(form => {
+      const bounds = el => {
+        const {left,right,top,bottom,width,height} = el.getBoundingClientRect();
+        return {left,right,top,bottom,width,height};
+      };
+      return {
+        timing: [...form.querySelectorAll('.summaryfield')].map(bounds),
+        heading: bounds(form.querySelector('.detailheading')),
+        tray: bounds(form.querySelector('.detailsummary')),
+        sections: [...form.querySelectorAll('.contentblock')].map(bounds),
+      };
+    });
+    const [planCell, deadlineCell, estimateCell] = geometry.timing;
+    assert.equal(geometry.tray.left, geometry.heading.left);
+    assert.equal(geometry.tray.right, geometry.heading.right);
+    assert.ok(Math.abs(planCell.right - deadlineCell.left) <= 0.1 && Math.abs(deadlineCell.right - estimateCell.left) <= 0.1);
+    for (const cell of [deadlineCell, estimateCell]) {
+      assert.ok(Math.abs(planCell.width - cell.width) <= 1 && planCell.top === cell.top && planCell.bottom === cell.bottom);
+    }
+    assert.ok(planCell.height >= 48);
+    for (const section of geometry.sections) assert.equal(section.left, geometry.heading.left);
+    await detail.locator('[name=newCheck]').fill('Check the invoice');
+    await control(detail, 'addcheck', id).click();
+    await detail.locator('.detailchecks .checkline').filter({hasText:'Check the invoice'}).waitFor();
     await detail.locator('[name=description]').fill('Notes from the store');
     const plan = '2031-10-03';
     const priority = detail.locator('[name=priority]');
