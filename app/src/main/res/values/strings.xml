@@ -2,8 +2,8 @@
     <string name="app_name">ZERO</string>
 
     <!-- Widgets -->
-    <string name="widget_today_label">ZERO · Today</string>
-    <string name="widget_today_description">Minimalist dark Today task list with quick check-off</string>
+    <string name="widget_today_label">ZERO · Tasks</string>
+    <string name="widget_today_description">Scrollable task lists, weekly agenda and a resizable month calendar</string>
     <string name="widget_quick_capture_label">ZERO · Quick Capture</string>
     <string name="widget_quick_capture_description">1x1 home capsule to open Inbox quick capture instantly</string>
     <string name="widget_today_header">ZERO · Today</string>
@@ -385,6 +385,18 @@
     <string name="widget_filter_all">All Active</string>
     <string name="widget_filter_folder">Folder</string>
     <string name="widget_filter_tag">Tag</string>
+    <string name="widget_previous_tasks">Previous tasks</string>
+    <string name="widget_next_tasks">More tasks</string>
+    <string name="widget_week">Weekly agenda</string>
+    <string name="widget_week_desc">Browse seven days and tap a date to see its tasks.</string>
+    <string name="widget_calendar">Adaptive calendar</string>
+    <string name="widget_calendar_desc">Shows a weekly agenda. Enlarge the widget for a month grid.</string>
+    <string name="widget_month">Month</string>
+    <string name="widget_day_empty">No scheduled tasks</string>
+    <string name="widget_date_count">%1$s · %2$d tasks</string>
+    <string name="widget_mark_done">Complete %1$s</string>
+    <string name="widget_minutes">%1$d min</string>
+    <string name="widget_event_time">%1$s %2$s</string>
     <string name="widget_view_list">Standard List</string>
     <string name="widget_view_list_desc">Clean cards with time &amp; one-tap complete</string>
     <string name="widget_view_compact">Compact Density</string>

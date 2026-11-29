@@ -2,8 +2,8 @@
     <string name="app_name">ZERO</string>
 
     <!-- Widgets -->
-    <string name="widget_today_label">ZERO · 오늘 할 일</string>
-    <string name="widget_today_description">미니멀 다크 오늘 할 일 목록과 빠른 완료</string>
+    <string name="widget_today_label">ZERO · 할 일</string>
+    <string name="widget_today_description">스크롤 가능한 할 일 목록, 주간 일정 및 크기에 따라 바뀌는 월간 달력</string>
     <string name="widget_quick_capture_label">ZERO · 빠른 입력</string>
     <string name="widget_quick_capture_description">1x1 캡슐로 받은함 빠른 입력을 즉시 열기</string>
     <string name="widget_today_header">ZERO · 오늘</string>
@@ -385,6 +385,18 @@
     <string name="widget_filter_all">전체 할 일</string>
     <string name="widget_filter_folder">폴더 지정</string>
     <string name="widget_filter_tag">태그 지정</string>
+    <string name="widget_previous_tasks">이전 할 일</string>
+    <string name="widget_next_tasks">다음 할 일</string>
+    <string name="widget_week">주간 일정</string>
+    <string name="widget_week_desc">한 주의 일정을 확인하고 날짜를 눌러 그날의 할 일을 볼 수 있어요.</string>
+    <string name="widget_calendar">크기 맞춤 달력</string>
+    <string name="widget_calendar_desc">기본으로 주간 일정을 표시하며 위젯을 키우면 월간 달력으로 바뀌어요.</string>
+    <string name="widget_month">월간 달력</string>
+    <string name="widget_day_empty">예정된 할 일 없음</string>
+    <string name="widget_date_count">%1$s · 할 일 %2$d개</string>
+    <string name="widget_mark_done">%1$s 완료</string>
+    <string name="widget_minutes">%1$d분</string>
+    <string name="widget_event_time">%1$s %2$s</string>
     <string name="widget_view_list">목록 보기</string>
     <string name="widget_view_list_desc">시간 정보와 원탭 완료 카드</string>
     <string name="widget_view_compact">컴팩트 밀도</string>

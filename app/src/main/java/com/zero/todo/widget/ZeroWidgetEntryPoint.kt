@@ -17,6 +17,7 @@ import dagger.hilt.components.SingletonComponent
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface ZeroWidgetEntryPoint {
+    fun database(): com.zero.todo.data.local.ZeroDatabase
     fun taskDao(): TaskDao
     fun folderDao(): FolderDao
     fun tagDao(): TagDao

@@ -128,7 +128,7 @@ object WidgetTaskQueryEngine {
                     }
 
                     WidgetFilterScope.ALL_ACTIVE -> {
-                        t.parentTaskId == null && (config.showCompleted || !t.isCompleted)
+                        (config.viewMode.isCalendar || t.parentTaskId == null) && (config.showCompleted || !t.isCompleted)
                     }
 
                     WidgetFilterScope.FOLDER -> {

@@ -2,8 +2,8 @@
     <string name="app_name">ZERO</string>
 
     <!-- Widgets -->
-    <string name="widget_today_label">ZERO · 今日のタスク</string>
-    <string name="widget_today_description">ミニマルなダークテーマの今日のタスク一覧とワンタップ完了</string>
+    <string name="widget_today_label">ZERO · タスク</string>
+    <string name="widget_today_description">スクロールできるタスクリスト、週間予定、サイズに応じた月間カレンダー</string>
     <string name="widget_quick_capture_label">ZERO · クイック入力</string>
     <string name="widget_quick_capture_description">1x1 カプセルから受信箱の高速入力へ直接アクセス</string>
     <string name="widget_today_header">ZERO · 今日</string>
@@ -385,6 +385,18 @@
     <string name="widget_filter_all">すべて</string>
     <string name="widget_filter_folder">フォルダ指定</string>
     <string name="widget_filter_tag">タグ指定</string>
+    <string name="widget_previous_tasks">前のタスクを表示</string>
+    <string name="widget_next_tasks">次のタスクを表示</string>
+    <string name="widget_week">週間予定</string>
+    <string name="widget_week_desc">1週間の予定を表示します。日付をタップすると、その日のタスクを確認できます。</string>
+    <string name="widget_calendar">可変カレンダー</string>
+    <string name="widget_calendar_desc">通常は週間予定を表示し、ウィジェットを広げると月表示に切り替わります。</string>
+    <string name="widget_month">月表示</string>
+    <string name="widget_day_empty">予定はありません</string>
+    <string name="widget_date_count">%1$s · タスク%2$d件</string>
+    <string name="widget_mark_done">「%1$s」を完了</string>
+    <string name="widget_minutes">%1$d分</string>
+    <string name="widget_event_time">%1$s %2$s</string>
     <string name="widget_view_list">リスト表示</string>
     <string name="widget_view_list_desc">タスクカードとワンタップ完了</string>
     <string name="widget_view_compact">コンパクト</string>

@@ -2,8 +2,8 @@
     <string name="app_name">ZERO</string>
 
     <!-- Widgets -->
-    <string name="widget_today_label">ZERO · 今日任务</string>
-    <string name="widget_today_description">极简深色今日待办清单与快捷勾选</string>
+    <string name="widget_today_label">ZERO · 任务</string>
+    <string name="widget_today_description">支持滚动的任务列表、周日程和可调整大小的月历</string>
     <string name="widget_quick_capture_label">ZERO · 极速录入</string>
     <string name="widget_quick_capture_description">1x1 桌面直达胶囊，一键打开收集箱极速录入</string>
     <string name="widget_today_header">ZERO · 今天</string>
@@ -385,6 +385,18 @@
     <string name="widget_filter_all">全部待办</string>
     <string name="widget_filter_folder">按文件夹</string>
     <string name="widget_filter_tag">按标签</string>
+    <string name="widget_previous_tasks">上一组任务</string>
+    <string name="widget_next_tasks">更多任务</string>
+    <string name="widget_week">周日程</string>
+    <string name="widget_week_desc">查看一周七天的安排，点按日期查看当天任务。</string>
+    <string name="widget_calendar">自适应日历</string>
+    <string name="widget_calendar_desc">显示周日程，拉大组件后显示月历。</string>
+    <string name="widget_month">月历</string>
+    <string name="widget_day_empty">当天没有安排</string>
+    <string name="widget_date_count">%1$s · %2$d 项任务</string>
+    <string name="widget_mark_done">完成「%1$s」</string>
+    <string name="widget_minutes">%1$d 分钟</string>
+    <string name="widget_event_time">%1$s %2$s</string>
     <string name="widget_view_list">列表视图</string>
     <string name="widget_view_list_desc">清晰卡片 · 含时间与一键完成</string>
     <string name="widget_view_compact">紧凑视图</string>

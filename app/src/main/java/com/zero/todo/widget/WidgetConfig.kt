@@ -28,7 +28,11 @@ enum class WidgetFilterScope {
 enum class WidgetViewMode {
     LIST,
     COMPACT,
-    FOCUS_NOW;
+    FOCUS_NOW,
+    WEEK,
+    CALENDAR;
+
+    val isCalendar: Boolean get() = this == WEEK || this == CALENDAR
 
     companion object {
         fun fromStorage(raw: String?): WidgetViewMode =

@@ -3,13 +3,13 @@
 > **给 AI 的强制指令**：
 > 1. **禁止全盘扫描项目**。先阅读本文件，仅根据下方列出的“当前涉及文件”按需读取代码。
 > 2. 忽略 `build/`、`app/build/`、`.gradle/`、`.kotlin/`、`.codex-attachments/` 等构建、缓存与附件目录。
-> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.23.5）。
+> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.24.1）。
 
 ---
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.23.5`（`versionCode = 73`）。发布提交使用 `git rev-parse 'v2.23.5^{commit}'` 查询，当前分支 HEAD 使用 `git rev-parse --short HEAD` 查询。
+* **当前发布版本**：`v2.24.1`（`versionCode = 75`，基于内测版 v2.24.0）。发布提交使用 `git rev-parse 'v2.24.1^{commit}'` 查询，当前分支 HEAD 使用 `git rev-parse --short HEAD` 查询。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -18,7 +18,7 @@
     --no-daemon --max-workers=4 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m"
   ```
   * v2.19.0 完整构建约 14 分钟，含 Mapbox SDK、R8 和资源压缩。发布构建使用 `--no-daemon` 和 4G 堆。
-  * 测试结果汇总：解析 `app/build/test-results/testDebugUnitTest/TEST-*.xml`（v2.23.5，`TESTS=200 ERRORS=0 FAILURES=0 SKIPPED=0`）。
+  * 测试结果汇总：解析 `app/build/test-results/testDebugUnitTest/TEST-*.xml`（v2.24.1，`TESTS=211 ERRORS=0 FAILURES=0 SKIPPED=1`）。
   * Android SDK：`/Users/wushengyin/Library/Android/sdk`。
 
 ## 2. 核心目录与关键文件（无需扫盘，直接定位）
@@ -29,7 +29,7 @@
   * `feature/main/MainViewModel.kt`（全局状态与几乎所有业务操作入口，体量很大，请按函数名定位读取）
 * **数据模型 / 状态管理**：
   * `domain/model/TaskItem.kt`（`TaskItem`、`TagItem`、`TagPlace`、`PlaceTriggerMode`、`FocusMode`）
-  * `data/local/ZeroDatabase.kt`（开发中 Room **`version = 9`**，`MIGRATION_1_2`..`MIGRATION_8_9`）
+  * `data/local/ZeroDatabase.kt`（Room **`version = 9`**，`MIGRATION_1_2`..`MIGRATION_8_9`）
   * `data/local/DatabaseModule.kt`（Hilt 注册迁移）、`data/local/entity/`（实体）、`data/repository/`（`TaskRepository(Impl)`、`EntityMappers.kt`）
   * `data/backup/ZeroBackupManager.kt`（JSON 备份 `CURRENT_SCHEMA_VERSION = 7`，支持恢复 v1–v7）
   * `data/ai/`（AI 提供方调用）、`data/preferences/`（设置存储）
@@ -42,7 +42,7 @@
   * 本地 NLP 快速输入解析：`core/nlp/`；日期/重复格式化：`core/common/`
 * **配置文件**：
   * `app/build.gradle.kts`（版本号、签名和地图 SDK。Google `MAPS_API_KEY`、可选高德 `AMAP_API_KEY` 由本地配置或环境变量提供）
-  * `app/schemas/com.zero.todo.data.local.ZeroDatabase/*.json`（Room 导出 schema，开发中最新 `9.json`）
+  * `app/schemas/com.zero.todo.data.local.ZeroDatabase/*.json`（Room 导出 schema，最新 `9.json`）
   * 资源：`app/src/main/res/values{,-zh,-ja,-ko}/strings.xml`
 * **测试**：`app/src/test/java/com/zero/todo/`（含 `LocalizationCompletenessTest`、`MainViewModelStateTest`、`core/geofence/PlaceGeofenceTest.kt`）
 
@@ -95,16 +95,19 @@
 * [x] **v2.23.4 任务详情对齐**：计划、截止和预计耗时平分整行，窄栏大字号改为纵排。备注、第一步、清单和子任务共用左右边线、分区标题和输入框尺寸，清单的加号和回车均可连续录入。
 * [x] **v2.23.5 跨页对齐**：整理库双栏共享顶栏高度，列表、日历、快录和矩阵使用 16dp 边距。日历按当前栏宽和字号分行，日期和日程可一起滚动。执行、清仓、专注及设置沿用原主题的细线、等宽数字和对齐方式。
 
+* [x] **v2.24.1 内测版桌面组件**：标准、紧凑及专注列表可滚动，周日程可点日期查看任务。自适应组件拉大后切换月历。完成与撤销绑定当前账号或访客工作区。
+
 ## 4. 当前进度与待解决问题
 
 **2026-11-29 交接。** 前端审查的 17 项改动已随 v2.23.0 发布，v2.23.1 统一了 ATLAS 任务选择器高度，v2.23.2 恢复了任务详情的直接编辑，v2.23.3 将优先级和时间安排移到顶部，v2.23.4 统一了详情的对齐、间距和录入行。待折叠屏真机验收。本机保留[原始设计审查](outputs/design-review-v2.22.1/ZERO-前端设计审查.html)和[五组新旧界面对照](outputs/design-review-v2.23.0/ZERO-界面对照.html)。
 
-* **当前进度**：v2.23.5 / code 73 已发布。200 项 Android 测试、21 项 Web 测试及 GitHub CI 通过。生产站已完成 Chromium、WebKit 的桌面或手机流程、七档分栏和八种配色回归。本地单独覆盖四语在 320px、700px 和 160% 字号下整理翻卡。Room 8，备份 v7。[Web / iOS PWA](https://zero2do.vercel.app)
+* **当前进度**：v2.24.1 / code 75 正在发布，保留 Room 9 和备份 v7。Android 210 项通过，1 项需要本机双账号服务的集成测试按条件跳过；24 项 Web 测试及本地 Chromium / WebKit 流程和布局通过。
 * **Web 首发记录**：`ae896b5` 已部署到 https://zero2do.vercel.app ，正式首页与本地构建一致，Vercel 已绑定 `shynw1983/zero:main`。19 项 Web 规则回归、195 项 Android 测试通过；GitHub CI 与生产浏览器验收覆盖 Chromium 桌面/手机和 WebKit 手机视口的新增、存储、计划、专注、长按、撤销与断网重载。新版本就绪后顶栏可应用更新。
 * **Web 安卓界面移植**：`8104444` 已发布到同一域名。21 项规则回归通过，正式站点经 Chromium 与 WebKit 验证三种主题、八套配色、七种宽度及录入、计划、专注、撤销、离线恢复。本地对照报告位于 `outputs/web-android-ui/index.html`。主题回归等待选择器关闭后读取舞台，并检查在配色保存期间连按返回能退出设置。偏好写入按序执行，后台完成的保存尊重当前页面。
-* **发布记录**：标签 `v2.23.5` 对应 `612b891`，ARM64 73,238,358 字节，通用版 165,033,189 字节。签名、16 KB 对齐、地图依赖、两包 SHA-256 与公网下载已核对。App Labs `6746130` 已上线。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.23.5) · [App Labs](https://app-hub-eight-flax.vercel.app)
-* **五人内测开发中（v2.24.0 / code 74）**：设置内的邮箱验证码、个人跨端同步、指定邮箱项目邀请、共享任务编辑和冲突恢复。本地 Supabase Auth、Mailpit 和 PostgreSQL 已验证邮箱验证码登录、同账号个人同步、邀请和成员回写，以及重试和个人计划隔离。Android 204 项及 Web 24 项测试通过，通用 Release APK 构建通过，签名与 v2.23.5 一致；已从同一账号的 iPhone 尺寸 WebKit 读到 Android Room 写入的私人任务和共享修改。Chrome、WebKit 均通过布局及离线回归。Android 切换账号会清空上个工作区的撤销、搜索、任务选择和未确认的恢复预览。内测分支为 `codex/supabase-five-user-pilot`。
+* **上次发布记录**：标签 `v2.23.5` 对应 `612b891`，ARM64 73,238,358 字节，通用版 165,033,189 字节。签名、16 KB 对齐、地图依赖、两包 SHA-256 与公网下载已核对。App Labs `6746130` 已上线。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.23.5) · [App Labs](https://app-hub-eight-flax.vercel.app)
+* **五人内测基线（v2.24.0 / code 74）**：设置内的邮箱验证码、个人跨端同步、指定邮箱项目邀请、共享任务编辑和冲突恢复。本地 Supabase Auth、Mailpit 和 PostgreSQL 已验证邮箱验证码登录、同账号个人同步、邀请和成员回写，以及重试和个人计划隔离。Android 204 项及 Web 24 项测试通过，通用 Release APK 构建通过，签名与 v2.23.5 一致；已从同一账号的 iPhone 尺寸 WebKit 读到 Android Room 写入的私人任务和共享修改。Chrome、WebKit 均通过布局及离线回归。Android 切换账号会清空上个工作区的撤销、搜索、任务选择和未确认的恢复预览。内测分支为 `codex/supabase-five-user-pilot`。
 * **当前涉及的核心文件**：
+  * 桌面日历、分页和账号绑定见 `widget/{TodayTasksWidget,WidgetCalendar,WidgetTaskPages,WidgetWorkspace,WidgetConfigActivity}.kt`；回归见 `widget/{WidgetCalendarTest,WidgetCollectionTest,WidgetWorkspaceTest}.kt`。
   * 内测配置及部署见 `cloud/`、`supabase/migrations/202611290001_zero_accounts.sql`，双账号回归见 `supabase/tests/`。Android 见 `data/cloud/`、`feature/settings/AccountSettings.kt`、`data/backup/ZeroBackupManager.kt`、`data/local/{ZeroDatabase,DatabaseModule}.kt`；Web 见 `web/src/{cloud-api,cloud-account,cloud-sync,store,app}.mjs`。开发库 Room 9 新增账号元数据，JSON 备份保持 v7。
   * 跨页布局规格见 `core/designsystem/ZeroModifiers.kt`、`web/android_theme.py`，分栏、列表和日历见 `feature/{folder,tasklist,calendar,matrix,trash}/`，执行、弹层和设置见 `feature/{execute,focus,triage,settings}/`。回归见 `VaultDrawerBackTest.kt` 和 `web/tests/theme-parity.cjs`。
   * 任务详情的分区、输入行、等宽时间栏和清单见 `feature/taskdetail/{TaskDetailPane,TaskPlanDialog,TaskChecklistSection}.kt`。网页见 `web/src/{views,app}.mjs`、`app.css`。布局和编辑回归见 `VaultDrawerBackTest.kt`、`TaskPlanRowTest.kt`、`web/tests/browser-smoke.cjs`。
@@ -156,6 +159,7 @@
   * `feature/ai/AiAssistantDialogs.kt`（AI 提取/拆解及预编辑）
   * `feature/tasklist/QuickInputCapsule.kt`（快速输入、语音识别回填）
 * **卡点 / 已知问题**：
+  * 桌面组件已覆盖 Android 14 集合渲染。待在实体启动器核对上下滑动、缩放成月历、选日与撤销。
   * 东京 Free 项目 `zero`（`uoojxnecjayvyzukqsbv`）已就绪并应用 `zero_accounts` 迁移。`cloud/supabase.properties` 已连接该项目。已核对 6 张私有表的 RLS、3 个接口的角色权限，当前登记 0/5 人。
   * 托管 Auth 已关闭公开注册，邮箱验证码已设为六位、十分钟有效。默认邮件模板只提供登录链接。控制台要求先配置自定义 SMTP 才能改为验证码邮件；首批测试邮箱和双账号实收验收待定。
   * 跨页版式使用原生 Compose 渲染和真实浏览器核对。原始截图与同尺寸对照在本机 `outputs/layout-v2.23.5/`。物理折叠、展开时的过渡和厂商输入法的可用高度仍待真机验收。
@@ -195,7 +199,7 @@
 
 ## 6. 下一步计划（新对话直接从这里开始）
 
-在东京 `zero` 中配置 Auth 邮件，登记首批测试邮箱，核对收码、同账号跨端同步及成员加入后的任务回写，再发布已配置的客户端。
+在实体启动器核对小组件滚动、周/月切换和选日。为东京 `zero` 项目登记用户指定的首批测试邮箱，验收外部收码、同账号跨端同步和项目邀请。
 
 本轮 ZERO 功能或修复完成并通过验证后，按既有流程在同一轮发布。途中用户转向新任务时，优先按新指示处理。
 
