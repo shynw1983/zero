@@ -88,6 +88,9 @@
 * [x] **v2.23.1 ATLAS 任务选择器**：单任务和多任务使用同一行高，与长按完成对齐。多任务在行内提供上一项、页码和下一项。
 
 ## 4. 当前进度与待解决问题
+
+**2026-11-29 交接。** 前端审查的 17 项改动已随 v2.23.0 发布，随后 v2.23.1 修复了 ATLAS 任务选择器高度。两次发布的应用代码均已提交，当前待办是真机验收。本机保留[原始设计审查](outputs/design-review-v2.22.1/ZERO-前端设计审查.html)和[五组新旧界面对照](outputs/design-review-v2.23.0/ZERO-界面对照.html)。
+
 * **当前进度**：v2.23.1 / code 69 已通过两项日语 320dp 地点卡布局回归，实测默认与 160% 字号下单任务、多任务和完成按钮同高 44dp。195 项测试全部通过，已发布到 GitHub 和 App Labs。Room 8、备份 v7。
 * **发布记录**：应用标签 `v2.23.1` 对应 `8d11604`；ARM64 73,212,894 字节，通用版 165,007,725 字节。两包沿用上一版签名，已验证 16 KB 对齐、地图资源及相同的应用代码。App Labs 提交 `ca6cd50` 的 Vercel 检查成功，生产目录、两包 SHA-256 和两个公网下载均已核对。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.23.1) · [App Labs](https://app-hub-eight-flax.vercel.app)
 * **当前涉及的核心文件**：
@@ -138,8 +141,7 @@
   * `feature/ai/AiAssistantDialogs.kt`（AI 提取/拆解及预编辑）
   * `feature/tasklist/QuickInputCapsule.kt`（快速输入、语音识别回填）
 * **卡点 / 已知问题**：
-  * 本轮地点任务行的实体折叠屏触感待验收。
-  * 本轮无连接的 Android 真机。实体启动器撤销、TalkBack 移动目录、输入法展开和大陆在线底图仍待实测。
+  * 发布时未连接 Android 真机。折叠屏上任务选择器的触控、桌面小组件撤销、TalkBack 移动目录、输入法展开和大陆在线底图仍待实测。
   * 地图选择、配置页和按返回回到供应商列表仍待日语折叠屏真机核对。
   * 高德原生地图、搜址、跨省和边界内外切图、Android 外部跳转待 ARM 设备和中国大陆网络验收。后台围栏监测继续使用 Google Play Services 或 Android 系统定位，选点和搜址遵循全局地图设置。
   * 备注的浏览器跳转、软键盘开启时的入口位置和清单操作待日语折叠屏真机验收。
@@ -175,8 +177,8 @@
 
 本轮 ZERO 功能或修复完成并通过验证后，按既有流程在同一轮发布。途中用户转向新任务时，优先按新指示处理。
 
-1. 先在 ATLAS 切换单任务及多任务地点，验收任务行、翻页和长按完成。再在日语折叠屏上分别验收外屏抽屉与展开双栏的系统返回手势、文件夹和标签拖动、轻振及长按菜单。
-2. 原地升级到 v2.23.1，在日语折叠屏尝试筛选后批量改期、清单首屏、桌面撤销、TalkBack 换层级，核对修改围栏半径和实际导航客户端。
+1. 优先复核截图中的 ATLAS 场景。在日语折叠屏外屏选两个都有截止日期的地点，一个有一项任务，另一个有两项。来回切换，检查选择器与完成按钮上下对齐。点标题应打开详情，点箭头应只翻页，长按完成应作用于当前显示的任务。
+2. 使用 v2.23.1 核对外屏抽屉和展开双栏的返回手势、文件夹与标签拖动和长按、筛选后批量改期、清单首屏、桌面撤销及 TalkBack 换层级。核对修改围栏半径和实际导航客户端。
 3. 在折叠屏上验收 ATLAS 的 Mapbox 卫星影像和样式切换，覆盖日夜模式、改语言、断网后重试及保持镜头。再验收 Google 夜间配色、冷启动首帧、定位晚到时居中、光晕和地点通知。
 4. 发布新版本时按流程：`app/build.gradle.kts` 递增 `versionCode`/`versionName` → 运行测试与 `assembleRelease` → 复制通用 APK 到 `/tmp/ZERO-v<VER>-release.apk` → 用 `-PzeroArm64Only=true` 另构建 `/tmp/ZERO-v<VER>-arm64.apk` → 校验两包与各自的 `shasum -a 256` → 推送 `main` → `gh release create v<VER> ... -R shynw1983/zero` 同时上传两包 → 在 `/tmp/app-hub-push` 更新 `data/apps.json`（`latestVersion`、`updatedAt`、`fileSize`、`fileName`、`downloadUrl`、`sha256`、`downloads` 的通用与 ARM64 项、`releases` 头部插入中文更新说明）→ 推送并验证 HTTP 200。
 5. 每次发布或改动数据库/架构后，同步更新本文件与 `AGENTS.md` 的版本号、数据库版本及关键文件说明。
