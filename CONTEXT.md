@@ -9,7 +9,7 @@
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.22.1`（`versionCode = 67`）。发布提交使用 `git rev-parse 'v2.22.1^{commit}'` 查询，当前分支 HEAD 使用 `git rev-parse --short HEAD` 查询。
+* **当前发布版本**：`v2.23.0`（`versionCode = 68`）。发布提交使用 `git rev-parse 'v2.23.0^{commit}'` 查询，当前分支 HEAD 使用 `git rev-parse --short HEAD` 查询。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -18,7 +18,7 @@
     --no-daemon --max-workers=4 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m"
   ```
   * v2.19.0 完整构建约 14 分钟，含 Mapbox SDK、R8 和资源压缩。发布构建使用 `--no-daemon` 和 4G 堆。
-  * 测试结果汇总：解析 `app/build/test-results/testDebugUnitTest/TEST-*.xml`（v2.22.1，`TESTS=186 ERRORS=0 FAILURES=0 SKIPPED=0`）。
+  * 测试结果汇总：解析 `app/build/test-results/testDebugUnitTest/TEST-*.xml`（v2.23.0，`TESTS=193 ERRORS=0 FAILURES=0 SKIPPED=0`）。
   * Android SDK：`/Users/wushengyin/Library/Android/sdk`。
 
 ## 2. 核心目录与关键文件（无需扫盘，直接定位）
@@ -86,8 +86,8 @@
 * [x] **v2.23.0 操作与设置**：永久删除前确认实际整棵任务树，切换专注时保护进度；支持读屏或键盘完成任务及移动目录、桌面 10 秒撤销。ATLAS 显示导航目的应用，地图选点预览半径；全局设置分组，AI 和 WebDAV 凭据可先测试再保存。
 
 ## 4. 当前进度与待解决问题
-* **当前进度**：v2.23.0 / code 68 已核对五个日语原生渲染场景，320dp 外屏 160% 字号与 700dp 双栏的关键布局已加入回归。正在完成签名发布核验。Room 8、备份 v7。
-* **发布记录**：应用标签 `v2.22.1` 指向 `757fb63`，ARM64 为 73,166,094 字节，通用版为 164,960,925 字节。App Labs 生产部署来自 `shynw1983/app-hub` 的 `dd0fc00`，Vercel 状态 `READY`。GitHub 和门户的 SHA-256 均已核对，两个公网链接均可下载。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.22.1) · [App Labs](https://app-hub-eight-flax.vercel.app)
+* **当前进度**：v2.23.0 已发布，193 项测试全部通过。另核对 5 个日语原生渲染场景，320dp 外屏 160% 字号和 700dp 双栏的标题、首屏清单布局已纳入回归。Room 8、备份 v7。
+* **发布记录**：应用标签 `v2.23.0` 对应 `6f02766`；ARM64 73,212,894 字节，通用版 165,007,725 字节。两包沿用上一版签名，已验证 16 KB 对齐、地图资源及相同的应用代码。App Labs 提交 `ae3abd8` 的 Vercel 检查成功，生产目录、两包 SHA-256 和两个公网下载均已核对。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.23.0) · [App Labs](https://app-hub-eight-flax.vercel.app)
 * **当前涉及的核心文件**：
   * 本轮界面：`feature/tasklist/{TaskListPane,VaultReviewDialogs,QuickInputCapsule}.kt`、`feature/taskdetail/TaskDetailPane.kt`、`feature/calendar/CalendarPlanPicker.kt`、`feature/matrix/MatrixPane.kt`、`feature/settings/SettingsOverlay.kt`。
   * 交互保护：`feature/trash/TrashPane.kt`、`data/repository/TaskRepositoryImpl.kt`、`feature/focus/FocusTimerController.kt`、`feature/folder/{FolderTreePanel,SidebarTreeDrag,PlaceMapPickerDialog}.kt`、`widget/TodayTasksWidget.kt`。
