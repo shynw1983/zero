@@ -106,6 +106,7 @@
 * **Web 安卓界面移植**：`8104444` 已发布到同一域名。21 项规则回归通过，正式站点经 Chromium 与 WebKit 验证三种主题、八套配色、七种宽度及录入、计划、专注、撤销、离线恢复。本地对照报告位于 `outputs/web-android-ui/index.html`。主题回归等待选择器关闭后读取舞台，并检查在配色保存期间连按返回能退出设置。偏好写入按序执行，后台完成的保存尊重当前页面。
 * **本次发布记录**：标签 `v2.24.1` 对应 `fe6c920`。ARM64 包 73,316,826 字节，通用包 165,111,657 字节。已核对升级签名、16 KB 对齐、SHA-256、内测配置与公网下载。App Labs 发布提交 `009b6d8`。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.24.1) · [App Labs](https://app-hub-eight-flax.vercel.app) · [ZERO2DO](https://zero2do.vercel.app)
 * **五人内测基线（v2.24.0 / code 74）**：设置内的邮箱验证码、个人跨端同步、指定邮箱项目邀请、共享任务编辑和冲突恢复。本地 Supabase Auth、Mailpit 和 PostgreSQL 已验证邮箱验证码登录、同账号个人同步、邀请和成员回写，以及重试和个人计划隔离。Android 204 项及 Web 24 项测试通过，通用 Release APK 构建通过，签名与 v2.23.5 一致；已从同一账号的 iPhone 尺寸 WebKit 读到 Android Room 写入的私人任务和共享修改。Chrome、WebKit 均通过布局及离线回归。Android 切换账号会清空上个工作区的撤销、搜索、任务选择和未确认的恢复预览。内测分支为 `codex/supabase-five-user-pilot`。
+* **托管验证码（2026-11-30）**：东京 `zero` 使用 Resend 通过 TLS SMTP 发信，发件人为 `ZERO <no-reply@foundr1.jp>`。专用密钥仅能从已验证的 `foundr1.jp` 发信。正式环境按仓库模板显示六位验证码，十分钟有效。两个内测地址各请求一次，Auth 均返回 HTTP 200，Resend 均记录为 `delivered`。
 * **当前涉及的核心文件**：
   * 桌面日历、分页和账号绑定见 `widget/{TodayTasksWidget,WidgetCalendar,WidgetTaskPages,WidgetWorkspace,WidgetConfigActivity}.kt`；回归见 `widget/{WidgetCalendarTest,WidgetCollectionTest,WidgetWorkspaceTest}.kt`。
   * 内测配置及部署见 `cloud/`、`supabase/migrations/202611290001_zero_accounts.sql`，双账号回归见 `supabase/tests/`。Android 见 `data/cloud/`、`feature/settings/AccountSettings.kt`、`data/backup/ZeroBackupManager.kt`、`data/local/{ZeroDatabase,DatabaseModule}.kt`；Web 见 `web/src/{cloud-api,cloud-account,cloud-sync,store,app}.mjs`。开发库 Room 9 新增账号元数据，JSON 备份保持 v7。
@@ -161,7 +162,7 @@
 * **卡点 / 已知问题**：
   * 桌面组件已覆盖 Android 14 集合渲染。待在实体启动器核对上下滑动、缩放成月历、选日与撤销。
   * 东京 Free 项目 `zero`（`uoojxnecjayvyzukqsbv`）已就绪并应用 `zero_accounts` 迁移。`cloud/supabase.properties` 已连接该项目。已核对 6 张私有表的 RLS、3 个接口的角色权限，当前登记 2/5 人，已逐一核对 Auth 账号和内测名额。
-  * 托管 Auth 已关闭公开注册，邮箱验证码已设为六位、十分钟有效。默认邮件模板只提供登录链接。控制台要求先配置自定义 SMTP 才能改为验证码邮件；两个账号均待首次收码登录。
+  * 托管 Auth 已关闭公开注册。线上验证码模板为 `supabase/templates/magic_link.html`。两个真实账号的首次客户端登录、跨端同步与邀请验收仍待确认。
   * 跨页版式使用原生 Compose 渲染和真实浏览器核对。原始截图与同尺寸对照在本机 `outputs/layout-v2.23.5/`。物理折叠、展开时的过渡和厂商输入法的可用高度仍待真机验收。
   * 日语原生双栏和手机网页的前后对照见本机 `outputs/task-detail-v2.23.4/`。实体设备的软键盘滚动和焦点待验收。
   * 界面对照采用项目保存的安卓 Compose 渲染图，iOS 自动化使用 WebKit 手机视口。iPhone 主屏安装、真实地图令牌、WebDAV/AI 账户和跨域设置仍需相应设备或服务验收。浏览器提醒及地点监测在前台运行；Android 桌面组件、后台围栏和系统日历读取依赖安卓系统。两端任务数据可通过 JSON/WebDAV 转移。
@@ -199,7 +200,7 @@
 
 ## 6. 下一步计划（新对话直接从这里开始）
 
-使用已发布的 v2.24.1 在实体启动器核对组件滚动、缩放成月历、选日与撤销。为东京 `zero` 项目配置发信服务和验证码模板，再用已登记的两个账号验收外部收码、同账号跨端同步和项目邀请。
+使用已发布的 v2.24.1 在实体启动器核对组件滚动、缩放成月历、选日与撤销。内测用户从「设置 → 账号与同步」发起登录，在第二台设备用同一邮箱核对私人任务，再用另一账号验收项目邀请与共享任务回写。
 
 本轮 ZERO 功能或修复完成并通过验证后，按既有流程在同一轮发布。途中用户转向新任务时，优先按新指示处理。
 
