@@ -1,5 +1,12 @@
 package com.zero.todo.feature.tasklist
 
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.toggleableState
@@ -367,21 +374,33 @@ fun AntiMisclickTaskCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             val completeLabel = stringResource(if (task.isCompleted) R.string.cd_reopen_task else R.string.cd_complete_task)
+            var completionFocused by remember(task.id) { mutableStateOf(false) }
+            fun activateCompletion(): Boolean {
+                if (scrollingLocked || reorderInProgress) return false
+                toggleCompleteCallback(currentTask)
+                return true
+            }
             // ZONE 1: Left 48.dp Complete Action Zone (0.3s short press with radial fill)
             Box(
                 modifier = Modifier
                     .width(ZeroDimens.CompleteHitboxWidth)
                     .height(56.dp)
                     .semantics {
+                        contentDescription = task.title
                         role = Role.Checkbox
                         toggleableState = ToggleableState(task.isCompleted)
-                        onClick(label = completeLabel) {
-                            if (scrollingLocked || reorderInProgress) false else {
-                                toggleCompleteCallback(currentTask)
-                                true
-                            }
-                        }
+                        onClick(label = completeLabel, action = ::activateCompletion)
                     }
+                    .onFocusChanged { completionFocused = it.isFocused }
+                    .onKeyEvent { event ->
+                        if (event.key != Key.Enter && event.key != Key.NumPadEnter &&
+                            event.key != Key.Spacebar && event.key != Key.DirectionCenter
+                        ) return@onKeyEvent false
+                        if (event.type == KeyEventType.KeyUp) activateCompletion()
+                        true
+                    }
+                    .focusable()
+                    .then(if (completionFocused) Modifier.hairlineBorder(ZeroSmallShape, colors.accent) else Modifier)
                     .pointerInput(task.id) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false)

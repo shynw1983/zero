@@ -521,10 +521,10 @@ private fun RunwayTimelineBlockRow(
         else -> 124.dp
     }
     val blockAlpha = when {
-        slot.isOverCapacity && isActive -> 0.86f
-        slot.isOverCapacity -> 0.42f
+        slot.isOverCapacity && isActive -> 0.95f
+        slot.isOverCapacity -> 0.88f
         isActive -> 1f
-        else -> 0.78f
+        else -> 0.95f
     }
 
     val priorityColor = when (slot.task.priority) {
@@ -654,17 +654,17 @@ private fun RunwayTimelineBlockRow(
                         val label = if (folderBadge != null) {
                             buildAnnotatedString {
                                 if (!folderBadge.prefix.isNullOrBlank()) {
-                                    withStyle(SpanStyle(color = colors.textMuted.copy(alpha = 0.60f))) {
+                                    withStyle(SpanStyle(color = colors.textMuted)) {
                                         append(folderBadge.prefix)
                                     }
                                 }
-                                withStyle(SpanStyle(color = colors.textMuted.copy(alpha = 0.90f))) {
+                                withStyle(SpanStyle(color = colors.textMuted)) {
                                     append(folderBadge.leaf)
                                 }
                             }
                         } else {
                             buildAnnotatedString {
-                                withStyle(SpanStyle(color = colors.textMuted.copy(alpha = 0.90f))) {
+                                withStyle(SpanStyle(color = colors.textMuted)) {
                                     append(folderName.orEmpty())
                                 }
                             }

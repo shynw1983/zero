@@ -61,7 +61,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -102,7 +101,7 @@ import kotlin.math.abs
 /**
  * Execution Theme 1: MONOLITH
  * Pure matte obsidian #09090B canvas with zero card borders, forms, or button clutter.
- * - Center task title floats over a Signal Orange (#FF4D00) breathing radial aura scaled by effort.
+ * - Center task title floats over a breathing radial aura in the selected accent scaled by effort.
  * - Long-press center: aura expands with linear haptics -> directly starts 2-Min Starter countdown.
  * - Horizontal swipe left/right: glides seamlessly to previous / next runway task.
  * - Tap title: opens a minimalist BottomSheet for 5m/25m/1h effort, First Tiny Step, Complete, or Defer.
@@ -603,7 +602,6 @@ fun MonolithThemeView(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(horizontal = 24.dp, vertical = 14.dp)
-                            .alpha(0.65f)
                     )
                 }
             }
