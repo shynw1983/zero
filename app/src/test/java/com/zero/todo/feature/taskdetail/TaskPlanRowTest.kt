@@ -140,6 +140,7 @@ class TaskPlanRowTest {
     }
 
     @Test
+    @Config(qualifiers = "ja-w260dp-h780dp-mdpi")
     fun `large font keeps long schedule values readable in three full width rows`() {
         val labels = listOf("Work plan", "Deadline", "Estimate")
         val values = listOf("December 30, 2027, 11:45 PM", "January 3, 2028", "120 min")
