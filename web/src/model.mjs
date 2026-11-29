@@ -1,0 +1,184 @@
+export const SCHEMA = 7;
+export function dateKey(input = Date.now()) {
+  const d = new Date(input);
+  return [d.getFullYear(), d.getMonth()+1, d.getDate()].map((n,i)=>i ? String(n).padStart(2,'0') : n).join('-');
+}
+export function localDay(offset = 0, now = Date.now()) {
+  const d = new Date(now);
+  d.setHours(0,0,0,0);
+  d.setDate(d.getDate()+offset);
+  return d;
+}
+export const emptyBackup = () => ({app:'ZERO',schemaVersion:SCHEMA,exportedAt:Date.now(),
+  tasks:[],folders:[],tags:[],tagPlaces:[],taskTagCrossRefs:[],focusSessions:[],taskAttachments:[]});
+export function newTask(title, fields = {}) {
+  const now = Date.now();
+  return {id:crypto.randomUUID(), title, description:'', parentTaskId:null, folderId:null, priority:4,
+    isCompleted:false, completedAt:null, dueDate:null, isAllDay:true, reminderAt:null, reminderDisabled:false,
+    recurrenceRule:null, recurrenceAnchor:null, plannedDate:null, plannedStartMinute:null,
+    firstStep:null, firstStepCompleted:false, estimatedMinutes:null, sortOrder:now, createdAt:now,
+    updatedAt:now, isDeleted:false, placeTriggerOverride:null, projectStartMonth:null, deferCount:0, ...fields};
+}
+export function validateBackup(input) {
+  const db = structuredClone(input);
+  const reject = () => { throw Error('backup_invalid'); };
+  if (!db || !Number.isInteger(db.schemaVersion) || db.schemaVersion<1 || db.schemaVersion>SCHEMA ||
+      ('app' in db && db.app!=='ZERO')) reject();
+  if (!('tagPlaces' in db) && db.schemaVersion<3) db.tagPlaces=[];
+  if (!('taskAttachments' in db)) db.taskAttachments=[];
+  const required = {tasks:['id','title'],folders:['id','name'],tags:['id','name'],tagPlaces:['id','tagId','label'],
+    taskTagCrossRefs:['taskId','tagId'],taskAttachments:['taskId','jpeg'],focusSessions:['id']};
+  for (const [table,fields] of Object.entries(required)) {
+    if (!Array.isArray(db[table])) reject();
+    const ids = new Set();
+    for (const row of db[table]) {
+      if (!row || fields.some(key=>typeof row[key]!=='string') || ('id' in row && (!row.id || ids.has(row.id)))) reject();
+      ids.add(row.id);
+      if (table==='tagPlaces' && (!Number.isFinite(row.latitude)||!Number.isFinite(row.longitude))) reject();
+      if (table==='taskAttachments' && (!row.jpeg || row.jpeg.length%4===1 || !/^[A-Za-z0-9+/]+={0,2}$/.test(row.jpeg))) reject();
+    }
+  }
+  for (const task of db.tasks) {
+    for(const key of ['description','folderId','parentTaskId','firstStep','recurrenceRule','plannedDate','projectStartMonth','placeTriggerOverride']){
+      if(task[key]!=null && typeof task[key]!=='string')reject();
+    }
+    for(const key of ['dueDate','reminderAt','completedAt','estimatedMinutes','plannedStartMinute','recurrenceAnchor','sortOrder','deferCount']){
+      if(task[key]!=null && !Number.isFinite(task[key]))reject();
+    }
+    for(const key of ['dueDate','completedAt','recurrenceAnchor'])if(task[key]!=null && !Number.isFinite(+new Date(task[key])))reject();
+    if(task.priority!=null && ![1,2,3,4].includes(task.priority))reject();
+    if(task.plannedDate && (!/^\d{4}-\d{2}-\d{2}$/.test(task.plannedDate) || !Number.isFinite(Date.parse(task.plannedDate))))task.plannedDate=null;
+    if(task.plannedStartMinute!=null && (!Number.isInteger(task.plannedStartMinute)||task.plannedStartMinute<0||task.plannedStartMinute>1439))task.plannedStartMinute=null;
+  }
+  const taskIds=new Set(db.tasks.map(t=>t.id)),folderIds=new Set(db.folders.map(t=>t.id)),tagIds=new Set(db.tags.map(t=>t.id));
+  for(const t of db.tasks)if(!folderIds.has(t.folderId))t.folderId=null;
+  for(const s of db.focusSessions) {
+    if(s.durationSeconds!=null && !Number.isFinite(s.durationSeconds))reject();
+    if(!taskIds.has(s.taskId))s.taskId=null;
+    s.durationSeconds??=0;
+  }
+  db.taskTagCrossRefs=db.taskTagCrossRefs.filter(r=>taskIds.has(r.taskId)&&tagIds.has(r.tagId));
+  db.taskAttachments=db.taskAttachments.filter(r=>taskIds.has(r.taskId));
+  db.tagPlaces=db.tagPlaces.filter(r=>tagIds.has(r.tagId));
+  for (const [table,parent] of [['tasks','parentTaskId'],['folders','parentId'],['tags','parentId']]) {
+    const byId = new Map(db[table].map(r=>[r.id,r])), seen = new Set();
+    for (const row of db[table]) {
+      if (!byId.has(row[parent])) row[parent]=null;
+      const path = new Set();
+      let cursor=row;
+      while (cursor && !seen.has(cursor.id)) {
+        if (path.has(cursor.id)) reject();
+        path.add(cursor.id);
+        cursor=byId.get(cursor[parent]);
+      }
+      for (const id of path) seen.add(id);
+    }
+  }
+  db.tasks=db.tasks.map(t=>newTask(t.title,{recurrenceAnchor:t.recurrenceRule ? t.dueDate ?? null : null,
+    reminderDisabled:t.dueDate!=null && t.isAllDay===false && t.reminderAt==null,...t}));
+  return Object.assign(db,{app:'ZERO',schemaVersion:SCHEMA});
+}
+export const overdue = (t, now = Date.now()) => !t.isCompleted && t.dueDate!=null &&
+  t.dueDate < (t.isAllDay===false ? +now : +localDay(0,now));
+export function runway(tasks,{now=Date.now(),temporary,skipped=[]}={}) {
+  const open=tasks.filter(t=>!t.isCompleted && !t.isDeleted), ids=new Map(open.map(t=>[t.id,t]));
+  const parents=new Set(open.map(t=>t.parentTaskId));
+  function inherit(t,prop,unset=null) {
+    while(t) {
+      if(t[prop]!=null && t[prop]!==unset) return t;
+      t=ids.get(t.parentTaskId);
+    }
+  }
+  const rows=open.filter(t=>!parents.has(t.id)).map(t=>({t,planned:inherit(t,'plannedDate')?.plannedDate===dateKey(now),
+    deadline:inherit(t,'dueDate'),priority:inherit(t,'priority',4)?.priority ?? 4}));
+  const today=rows.filter(r=>r.planned || (r.deadline && r.deadline.dueDate<+localDay(1,now)));
+  let scheduled=0,past=0;
+  for(const r of today) {
+    if(!r.planned && r.deadline && overdue(r.deadline,now)) past+=r.t.estimatedMinutes ?? 15;
+    else scheduled+=r.t.estimatedMinutes ?? 15;
+  }
+  const pool=today.length ? today : rows.filter(r=>!r.t.folderId && !r.deadline && !r.t.plannedDate);
+  const immediate=rows.find(r=>r.t.id===temporary);
+  if(immediate && !pool.includes(immediate)) pool.push(immediate);
+  const queue=pool.sort((a,b)=>Number(b===immediate)-Number(a===immediate) || skipped.indexOf(a.t.id)-skipped.indexOf(b.t.id) ||
+    Number(b.planned)-Number(a.planned) || a.priority-b.priority || (a.deadline?.dueDate ?? Infinity)-(b.deadline?.dueDate ?? Infinity) ||
+    a.t.sortOrder-b.t.sortOrder).map(r=>r.t);
+  return {queue,scheduled,overdue:past};
+}
+export function treeRows(items,id,parent='parentTaskId') {
+  const rows=[],pending=[id],seen=new Set(),byId=new Map(items.map(t=>[t.id,t])),children=new Map();
+  for(const t of items) {
+    if(!children.has(t[parent])) children.set(t[parent],[]);
+    children.get(t[parent]).push(t.id);
+  }
+  while(pending.length) {
+    const next=pending.pop();
+    if(!byId.has(next)||seen.has(next)) continue;
+    seen.add(next);
+    rows.push(byId.get(next));
+    for(const child of [...(children.get(next)??[])].reverse()) pending.push(child);
+  }
+  return rows;
+}
+function shift(stamp,days) {
+  if(stamp==null) return null;
+  const d=new Date(stamp);
+  d.setDate(d.getDate()+days);
+  return +d;
+}
+export function nextDue(rule,from,anchor,now) {
+  const parts=Object.fromEntries((rule??'').replace(/^RRULE:/i,'').toUpperCase().split(';').map(s=>s.split('=')));
+  const step=Math.max(1,parseInt(parts.INTERVAL,10)||1), d=new Date(from), a=new Date(anchor);
+  const days=(parts.BYDAY??'').split(',').map(s=>['MO','TU','WE','TH','FR','SA','SU'].indexOf(s)).filter(i=>i>=0).sort((x,y)=>x-y);
+  do {
+    if(parts.FREQ==='DAILY') d.setDate(d.getDate()+step);
+    else if(parts.FREQ==='WEEKLY') {
+      const day=(d.getDay()+6)%7, next=days.find(i=>i>day);
+      d.setDate(d.getDate()+(days.length ? (next!==undefined ? next-day : 7*step+days[0]-day) : 7*step));
+    } else if(['MONTHLY','YEARLY'].includes(parts.FREQ)) {
+      d.setDate(1);
+      if(parts.FREQ==='MONTHLY') d.setMonth(d.getMonth()+step);
+      else d.setFullYear(d.getFullYear()+step,a.getMonth(),1);
+      d.setDate(Math.min(a.getDate(),new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));
+    } else return null;
+  } while(+d<+localDay(0,now));
+  return Number.isFinite(+d) ? +d : null;
+}
+export function completeTask(db,id,now=Date.now()) {
+  const t=db.tasks.find(t=>t.id===id);
+  if(!t || t.isDeleted || t.isCompleted) return;
+  Object.assign(t,{isCompleted:true,completedAt:+now,updatedAt:+now});
+  if(!t.recurrenceRule) return;
+  const from=t.dueDate ?? +localDay(0,now), anchor=t.recurrenceAnchor ?? from;
+  const next=nextDue(t.recurrenceRule,from,anchor,now);
+  if(next==null) return;
+  const days=(Date.parse(dateKey(next))-Date.parse(dateKey(from)))/86400000, links=new Map();
+  for(const old of treeRows(db.tasks,id).filter(row=>!row.isDeleted)) {
+    const root=t===old, due=root ? next : shift(old.dueDate,days);
+    const copy=newTask(old.title,{...old,id:crypto.randomUUID(),parentTaskId:root ? old.parentTaskId : links.get(old.parentTaskId),
+      dueDate:due,reminderAt:old.reminderAt!=null && old.dueDate!=null && due!=null ? due-(old.dueDate-old.reminderAt) : shift(old.reminderAt,days),
+      recurrenceAnchor:root ? anchor : shift(old.recurrenceAnchor,days) ?? due,firstStepCompleted:false,
+      plannedDate:null,plannedStartMinute:null,projectStartMonth:null,deferCount:0,isCompleted:false,completedAt:null,createdAt:+now,updatedAt:+now});
+    links.set(old.id,copy.id);
+    db.tasks.push(copy);
+    db.taskTagCrossRefs.push(...db.taskTagCrossRefs.filter(r=>r.taskId===old.id).map(r=>({...r,taskId:copy.id})));
+  }
+}
+export const triageItems=(tasks,now=Date.now())=>tasks.filter(t=>!t.isCompleted && !t.isDeleted &&
+  !(t.plannedDate && t.plannedDate>=dateKey(now)) && (overdue(t,now) || (!t.parentTaskId && !t.folderId && t.dueDate==null))
+).sort((a,b)=>(a.dueDate ?? Infinity)-(b.dueDate ?? Infinity) || a.createdAt-b.createdAt);
+
+export function skipOccurrence(db,id,now=Date.now()) {
+  const root=db.tasks.find(t=>t.id===id);
+  if(!root||root.isCompleted||root.isDeleted||!root.recurrenceRule)return;
+  const from=root.dueDate??root.reminderAt??+localDay(0,now),anchor=root.recurrenceAnchor??from;
+  const next=nextDue(root.recurrenceRule,from,anchor,now);
+  if(next==null)return;
+  const days=(Date.parse(dateKey(next))-Date.parse(dateKey(from)))/86400000;
+  for(const t of treeRows(db.tasks,id).filter(t=>!t.isDeleted)) {
+    t.dueDate=t===root?next:shift(t.dueDate,days);
+    t.reminderAt=shift(t.reminderAt,days);t.recurrenceAnchor=t===root?anchor:shift(t.recurrenceAnchor,days);
+    if(t===root)t.deferCount=(t.deferCount??0)+1;
+    Object.assign(t,{isCompleted:false,completedAt:null,firstStepCompleted:false,updatedAt:now});
+  }
+}

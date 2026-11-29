@@ -1,0 +1,133 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {
+  completeTask, dateKey, emptyBackup, newTask, overdue, runway, validateBackup,
+} from '../src/model.mjs'
+
+// Construct local calendar times so the same examples work in Tokyo, UTC and DST zones.
+const at = (day, hour = 0, minute = 0) => new Date(2026, 10, day, hour, minute).getTime()
+const now = at(29, 13, 15)
+const task = (id, fields = {}) => newTask(id, { id, ...fields })
+const ids = tasks => tasks.map(item => item.id)
+
+test('a timed deadline becomes overdue during the local day', () => {
+  assert.equal(dateKey(new Date(at(29, 0, 1))), '2026-11-29')
+  assert.equal(overdue(task('today', { dueDate: at(29), isAllDay: true }), now), false)
+  assert.equal(overdue(task('yesterday', { dueDate: at(28), isAllDay: true }), now), true)
+  assert.equal(overdue(task('earlier', { dueDate: now - 1, isAllDay: false }), now), true)
+  assert.equal(overdue(task('on time', { dueDate: now, isAllDay: false }), now), false)
+  assert.equal(overdue(task('finished', { dueDate: at(28), isCompleted: true }), now), false)
+})
+
+test('NOW counts actionable leaves, distinguishing planned minutes from carryover', () => {
+  const tasks = [
+    task('project', { plannedDate: '2026-11-29', priority: 1, estimatedMinutes: 120 }),
+    task('leaf', { parentTaskId: 'project', estimatedMinutes: 25 }),
+    task('overdue', { dueDate: at(29, 12), isAllDay: false, estimatedMinutes: 5 }),
+    task('inbox'), task('complete', { isCompleted: true }), task('trash', { isDeleted: true }),
+  ]
+  const result = runway(tasks, { now, skipped: [] })
+  assert.deepEqual(ids(result.queue), ['leaf', 'overdue'])
+  assert.equal(result.scheduled, 25)
+  assert.equal(result.overdue, 5)
+})
+
+test('skipping rotates the queue and the undated inbox fills an otherwise empty runway', () => {
+  const tasks = [
+    task('first', { sortOrder: 1 }), task('second', { sortOrder: 2 }),
+    task('filed', { folderId: 'folder' }), task('future', { plannedDate: '2026-12-01' }),
+  ]
+  const result = runway(tasks, { now, skipped: ['first'] })
+  assert.deepEqual(ids(result.queue), ['second', 'first'])
+  assert.equal(result.scheduled, 0)
+})
+
+test('temporary NOW access preserves the chosen task’s schedule and capacity', () => {
+  const item = task('future', {
+    plannedDate: '2026-12-05', plannedStartMinute: 615, dueDate: at(36), estimatedMinutes: 60,
+  })
+  const result = runway([item], { now, temporary: item.id, skipped: [] })
+  assert.deepEqual(ids(result.queue), ['future'])
+  assert.equal(result.scheduled, 0)
+  assert.equal(result.overdue, 0)
+  assert.equal(item.plannedDate, '2026-12-05')
+  assert.equal(item.plannedStartMinute, 615)
+  assert.equal(item.dueDate, at(36))
+})
+
+test('the month-end series anchor survives February, preserving descendant and tag links', () => {
+  const db = emptyBackup()
+  const jan = new Date(2027, 0, 31, 10).getTime()
+  const feb = new Date(2027, 1, 28, 10).getTime()
+  const march = new Date(2027, 2, 31, 10).getTime()
+  db.tasks.push(task('monthly', {
+    dueDate: jan, recurrenceRule: 'FREQ=MONTHLY', recurrenceAnchor: jan, firstStep: 'Open notes',
+    isAllDay: false, reminderAt: jan - 3_600_000,
+  }), task('child', { parentTaskId: 'monthly', dueDate: jan, isCompleted: true }))
+  db.tags.push({ id: 'work', name: 'Work' })
+  db.taskTagCrossRefs.push({ taskId: 'monthly', tagId: 'work' })
+  completeTask(db, 'monthly', jan)
+  assert.equal(db.tasks.find(item => item.id === 'monthly').isCompleted, true)
+  const next = db.tasks.find(item => item.title === 'monthly' && !item.isCompleted)
+  assert.ok(next)
+  assert.equal(next.dueDate, feb)
+  assert.equal(next.recurrenceAnchor, jan)
+  assert.equal(next.reminderAt, feb - 3_600_000)
+  assert.equal(next.firstStep, 'Open notes')
+  const nextChild = db.tasks.find(item => item.parentTaskId === next.id)
+  assert.ok(nextChild)
+  assert.equal(nextChild.dueDate, feb)
+  assert.equal(nextChild.isCompleted, false)
+  assert.ok(db.taskTagCrossRefs.some(ref => ref.taskId === next.id && ref.tagId === 'work'))
+  completeTask(db, next.id, feb)
+  assert.equal(db.tasks.find(item => item.title === 'monthly' && !item.isCompleted).dueDate, march)
+})
+
+test('the earliest supported backup restores without optional arrays', () => {
+  const old = {
+    schemaVersion: 1, folders: [], tags: [], taskTagCrossRefs: [], focusSessions: [],
+    tasks: [{ id: 'old', title: 'Legacy task', dueDate: at(29), isAllDay: false }],
+  }
+  const backup = validateBackup(old)
+  assert.equal(backup.tasks[0].title, 'Legacy task')
+  assert.deepEqual(backup.tagPlaces, [])
+  assert.deepEqual(backup.taskAttachments, [])
+  assert.equal(backup.tasks[0].reminderDisabled, true)
+})
+
+test('backups preserve attachments, WGS84 places, focus history and hidden project fields', () => {
+  const db = emptyBackup()
+  db.tasks.push(task('project'), task('child', {
+    parentTaskId: 'project', projectStartMonth: '2025-09', plannedStartMinute: 925,
+    plannedDate: '2026-11-29', description: '- [x] Read brief\n- [ ] Revise draft',
+  }))
+  db.tags.push({ id: 'tag', name: 'Office', isPlaceTag: true, placeTriggerMode: 'BOTH' })
+  db.tagPlaces.push({
+    id: 'place', tagId: 'tag', label: 'Office', latitude: 35.68, longitude: 139.76, radiusMeters: 300,
+  })
+  db.taskAttachments.push({ taskId: 'child', jpeg: '/9j/2Q==' })
+  db.taskTagCrossRefs.push({ taskId: 'child', tagId: 'tag' })
+  db.focusSessions.push({
+    id: 'session', taskId: 'child', durationSeconds: 120, mode: 'TWO_MIN_STARTER', completedAt: now,
+  })
+  const restored = validateBackup(JSON.parse(JSON.stringify(db)))
+  const child = restored.tasks.find(item => item.id === 'child')
+  assert.equal(child.projectStartMonth, '2025-09')
+  assert.equal(child.plannedStartMinute, 925)
+  assert.equal(child.description, db.tasks[1].description)
+  assert.equal(restored.taskAttachments[0].jpeg, '/9j/2Q==')
+  assert.equal(restored.tagPlaces[0].longitude, 139.76)
+  assert.equal(restored.tags[0].placeTriggerMode, 'BOTH')
+  assert.equal(restored.focusSessions[0].durationSeconds, 120)
+  assert.deepEqual(restored.taskTagCrossRefs, db.taskTagCrossRefs)
+})
+
+test('incomplete, foreign and future backups are rejected', () => {
+  const backup = emptyBackup()
+  assert.equal(backup.schemaVersion, 7)
+  for (const broken of [
+    { ...backup, schemaVersion: 8 }, { ...backup, app: 'Different app' },
+    { ...backup, tasks: {} }, { ...backup, tasks: [null] }, { ...backup, tasks: [{ title: 'Missing ID' }] },
+    { ...backup, tagPlaces: null },
+  ]) assert.throws(() => validateBackup(broken))
+})

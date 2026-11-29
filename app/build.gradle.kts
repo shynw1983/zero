@@ -143,3 +143,19 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
+
+// Every Android release has a reviewed browser/iOS counterpart in the same checkout.
+val reviewedWebBaseline = rootProject.layout.projectDirectory.file("web/android-baseline")
+val androidReleaseName = android.defaultConfig.versionName
+val verifyWebReleaseBaseline by tasks.registering {
+    inputs.file(reviewedWebBaseline)
+    inputs.property("androidVersion", androidReleaseName.orEmpty())
+    doLast {
+        check(reviewedWebBaseline.asFile.readText().trim() == androidReleaseName) {
+            "Port the shared release changes and update web/android-baseline before packaging ZERO."
+        }
+    }
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    dependsOn(verifyWebReleaseBaseline)
+}

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 108 108">
+  <path d="M0,0h108v108h-108z" fill="#09090B" />
+  <path d="M54,54 m-42,0 a42,42 0 1,0 84,0 a42,42 0 1,0 -84,0" fill="#111318" />
+  <g transform="rotate(-45 54 54)">
+    <path d="M-8,34 L116,34" fill="none" stroke="#1C2029" stroke-width="0.6" />
+    <path d="M-8,74 L116,74" fill="none" stroke="#1C2029" stroke-width="0.6" />
+  </g>
+  <g transform="rotate(-45 54 54)">
+    <path d="M12.0,44.0 L28.5,44.0 L28.5,47.9 L17.6,60.1 L28.5,60.1 L28.5,64.0 L12.0,64.0 L12.0,60.1 L22.9,47.9 L12.0,47.9 Z" fill="#F4F4F5" />
+    <path d="M32.5,44.0 L47.5,44.0 L47.5,47.9 L36.6,47.9 L36.6,52.1 L45.5,52.1 L45.5,55.9 L36.6,55.9 L36.6,60.1 L47.5,60.1 L47.5,64.0 L32.5,64.0 Z" fill="#F4F4F5" />
+    <path d="M51.5,44.0 L55.6,44.0 L55.6,64.0 L51.5,64.0 Z" fill="#F4F4F5" />
+    <path d="M55.4,44.0 L60.6,44.0 A6.2,6.2 0 0,1 60.6,56.4 L55.4,56.4 L55.4,52.5 L60.6,52.5 A2.3,2.3 0 0,0 60.6,47.9 L55.4,47.9 Z" fill="#F4F4F5" />
+    <path d="M58.4,55.2 L62.8,54.8 L67.8,64.0 L63.0,64.0 Z" fill="#F4F4F5" />
+    <path d="M82.5,45.6 A8.4,8.4 0 1,1 82.49,45.6 Z" fill="none" stroke="#242933" stroke-width="4.1" />
+    <path d="M82.5,45.6 A8.4,8.4 0 1,1 74.10,54.29" fill="none" stroke="#7B9CC2" stroke-width="4.1" stroke-linecap="butt" />
+    <path d="M74.10,54.29 A8.4,8.4 0 0,1 74.28,52.25" fill="none" stroke="#E8F1FC" stroke-width="4.1" stroke-linecap="butt" />
+  </g>
+</svg>

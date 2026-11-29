@@ -1,0 +1,38 @@
+import {emptyBackup} from './model.mjs';
+const defaults = () => ({backup:emptyBackup(),prefs:{language:'system',theme:'system',accent:'slate',execution:'monolith',capacity:240},timer:null,revision:0});
+const connect = () => new Promise((resolve,reject)=>{
+  const request=indexedDB.open('zero2do',1);
+  request.onupgradeneeded=()=>request.result.createObjectStore('local');
+  request.onsuccess=()=>resolve(request.result);
+  request.onerror=()=>reject(request.error);
+});
+let connection;
+export async function read(key='workspace') {
+  const db=await (connection??=connect());
+  return new Promise((resolve,reject)=>{
+    const req=db.transaction('local').objectStore('local').get(key);
+    req.onsuccess=()=>resolve(req.result ?? (key==='workspace' ? defaults() : null));
+    req.onerror=()=>reject(req.error);
+  });
+}
+// Validate the displayed revision inside the same IndexedDB transaction as the write.
+export async function save(expected,change,{checkpoint=false}={}) {
+  const db=await (connection??=connect());
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction('local','readwrite'), store=tx.objectStore('local'), get=store.get('workspace');
+    let next,reason;
+    get.onsuccess=()=>{
+      try {
+        next=get.result ?? defaults();
+        if(next.revision!==expected) throw Error('web_conflict');
+        if(checkpoint) store.put(next.backup,'recovery');
+        change(next);
+        next.revision++;
+        store.put(next,'workspace');
+      } catch(err) {reason=err; tx.abort();}
+    };
+    tx.oncomplete=()=>resolve(next);
+    tx.onabort=()=>reject(reason ?? tx.error ?? Error('web_storage_error'));
+    tx.onerror=()=>{};
+  });
+}
