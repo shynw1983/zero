@@ -740,8 +740,6 @@
     <string name="focus_switch">종료 후 전환</string>
     <string name="review_single">기한이 지난 개별 작업</string>
     <string name="more_options">추가 옵션</string>
-    <string name="detail_options">작업 설정</string>
-    <string name="detail_add_content">내용 추가</string>
     <string name="deadline">마감일</string>
     <string name="now_monolith">NOW · 모놀리스</string>
     <string name="list_filter">필터</string>

@@ -145,11 +145,16 @@ async function scenario(browser, engine, mobile) {
     await control(page, 'task', id).click();
     const detail = page.locator('form[data-form=detail]:visible');
     assert.equal(await detail.locator('[name=title]').inputValue(), title);
+    for (const field of ['firstStep', 'newCheck', 'description', 'priority', 'estimatedMinutes', 'recurrenceRule']) {
+      assert.ok(await detail.locator(`[name="${field}"]`).isVisible(), `Direct access to ${field}`);
+    }
+    assert.ok(await control(detail, 'child', id).isVisible());
+    await detail.locator('[name=description]').fill('Notes from the store');
     const plan = '2031-10-03';
     await detail.locator('.property.plan summary').click();
     await detail.locator('[name=plannedDate]').fill(plan);
     await submit(detail);
-    await storedTask(page, title, { plannedDate: plan });
+    await storedTask(page, title, { plannedDate: plan, description: 'Notes from the store' });
     if (mobile) await control(page, 'closeDetail').click();
 
     const complete = control(page, 'complete', id);

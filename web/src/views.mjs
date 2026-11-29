@@ -172,12 +172,6 @@ export function detail(db,t,u) {
   const urls=(t.description??'').match(/https?:\/\/[^\s<>()[\]]+/g)??[];
   const folder=db.folders.find(f=>f.id===t.folderId),parent=db.tasks.find(r=>r.id===t.parentTaskId);
   const selectFolder=formLabel(tr('web_folder'),select('folderId',[['',tr('nav_inbox')],...pathsFor(db.folders)],t.folderId));
-  const blocks=[
-    {show:!!t.firstStep,html:formLabel(tr('now_first_step_label'),input('firstStep',t.firstStep))},
-    {show:subs.length>0,html:`<section class="contentblock"><h3>${tr('detail_subtasks')} <small>${subs.filter(s=>s.isCompleted).length} / ${subs.length}</small></h3>${subs.map(s=>taskRow(s,db,u)).join('')}${btn('child',tr('cd_add_nested_subtask'),{art:'plus',id:t.id})}</section>`},
-    {show:checks.length>0,html:`<section class="contentblock"><h3>${tr('detail_checklist_title')} <small>${checks.filter(c=>c.done).length} / ${checks.length}</small></h3>${checks.map(c=>`<label class="checkline"><input type="checkbox" data-check="${c.index}" data-id="${esc(t.id)}" ${c.done?'checked':''}><span>${esc(c.label)}</span></label>`).join('')}${formLabel(tr('detail_add_checklist_item'),input('newCheck'))}</section>`},
-    {show:!!t.description?.split('\n').some((s,i)=>s.trim()&&!checks.some(c=>c.index===i)),html:formLabel(tr('detail_markdown_notes'),textArea('description',t.description))+urls.map(url=>`<a class="link" href="${esc(url)}" target="_blank" rel="noreferrer">${esc(url)}</a>`).join('')},
-  ];
   const detailLine=(kind,label,value,art,body)=>`<details class="property ${kind}"><summary>${icon(art)}<span>${esc(label)}</span><small>${esc(value)}</small>${icon('arrow')}</summary><div class="propertybody">${body}</div></details>`;
   const planValue=t.plannedDate?fmtDate(t.plannedDate+'T12:00',{weekday:'short',month:'numeric',day:'numeric'})+' '+clockTime(t.plannedStartMinute):tr('plan_unset');
   return `<form data-form="detail" data-id="${esc(t.id)}" class="detailform"><header class="detailbar">
@@ -187,19 +181,22 @@ export function detail(db,t,u) {
   <div class="detailbody">
   ${parent?btn('task',tr('task_parent_link',parent.title),{id:parent.id,cls:'parentlink'}):''}
   ${input('title',t.title,'text',`class="detailtitle" aria-label="${esc(tr('web_title'))}" required maxlength="4096"`)}
+  ${formLabel(tr('now_first_step_label'),input('firstStep',t.firstStep))}
   ${detailLine('plan',''+tr('plan_task_title'),planValue,'cal',`<div class="pair">${formLabel(tr('plan_date_label'),input('plannedDate',t.plannedDate,'date'))}${formLabel(tr('plan_start_time_label'),input('plannedTime',clockTime(t.plannedStartMinute),'time'))}</div>`)}
-  ${detailLine('deadline',tr('deadline'),date?fmtDate(t.dueDate)+' '+time:tr('detail_no_due_date'),'clock',`<div class="pair">${formLabel(tr('detail_date_only'),input('due',date,'date'))}${formLabel(tr('web_time'),input('dueTime',time,'time'))}</div>${formLabel(tr('detail_recurrence'),select('recurrenceRule',repeat,t.recurrenceRule))}
-    <details><summary>${tr('recur_custom')}</summary>${formLabel(tr('recur_rrule_hint'),input('customRule','','text','placeholder="FREQ=WEEKLY;BYDAY=MO,FR"'))}</details>
-    ${t.recurrenceRule&&!t.isCompleted?btn('skiprepeat',tr('task_skip_occurrence'),{id:t.id}):''}${formLabel(tr('detail_reminder'),select('reminder',[['keep',tr('web_keep_reminder')],['off',tr('reminder_off')],['0',tr('reminder_on_time')],['15',tr('reminder_15m_before')],['60',tr('reminder_1h_before')]],'keep'))}`)}
-  ${blocks.filter(b=>b.show).map(b=>b.html).join('')}
+  ${detailLine('deadline',tr('deadline'),date?fmtDate(t.dueDate)+' '+time:tr('detail_no_due_date'),'clock',`<div class="pair">${formLabel(tr('detail_date_only'),input('due',date,'date'))}${formLabel(tr('web_time'),input('dueTime',time,'time'))}</div>`)}
+  <section class="contentblock"><h3>${tr('detail_subtasks')} <small>${subs.filter(s=>s.isCompleted).length} / ${subs.length}</small></h3>${subs.map(s=>taskRow(s,db,u)).join('')}${btn('child',tr('cd_add_nested_subtask'),{art:'plus',id:t.id})}</section>
+  <section class="contentblock"><h3>${tr('detail_checklist_title')} <small>${checks.filter(c=>c.done).length} / ${checks.length}</small></h3>${checks.map(c=>`<label class="checkline"><input type="checkbox" data-check="${c.index}" data-id="${esc(t.id)}" ${c.done?'checked':''}><span>${esc(c.label)}</span></label>`).join('')}${formLabel(tr('detail_add_checklist_item'),input('newCheck'))}</section>
   ${db.taskAttachments.filter(a=>a.taskId===t.id).map(a=>`<img class="attachment" alt="${esc(tr('ai_capture_image_attached'))}" src="data:image/jpeg;base64,${esc(a.jpeg)}">`).join('')}
-  ${blocks.some(b=>!b.show)?`<details class="optional"><summary>${tr('detail_add_content')}</summary><div class="propertybody">${blocks.filter(b=>!b.show).map(b=>b.html).join('')}</div></details>`:''}
-  <details class="optional"><summary>${tr('detail_options')}</summary><div class="propertybody">
+  ${formLabel(tr('detail_markdown_notes'),textArea('description',t.description))+urls.map(url=>`<a class="link" href="${esc(url)}" target="_blank" rel="noreferrer">${esc(url)}</a>`).join('')}
+  <div class="propertybody">
   <div class="pair">${formLabel(tr('detail_priority'),select('priority',priorityChoices.map(([v,f])=>[v,f()]),t.priority))}${formLabel(tr('detail_effort'),select('estimatedMinutes',[['','—'],...Array.from(new Set([5,25,60,120,t.estimatedMinutes].filter(Boolean))).map(n=>[n,tr('web_min',n)])],t.estimatedMinutes))}</div>
+  ${formLabel(tr('detail_recurrence'),select('recurrenceRule',repeat,t.recurrenceRule))}
+    <details><summary>${tr('recur_custom')}</summary>${formLabel(tr('recur_rrule_hint'),input('customRule','','text','placeholder="FREQ=WEEKLY;BYDAY=MO,FR"'))}</details>
+    ${t.recurrenceRule&&!t.isCompleted?btn('skiprepeat',tr('task_skip_occurrence'),{id:t.id}):''}${formLabel(tr('detail_reminder'),select('reminder',[['keep',tr('web_keep_reminder')],['off',tr('reminder_off')],['0',tr('reminder_on_time')],['15',tr('reminder_15m_before')],['60',tr('reminder_1h_before')]],'keep'))}
   ${selectFolder}${formLabel(tr('web_parent'),select('parentTaskId',[['',tr('web_root')],...active(db).filter(r=>!ownIds.has(r.id)).map(r=>[r.id,r.title])],t.parentTaskId))}
   ${!t.parentTaskId?formLabel(tr('project_month_title'),input('projectStartMonth',t.projectStartMonth,'month')):''}
   ${db.tags.some(tag=>tag.isPlaceTag&&!tag.isDeleted)?formLabel(tr('place_trigger_mode_label'),select('placeTriggerOverride',[['',tr('place_trigger_follow_tag')],['ENTER',tr('place_trigger_enter')],['EXIT',tr('place_trigger_exit')],['BOTH',tr('place_trigger_both')]],t.placeTriggerOverride)):''}
   ${named(db.tags).length?`<fieldset><legend>${tr('detail_tags')}</legend>${pathsFor(db.tags).map(([id,name])=>`<label class="checkline"><input type="checkbox" name="tagId" value="${esc(id)}" ${tagIds.has(id)?'checked':''}>${esc(name)}</label>`).join('')}</fieldset>`:''}
-  ${btn('breakdown',tr('web_breakdown'),{id:t.id})}</div></details>
+  ${btn('breakdown',tr('web_breakdown'),{id:t.id})}</div>
   <button type="submit" class="primary detail-save">${tr('action_save')}</button></div></form>`;
 }

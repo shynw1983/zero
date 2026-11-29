@@ -109,6 +109,22 @@ class VaultDrawerBackTest {
         }
     }
 
+    @Test
+    fun `empty task exposes its content editors and task settings on opening`() {
+        val task = TaskItem(id = "empty", title = "New task")
+        withVault(WindowWidthSizeClass.COMPACT, task) { view, _, _ ->
+            val labels = (view.getChildAt(0) as ViewRootForTest).semanticsOwner
+                .getAllSemanticsNodes(mergingEnabled = false)
+                .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                .map { it.text }
+            for (id in listOf(R.string.now_first_step_label, R.string.detail_subtasks, R.string.detail_checklist_title,
+                R.string.detail_markdown_notes, R.string.detail_priority, R.string.detail_effort, R.string.detail_recurrence)) {
+                val expected = view.context.getString(id)
+                assertTrue("Missing detail field: $expected", expected in labels)
+            }
+        }
+    }
+
     private fun ComposeView.boundsFor(label: String) = (getChildAt(0) as ViewRootForTest)
         .semanticsOwner.getAllSemanticsNodes(mergingEnabled = false)
         .first { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true }

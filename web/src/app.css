@@ -146,9 +146,9 @@ button.primary {color:var(--on-accent);background:var(--accent);border-color:var
 .detailbody {display:flex;flex-direction:column;align-items:stretch;gap:14px;overflow:auto;flex:1;min-height:0;padding:18px}
 .detailtitle {font:var(--type-titleLarge);background:transparent;border:0;width:100%;padding:0;min-height:40px}
 .detailbody .parentlink {color:var(--accent);background:transparent;align-self:start;border:0;font:var(--type-labelMedium)}
-.property,.optional {padding:0;border:0}
-.property summary,.optional summary {display:flex;gap:8px;align-items:center;min-height:48px;padding:8px 12px;list-style:none;cursor:pointer;color:var(--secondary);font:var(--type-bodySmall)}
-.property summary::-webkit-details-marker,.optional summary::-webkit-details-marker {display:none}
+.property {padding:0;border:0}
+.property summary {display:flex;gap:8px;align-items:center;min-height:48px;padding:8px 12px;list-style:none;cursor:pointer;color:var(--secondary);font:var(--type-bodySmall)}
+.property summary::-webkit-details-marker {display:none}
 .property summary small {margin-left:auto;font:var(--type-dateCompact)}
 .property summary .icon {width:14px;height:14px}
 .property.plan summary,.contentblock .checkline {background:var(--surface);border:var(--hairline) solid var(--line);border-radius:var(--card-radius)}
@@ -156,8 +156,6 @@ button.primary {color:var(--on-accent);background:var(--accent);border-color:var
 .propertybody {padding:10px 0}
 .contentblock {border-top:var(--hairline) solid var(--line);padding-top:10px}
 .contentblock h3 {display:flex;justify-content:space-between;font:var(--type-labelMedium);color:var(--muted)}
-.optional summary {color:var(--accent);font:var(--type-labelLarge)}
-.optional summary::after {content:"⌄";font-size:1.1em}
 .detail-save {display:none}
 [data-dirty] .detail-save {display:inline-flex}
 .wrap,.toolbar {flex-wrap:wrap}

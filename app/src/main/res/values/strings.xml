@@ -740,8 +740,6 @@
     <string name="focus_switch">End and switch</string>
     <string name="review_single">Overdue individual tasks</string>
     <string name="more_options">More options</string>
-    <string name="detail_options">Task settings</string>
-    <string name="detail_add_content">Add content</string>
     <string name="deadline">Deadline</string>
     <string name="now_monolith">NOW · Monolith</string>
     <string name="list_filter">Filter</string>
