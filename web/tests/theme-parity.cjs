@@ -382,9 +382,12 @@ async function main() {
     // Keep map-provider traffic out of the browser layout test.
     const origin = new URL(values.url).origin;
     await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-    await page.addInitScript(()=>sessionStorage.setItem('zero-pilot-session',JSON.stringify({
-      id:'theme-fixture',email:'theme@example.test',nickname:'Robin',token:'fixture',expires:Date.now()+3600000
-    })));
+    await page.addInitScript(expectedOrigin=>{
+      if(window!==window.top || location.origin!==expectedOrigin)return;
+      sessionStorage.setItem('zero-pilot-session',JSON.stringify({
+        id:'theme-fixture',email:'theme@example.test',nickname:'Robin',token:'fixture',expires:Date.now()+3600000
+      }));
+    },origin);
     await page.goto(values.url);
     await page.locator('.shell').waitFor();
     await seed(page);

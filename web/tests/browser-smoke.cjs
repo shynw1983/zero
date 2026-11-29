@@ -133,9 +133,12 @@ async function checkPlanner(page) {
   await storedTask(page,'From native capsule');
 }
 async function signedInFixture(context) {
-  await context.addInitScript(() => sessionStorage.setItem('zero-pilot-session', JSON.stringify({
-    id:'layout-fixture', nickname:'Robin', email:'fixture@example.test', token:'fixture', expires:Date.now()+3600000,
-  })));
+  await context.addInitScript(() => {
+    if(window!==window.top || !/^https?:$/.test(location.protocol))return;
+    sessionStorage.setItem('zero-pilot-session',JSON.stringify({
+      id:'layout-fixture', nickname:'Robin', email:'fixture@example.test', token:'fixture', expires:Date.now()+3600000,
+    }));
+  });
   await context.route('**/rest/v1/rpc/zero_sync', route=>route.fulfill({json:{versions:{},invitations:[]}}));
 }
 
@@ -324,9 +327,12 @@ async function checkTaskSharing(browser, mobile) {
     ...(mobile ? devices['iPhone 13'] : {}), locale:'en-US', serviceWorkers:'block',
   });
   try {
-    await context.addInitScript(() => sessionStorage.setItem('zero-pilot-session', JSON.stringify({
-      id:'test-owner', nickname:'Robin', email:'owner@example.test', token:'fixture', expires:Date.now()+3600000,
-    })));
+    await context.addInitScript(expectedOrigin=>{
+      if(window!==window.top || location.origin!==expectedOrigin)return;
+      sessionStorage.setItem('zero-pilot-session',JSON.stringify({
+        id:'test-owner', nickname:'Robin', email:'owner@example.test', token:'fixture', expires:Date.now()+3600000,
+      }));
+    },origin);
     await context.route('**/rest/v1/rpc/zero_*', async route => {
       const req=route.request(), op=req.url().split('/').pop();
       if(op==='zero_find_recipient')return route.fulfill({json:{id:'recipient-id',nickname:'Mina'}});
