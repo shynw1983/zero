@@ -90,6 +90,9 @@ async function assertFits(page) {
 async function theme(page, id) {
   await control(page, 'themes').click();
   await control(page, 'settheme', id).click();
+  // Selecting the already-active theme keeps the same stage selector while
+  // IndexedDB commits the preference and the shell replaces its DOM.
+  await page.locator('dialog[open][data-view=themes]').waitFor({ state: 'hidden' });
   await page.locator(`.shell[data-mode=now][data-execution=${id}]`).waitFor();
   await page.locator(stageSelectors[id]).waitFor();
 }
@@ -108,8 +111,8 @@ async function colorToken(locator, css) {
 }
 
 async function assertDarkStage(page) {
-  const painted = await page.locator('.execution-stage').evaluate(el => {
-    for (let p = el; p; p = p.parentElement) {
+  const painted = await page.evaluate(() => {
+    for (let p = document.querySelector('.execution-stage'); p; p = p.parentElement) {
       const color = getComputedStyle(p).backgroundColor;
       if (color !== 'rgba(0, 0, 0, 0)' && color !== 'transparent') return color;
     }
