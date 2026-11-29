@@ -279,6 +279,14 @@ async function setPreference(key,value) {
   if(!allowed[key]?.includes(value))return;
   await change(s=>{s.prefs[key]=value;});
 }
+let preferenceWrites=Promise.resolve(),preferenceChoice=0;
+async function applySettingsPreference(key,value) {
+  const screen=epoch,page=modalId,choice=++preferenceChoice;
+  const saved=preferenceWrites.then(()=>setPreference(key,value));
+  preferenceWrites=saved.catch(()=>{});
+  await saved;
+  if(choice===preferenceChoice && screen===epoch && modalKey==='settings' && modal.open)showSettings(page);
+}
 function bracketState(taskId) {return state.backup.tasks.find(t=>t.id===taskId);}
 async function useService(fn) {
   request?.abort();
@@ -325,7 +333,7 @@ async function action(key,id,el) {
       render();break;
     case 'settings':showSettings();break;
     case 'settingsPage':showSettings(id);break;
-    case 'preference':{const [key,value]=splitGroup(id);await setPreference(key,value);showSettings(modalId);break;}
+    case 'preference':await applySettingsPreference(...splitGroup(id));break;
     case 'toggletheme':await setPreference('theme',document.documentElement.dataset.theme==='dark'?'light':'dark');break;
     case 'cycleaccent':{const keys=['slate','mono','sage','clay'];await setPreference('accent',keys[(keys.indexOf(state.prefs.accent)+1)%keys.length]);break;}
     case 'themes':themePicker();break;
@@ -499,7 +507,7 @@ async function submitForm(f,op) {
       const tags=new FormData(f).getAll('tagId');
       await updateTask(id,(t,db)=>applyDetail(t,db,data,tags));
       if(modal.open)closeModal();message(tr('web_saved'));break;}
-    case 'capacity':await setPreference('capacity',data.capacity);showSettings('interaction');break;
+    case 'capacity':await applySettingsPreference('capacity',data.capacity);break;
     case 'group':{const {type,name,parentId,trigger}=data;
       if(!name.trim())return;
       await change(s=>{const rows=s.backup[type==='tag'?'tags':'folders'];

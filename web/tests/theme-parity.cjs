@@ -200,7 +200,13 @@ async function checkPalette(page) {
     }
   }
   await control(page, 'preference', 'theme:light').click();
-  for (let i = 0; i < 3 && await page.locator('dialog[open]').count(); i++) await page.keyboard.press('Escape');
+  // Leave while the preference may still be saving. Its completion must not
+  // reopen Appearance or Settings after either back action.
+  await page.keyboard.press('Escape');
+  await page.locator('dialog[open] [data-settings-page=home]').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('dialog[open]').waitFor({ state: 'hidden' });
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
   await changeWorkspace(page, 'now');
   await theme(page, 'monolith');
   await assertDarkStage(page);
