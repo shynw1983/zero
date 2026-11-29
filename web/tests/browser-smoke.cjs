@@ -176,6 +176,13 @@ async function scenario(browser, engine, mobile) {
     await control(page, 'task', id).click();
     const detail = page.locator('form[data-form=detail]:visible');
     assert.equal(await detail.locator('[name=title]').inputValue(), title);
+    await control(detail, 'rowoptions', id).click();
+    await control(page.locator('dialog[open]'), 'shareTask', id).click();
+    const guestShare = page.getByRole('dialog');
+    await guestShare.getByText(title, {exact:true}).waitFor();
+    assert.ok(await guestShare.getByRole('button', {name:'Sign in', exact:true}).isVisible());
+    assert.equal(await guestShare.locator('[name=recipient]').count(), 0);
+    await control(guestShare, 'close').click();
     for (const field of ['firstStep', 'newCheck', 'description', 'priority', 'estimatedMinutes', 'recurrenceRule']) {
       assert.ok(await detail.locator(`[name="${field}"]`).isVisible(), `Direct access to ${field}`);
     }
@@ -253,11 +260,70 @@ async function scenario(browser, engine, mobile) {
   }
 }
 
+async function checkTaskSharing(browser, mobile) {
+  const { newTask } = await import('../src/model.mjs');
+  const tasks = [newTask('Private'), newTask('Team project'), newTask('Project child')];
+  tasks[2].parentTaskId = tasks[1].id;
+  const rows = tasks.map(body => ({kind:'tasks', id:body.id, body}));
+  const token = '6cdad953-698a-419b-b005-8091b33515e4';
+  const invites = [];
+  const context = await browser.newContext({
+    ...(mobile ? devices['iPhone 13'] : {}), locale:'en-US', serviceWorkers:'block',
+  });
+  try {
+    await context.addInitScript(() => sessionStorage.setItem('zero-pilot-session', JSON.stringify({
+      id:'test-owner', email:'owner@example.test', token:'fixture', expires:Date.now()+3600000,
+    })));
+    await context.route('**/rest/v1/rpc/zero_*', async route => {
+      const isInvite = route.request().url().endsWith('/zero_invite');
+      if (isInvite) invites.push(route.request().postDataJSON());
+      await route.fulfill({json:isInvite ? token : {rows,versions:{owner:1}}});
+    });
+    const page = await context.newPage();
+    await page.goto(origin);
+    await control(page, 'settings').click();
+    await control(page.getByRole('dialog'), 'settingsPage', 'account').click();
+    await page.locator('form[data-form=cloudJoin]').waitFor();
+    assert.equal(await page.locator('form[data-form=cloudInvite]').count(), 0);
+    await control(page.getByRole('dialog'), 'settingsPage', '').click();
+    await control(page.getByRole('dialog'), 'close').click();
+    await control(page, 'nav', 'all').click();
+    async function fromDetail(task) {
+      await control(page, 'task', task.id).click();
+      const detail = page.locator('form[data-form=detail]:visible');
+      await control(detail, 'rowoptions', task.id).click();
+      await control(page.locator('dialog[open]'), 'shareTask', task.id).click();
+    }
+    await fromDetail(tasks[1]);
+    const dialog = page.getByRole('dialog');
+    await dialog.getByText(tasks[1].title, {exact:true}).waitFor();
+    const email = dialog.locator('input[name=recipient]');
+    await email.fill('member@example.test');
+    await submit(dialog.locator('form'));
+    const link = dialog.locator('input[name=link]');
+    await link.waitFor();
+    assert.equal(await link.inputValue(), origin+'/#invite='+token);
+    assert.deepEqual(invites, [{task_id:tasks[1].id, recipient:'member@example.test'}]);
+    await email.fill('another@example.test');
+    assert.equal(await link.isVisible(), false, 'Changing recipient clears the old link');
+    await control(dialog, 'close').click();
+    // Navigate through the nested task link in the selected project's detail.
+    const detail = page.locator('form[data-form=detail]:visible');
+    await control(detail, 'task', tasks[2].id).click();
+    await control(detail, 'rowoptions', tasks[2].id).click();
+    await control(dialog, 'shareTask', tasks[2].id).click();
+    await dialog.getByText(tasks[2].title, {exact:true}).waitFor();
+    assert.equal(await dialog.locator('input[name=recipient]').count(), 0);
+    assert.equal(invites.length, 1, 'Opening a child must never invite to the parent');
+  } finally { await context.close(); }
+}
+
 async function main() {
   assert.ok(['auto', 'chromium', 'webkit', 'all'].includes(target), 'Unknown BROWSER target');
   if (target !== 'webkit') {
     const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });
     try {
+      await checkTaskSharing(browser, false);
       await scenario(browser, 'chromium', false);
       await scenario(browser, 'chromium', true);
     } finally { await browser.close(); }
@@ -265,6 +331,7 @@ async function main() {
   if (target === 'webkit' || target === 'all' || (target === 'auto' && existsSync(webkit.executablePath()))) {
     const browser = await webkit.launch();
     try {
+      await checkTaskSharing(browser, true);
       await scenario(browser, 'webkit', true);
     } finally { await browser.close(); }
   }

@@ -56,6 +56,7 @@ import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.DropdownMenu
+import com.zero.todo.feature.settings.TaskShareDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -195,6 +196,7 @@ fun TaskDetailPane(
     tagPathById: Map<String, String> = emptyMap(),
     allTags: List<TagItem> = emptyList(),
     defaultAllDayReminderMinutes: Int = 9 * 60,
+    onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = ZeroTheme.colors
@@ -261,6 +263,10 @@ fun TaskDetailPane(
     var markdownPreviewMode by rememberSaveable(task.id) { mutableStateOf(task.description.isNotBlank()) }
     var newSubtaskDraft by rememberSaveable(task.id) { mutableStateOf("") }
     var showTaskActions by rememberSaveable(task.id) { mutableStateOf(false) }
+    var showShare by rememberSaveable(task.id) { mutableStateOf(false) }
+    if (showShare && !task.isDeleted) {
+        TaskShareDialog(task, onOpenSettings, onDismiss = { showShare = false })
+    }
     var newTagDraft by rememberSaveable(task.id) { mutableStateOf("") }
     var showCustomRruleEditor by rememberSaveable(task.id) { mutableStateOf(false) }
     var customRruleDraft by rememberSaveable(task.id) { mutableStateOf(task.recurrenceRule ?: "FREQ=DAILY;INTERVAL=2") }
@@ -474,6 +480,12 @@ fun TaskDetailPane(
                         )
                     }
                     DropdownMenu(expanded = showTaskActions, onDismissRequest = { showTaskActions = false }) {
+                        if (!task.isDeleted) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.cloud_share_task)) },
+                                onClick = { showTaskActions = false; showShare = true }
+                            )
+                        }
                         if (!task.isCompleted) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.plan_start_now)) },

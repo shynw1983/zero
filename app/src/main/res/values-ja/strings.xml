@@ -856,6 +856,12 @@
     <string name="cloud_synced">同期済み</string>
     <string name="cloud_project">共有するプロジェクト</string>
     <string name="cloud_recipient">招待先メールアドレス</string>
+    <string name="cloud_share_task">タスクを共有</string>
+    <string name="cloud_share_subtask">プロジェクト全体を共有するには、最上位のタスクを開いてください。このサブタスクだけを共有するには、先に最上位に移動してください。</string>
+    <string name="cloud_share_guest">端末のタスクを共有するには、ログインして「アカウントと同期」で端末のデータをアカウントにコピーしてから、このタスクを開いてください。</string>
+    <string name="cloud_link_copied">招待リンクをコピーしました。</string>
+    <string name="cloud_copy_selected">選択した招待リンクをコピーしてください。</string>
+    <string name="cloud_invite_scope">削除されていない最上位タスクに招待できるのは、その所有者だけです。</string>
     <string name="cloud_share_hint">招待された人はこのタスク、メモ、チェックリスト、すべての子タスクを編集できます。個人の予定、リマインダー、タグ、場所、添付ファイルは非公開です。</string>
     <string name="cloud_invite">招待リンクを作成</string>
     <string name="cloud_invite_link">招待リンク</string>

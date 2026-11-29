@@ -49,3 +49,7 @@ dialog[data-view=settings] .dialogbody { padding: 0; display: block; }
 dialog[data-view=settings] .modalstatus:not(:empty) {
   width: min(100%,640px); margin: 0 auto; padding: 0 var(--pane-gutter) 16px;
 }
+
+dialog[data-view=shareTask] .pref-form,
+dialog[data-view=shareTask] [data-invite-result]:not([hidden]) {display:grid;gap:10px}
+dialog[data-view=shareTask] [hidden] {display:none}

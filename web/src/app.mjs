@@ -5,7 +5,7 @@ import {installTreeDrag,moveGroup} from './tree.mjs';
 import {mountAtlas} from './maps.mjs';
 import {read,save,selectWorkspace,readGuest} from './store.mjs';
 import * as account from './cloud-api.mjs';
-import {accountView} from './cloud-account.mjs';
+import {accountView,taskShareView} from './cloud-account.mjs';
 import {changesSince,materialize,inviteToken,protectSharedRestore} from './cloud-sync.mjs';
 import {executionView,executionTaskActions,mountExecution,updateExecutionClock} from './execution.mjs';
 import {mountAndroidOverlay,updateOverlayClock} from './overlays.mjs';
@@ -265,7 +265,7 @@ function group(key,id='') {
 }
 function editplace(tagId,p) {dialog('place',tr('place_edit_dialog_title'),placeDialog(tagId,p),p?.id);}
 function refreshTriage() {dialog('triage',tr('triage_title'),triageDialog(state.backup,triage,state.prefs.triageFolders));}
-let cloudEmail='',cloudLink='',cloudStatus='',cloudTimer,cloudWork;
+let cloudEmail='',cloudStatus='',cloudTimer,cloudWork;
 function scheduleSync() {
   if(!account.session())return;
   clearTimeout(cloudTimer);
@@ -312,19 +312,12 @@ function refreshAccountStatus() {
   status.textContent=tr(cloudStatus);
   const resolution=modal.querySelector('[data-cloud-resolution]');
   if(resolution)resolution.hidden=!['cloud_conflict','cloud_scope_error'].includes(cloudStatus);
-  const picker=modal.querySelector('select[name=task]');
-  if(picker) {
-    const selected=picker.value;
-    modal.querySelector('[data-cloud-project-invite]').hidden=!state.backup.tasks.some(t=>!t.isDeleted&&!t.parentTaskId);
-    picker.replaceChildren(...state.backup.tasks.filter(t=>!t.isDeleted&&!t.parentTaskId).map(t=>new Option(t.title,t.id)));
-    if([...picker.options].some(o=>o.value===selected))picker.value=selected;
-  }
 }
 function autoSync() {
   if(!document.hidden && !cloudWork && account.session() && !document.querySelector('form[data-dirty]'))synchronize().catch(()=>{});
 }
 function showSettings(page='') {
-  if(page==='account'){dialog('settings',tr('cloud_title'),'<div class="pref-body" data-settings-page="account">'+accountView(state.backup,cloudEmail,cloudLink,cloudStatus)+'</div>',page);return;}
+  if(page==='account'){dialog('settings',tr('cloud_title'),'<div class="pref-body" data-settings-page="account">'+accountView(cloudEmail,cloudStatus)+'</div>',page);return;}
   dialog('settings',settingsTitle(page),settingsView(state,cfg,page),page);}
 const themeIds=['monolith','runway','atlas'];
 function themePicker() {
@@ -397,6 +390,18 @@ async function action(key,id,el) {
       if(matchMedia('(min-width:600px) and (max-width:839px)').matches&&!u.selected)u.treeHidden=!u.treeHidden;
       else u.drawer=!u.drawer;
       render();break;
+    case 'shareTask': {
+      const task=bracketState(id);
+      if(task && !task.isDeleted) dialog('shareTask',tr('cloud_share_task'),taskShareView(task),id);
+      break;
+    }
+    case 'copyInvite': {
+      const field=el.closest('form').elements.link;
+      field.select();
+      try { await navigator.clipboard.writeText(field.value); message(tr('cloud_link_copied')); }
+      catch { field.focus();field.select();message(tr('cloud_copy_selected')); }
+      break;
+    }
     case 'cloudSync':await synchronize();break;
     case 'cloudResolve':confirmChange(tr('cloud_resolve'),tr('cloud_resolve_hint'),async()=>{await synchronize(true);showSettings('account');});break;
     case 'cloudCopyLocal':confirmChange(tr('cloud_copy_guest'),tr('cloud_copy_hint'),async()=>{
@@ -459,7 +464,7 @@ async function action(key,id,el) {
       ['filters','list_filter','','sort'],['batch','list_select','','check'],['focus','cd_enter_focus','','clock'],
       ['review','weekly_review_title','','review'],['triage','triage_title','','triage'],['settings','cd_open_settings','','gear']]));break;
     case 'rowoptions':dialog('rowoptions',bracketState(id).title,menu([
-      ['task','cd_open_task_detail',id,'all'],['donow','plan_start_now',id,'play'],['plantoday','plan_do_today',id,'today'],
+      ['shareTask','cloud_share_task',id],['task','cd_open_task_detail',id,'all'],['donow','plan_start_now',id,'play'],['plantoday','plan_do_today',id,'today'],
       ['orderrow','web_move_up',id+':-1','up'],['orderrow','web_move_down',id+':1','down'],['delete','cd_delete_task',id,'trash']]));break;
     case 'orderrow':{const cut=id.lastIndexOf(':'),tid=id.slice(0,cut),step=Number(id.slice(cut+1));
       await change(s=>{const t=s.backup.tasks.find(t=>t.id===tid);
@@ -583,7 +588,34 @@ async function submitForm(f,op) {
       break;
     }
     case 'cloudCode':await account.verifyCode(cloudEmail,data.code.trim());location.reload();break;
-    case 'cloudInvite':await synchronize();cloudLink=location.origin+'/#invite='+await account.rpc('invite',{task_id:data.task,recipient:data.recipient.trim()});await synchronize();showSettings('account');break;
+    case 'cloudInvite': {
+      const screen=epoch, recipient=data.recipient.trim();
+      const submit=f.querySelector('button[type=submit]');
+      f.elements.recipient.readOnly=true;
+      submit.disabled=true;
+      try {
+        await synchronize();
+        if(epoch!==screen) break;
+        const task=bracketState(id);
+        if(!task || task.isDeleted || task.parentTaskId) throw Error('cloud_scope_error');
+        const token=await account.rpc('invite',{task_id:id,recipient});
+        if(epoch===screen) {
+          f.elements.link.value=location.origin+'/#invite='+token;
+          f.querySelector('[data-invite-result]').hidden=false;
+          submit.hidden=true;
+        }
+        await synchronize();
+      } catch(error) {
+        if(epoch===screen) {
+          if(error.message==='cloud_scope_error') message(tr('cloud_invite_scope'));
+          else errorMessage(error);
+        }
+      } finally {
+        f.elements.recipient.readOnly=false;
+        submit.disabled=false;
+      }
+      break;
+    }
     case 'cloudJoin':await account.rpc('join',{invitation:inviteToken(data.invite)});sessionStorage.removeItem('zero-pending-invite');await synchronize();navigate('all');message(tr('cloud_joined'));break;
     case 'quick':if(data.title.trim()){
       await change(s=>createCaptured(s.backup,{title:data.title,plannedDate:u.quickPlan||defaultPlan(),folderId:u.page==='folder'?u.scope:null},null),{paint:false});
@@ -768,6 +800,12 @@ document.addEventListener('change',guarded(async e=>{
   }
 }));
 document.addEventListener('input',e=>{
+  const invitation=e.target.closest('form[data-form=cloudInvite]');
+  if(invitation && e.target.name==='recipient') {
+    invitation.elements.link.value='';
+    invitation.querySelector('[data-invite-result]').hidden=true;
+    invitation.querySelector('button[type=submit]').hidden=false;
+  }
   const quick=e.target.closest('form[data-form=quick]');
   if(quick && e.target.name==='title'){u.quickText=e.target.value;quick.dataset.filled=String(!!u.quickText.trim());}
   const edit=e.target.closest('form[data-form=detail]');if(edit)edit.dataset.dirty='true';

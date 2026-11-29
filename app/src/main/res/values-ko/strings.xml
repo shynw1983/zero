@@ -856,6 +856,12 @@
     <string name="cloud_synced">동기화 완료</string>
     <string name="cloud_project">공유할 프로젝트</string>
     <string name="cloud_recipient">초대받을 이메일</string>
+    <string name="cloud_share_task">작업 공유</string>
+    <string name="cloud_share_subtask">프로젝트 전체를 공유하려면 최상위 작업을 여세요. 이 하위 작업만 공유하려면 먼저 최상위로 이동하세요.</string>
+    <string name="cloud_share_guest">기기의 작업을 공유하려면 로그인한 후 계정 및 동기화에서 기기 데이터를 계정에 복사하고 이 작업을 다시 여세요.</string>
+    <string name="cloud_link_copied">초대 링크를 복사했어요.</string>
+    <string name="cloud_copy_selected">선택된 초대 링크를 복사하세요.</string>
+    <string name="cloud_invite_scope">삭제되지 않은 최상위 작업의 소유자만 다른 사람을 초대할 수 있어요.</string>
     <string name="cloud_share_hint">초대받은 사람은 이 작업과 메모, 체크리스트, 모든 하위 작업을 편집할 수 있습니다. 개인 일정, 알림, 태그, 위치, 첨부 파일은 비공개로 유지됩니다.</string>
     <string name="cloud_invite">초대 링크 만들기</string>
     <string name="cloud_invite_link">초대 링크</string>

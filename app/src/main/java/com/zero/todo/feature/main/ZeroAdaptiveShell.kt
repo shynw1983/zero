@@ -761,7 +761,6 @@ fun ZeroAdaptiveShell(
                 slideOutVertically(animationSpec = ZeroMotion.IntOffsetSpring) { it / 12 }
         ) {
             SettingsOverlay(
-                accountTasks = uiState.allActiveTasks,
                 onAccountSwitch = callbacks.onAccountSwitch,
                 isDarkTheme = uiState.isDarkTheme,
                 activeAccent = uiState.activeAccent,
@@ -1356,6 +1355,7 @@ private fun BoundTaskDetailPane(
     modifier: Modifier = Modifier
 ) {
     TaskDetailPane(
+        onOpenSettings = callbacks.onOpenSettings,
         task = uiState.selectedTask,
         currentDate = uiState.currentDate,
         folderName = uiState.selectedTask?.folderId?.let { uiState.folderNameById[it] },

@@ -3,6 +3,8 @@ package com.zero.todo.feature.settings
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -38,19 +40,21 @@ class AccountViewModel @Inject constructor(val account: CloudAccountRepository) 
             status.value = result
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (error: Exception) {
-            status.value = when(error.message) {
-                "cloud_auth_error" -> R.string.cloud_auth_error
-                "cloud_scope_error" -> R.string.cloud_scope_error
-                "cloud_access" -> R.string.cloud_access
-                "cloud_invite_invalid" -> R.string.cloud_invite_invalid
-                "cloud_recipient_error" -> R.string.cloud_recipient_error
-                "cloud_rate_limit" -> R.string.cloud_rate_limit
-                "cloud_conflict" -> R.string.cloud_conflict
-                "cloud_retry" -> R.string.cloud_retry
-                else -> R.string.cloud_service_error
-            }
+            status.value = accountError(error)
         }
     }
+}
+
+private fun accountError(error: Exception): Int = when (error.message) {
+    "cloud_auth_error" -> R.string.cloud_auth_error
+    "cloud_scope_error" -> R.string.cloud_scope_error
+    "cloud_access" -> R.string.cloud_access
+    "cloud_invite_invalid" -> R.string.cloud_invite_invalid
+    "cloud_recipient_error" -> R.string.cloud_recipient_error
+    "cloud_rate_limit" -> R.string.cloud_rate_limit
+    "cloud_conflict" -> R.string.cloud_conflict
+    "cloud_retry" -> R.string.cloud_retry
+    else -> R.string.cloud_service_error
 }
 
 @Composable
@@ -71,13 +75,12 @@ fun ForegroundAccountSync(onWorkspaceChanged: () -> Unit, vm: AccountViewModel =
 }
 
 @Composable
-fun AccountSettings(tasks: List<TaskItem>, beforeSwitch: () -> Unit, vm: AccountViewModel = hiltViewModel()) {
+fun AccountSettings(beforeSwitch: () -> Unit, vm: AccountViewModel = hiltViewModel()) {
     if(BuildConfig.SUPABASE_URL.isEmpty()) { Text(stringResource(R.string.cloud_unconfigured)); return }
     val account = vm.account
     val current by account.email.collectAsStateWithLifecycle()
     val status by vm.status.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
     var busy by remember { mutableStateOf(false) }
     fun run(result: Int, block: suspend () -> Unit) {
         if(busy)return
@@ -87,14 +90,8 @@ fun AccountSettings(tasks: List<TaskItem>, beforeSwitch: () -> Unit, vm: Account
     var email by rememberSaveable { mutableStateOf("") }
     var sentTo by rememberSaveable { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
-    var recipient by rememberSaveable(current) { mutableStateOf("") }
-    var selected by rememberSaveable(current) { mutableStateOf("") }
-    var link by remember(current) { mutableStateOf("") }
     var incoming by rememberSaveable { mutableStateOf("") }
     var confirm by remember { mutableIntStateOf(0) }
-    var menu by remember { mutableStateOf(false) }
-    val roots = tasks.filter { it.parentTaskId==null && !it.isDeleted }
-    val project = roots.firstOrNull { it.id==selected } ?: roots.firstOrNull()
     LaunchedEffect(account) { account.load() }
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
         if(current==null) {
@@ -110,22 +107,6 @@ fun AccountSettings(tasks: List<TaskItem>, beforeSwitch: () -> Unit, vm: Account
             Button(onClick={run(R.string.cloud_synced) { account.sync() }},enabled=!busy) { Text(stringResource(R.string.cloud_sync)) }
             if(status==R.string.cloud_conflict || status==R.string.cloud_scope_error)TextButton(onClick={confirm=R.string.cloud_resolve},enabled=!busy) { Text(stringResource(R.string.cloud_resolve)) }
             TextButton(onClick={confirm=R.string.cloud_copy_guest},enabled=!busy) { Text(stringResource(R.string.cloud_copy_guest)) }
-            if(project!=null) {
-                Text(stringResource(R.string.cloud_project))
-                Box {
-                    OutlinedButton(onClick={menu=true}) { Text(project.title) }
-                    DropdownMenu(expanded=menu,onDismissRequest={menu=false}) {
-                        roots.forEach { row-> DropdownMenuItem(text={Text(row.title)},onClick={selected=row.id;menu=false;link=""}) }
-                    }
-                }
-                AccountField(R.string.cloud_recipient,recipient,{recipient=it;link=""},KeyboardType.Email)
-                Text(stringResource(R.string.cloud_share_hint))
-                Button(onClick={run(R.string.cloud_invite_link) { link=account.invite(project.id,recipient) }},enabled=!busy&&recipient.isNotBlank()) { Text(stringResource(R.string.cloud_invite)) }
-                if(link.isNotEmpty()) {
-                    val label=stringResource(R.string.cloud_invite_link)
-                    TextButton(onClick={context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(label,link))}) { Text(stringResource(R.string.cloud_copy_link)) }
-                }
-            }
             AccountField(R.string.cloud_invite_link,incoming,{incoming=it},KeyboardType.Uri)
             Button(onClick={run(R.string.cloud_joined) { account.join(incoming);incoming="" }},enabled=!busy&&incoming.isNotBlank()) { Text(stringResource(R.string.cloud_join)) }
             TextButton(onClick={run(0) { beforeSwitch();account.logout();sentTo="";email="" }},enabled=!busy) { Text(stringResource(R.string.cloud_logout)) }
@@ -139,6 +120,80 @@ fun AccountSettings(tasks: List<TaskItem>, beforeSwitch: () -> Unit, vm: Account
             confirmButton={TextButton(onClick={confirm=0;run(R.string.cloud_synced){if(reset)account.sync(true) else account.copyGuest()}}){Text(stringResource(R.string.action_apply))}},
             dismissButton={TextButton(onClick={confirm=0}){Text(stringResource(R.string.action_cancel))}})
     }
+}
+
+@Composable
+fun TaskShareDialog(
+    task: TaskItem,
+    onOpenSettings: () -> Unit,
+    onDismiss: () -> Unit,
+    vm: AccountViewModel = hiltViewModel()
+) {
+    val current by vm.account.email.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var recipient by rememberSaveable(task.id, current) { mutableStateOf("") }
+    var link by remember(task.id, current) { mutableStateOf("") }
+    var busy by remember(task.id, current) { mutableStateOf(false) }
+    var error by remember(task.id, current) { mutableIntStateOf(0) }
+    LaunchedEffect(vm) { vm.account.load() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.cloud_share_task)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(task.title, style = MaterialTheme.typography.titleMedium)
+                when {
+                    task.parentTaskId != null -> Text(stringResource(R.string.cloud_share_subtask))
+                    BuildConfig.SUPABASE_URL.isEmpty() -> Text(stringResource(R.string.cloud_unconfigured))
+                    current == null -> {
+                        Text(stringResource(R.string.cloud_share_guest))
+                        Button(onClick = { onDismiss(); onOpenSettings() }) {
+                            Text(stringResource(R.string.cd_open_settings))
+                        }
+                    }
+                    else -> {
+                        Text(stringResource(R.string.cloud_share_hint))
+                        OutlinedTextField(
+                            value = recipient,
+                            onValueChange = { recipient = it; link = ""; error = 0 },
+                            label = { Text(stringResource(R.string.cloud_recipient)) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                            singleLine = true,
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (link.isEmpty()) {
+                            Button(enabled = !busy && recipient.isNotBlank(), onClick = {
+                                if (busy) return@Button
+                                busy = true
+                                error = 0
+                                scope.launch {
+                                    try {
+                                        link = vm.account.invite(task.id, recipient)
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (failure: Exception) {
+                                        error = if (failure.message == "cloud_scope_error") R.string.cloud_invite_scope else accountError(failure)
+                                    } finally {
+                                        busy = false
+                                    }
+                                }
+                            }) { Text(stringResource(R.string.cloud_invite)) }
+                        } else {
+                            val label = stringResource(R.string.cloud_invite_link)
+                            TextButton(onClick = {
+                                context.getSystemService(ClipboardManager::class.java)
+                                    ?.setPrimaryClip(ClipData.newPlainText(label, link))
+                            }) { Text(stringResource(R.string.cloud_copy_link)) }
+                        }
+                        if (error != 0) Text(stringResource(error))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } }
+    )
 }
 
 @Composable

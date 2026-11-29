@@ -26,7 +26,7 @@ belong in client builds.
 ## Two-account acceptance
 
 Create a private task and a top-level project as A. Sign in as A on a second
-device and check both. Invite B to the project by email and send the link to B.
+device and check both. Open the project task’s detail and choose **⋯ → Share task**. Enter B’s email, generate the invitation link and send it to B.
 The URL fragment can be opened in the PWA or pasted into Android. Change the
 project title or a child task as B and sync. A sees the change. B cannot see
 A's private task, reminders, locations, tags or attachments. Log out and

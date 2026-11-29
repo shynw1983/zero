@@ -3,13 +3,13 @@
 > **给 AI 的强制指令**：
 > 1. **禁止全盘扫描项目**。先阅读本文件，仅根据下方列出的“当前涉及文件”按需读取代码。
 > 2. 忽略 `build/`、`app/build/`、`.gradle/`、`.kotlin/`、`.codex-attachments/` 等构建、缓存与附件目录。
-> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.24.1）。
+> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.24.2）。
 
 ---
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.24.1`（`versionCode = 75`，基于内测版 v2.24.0）。发布提交使用 `git rev-parse 'v2.24.1^{commit}'` 查询，当前分支 HEAD 使用 `git rev-parse --short HEAD` 查询。
+* **当前发布版本**：`v2.24.2`（`versionCode = 76`，基于内测版 v2.24.0）。发布提交使用 `git rev-parse 'v2.24.2^{commit}'` 查询，当前分支 HEAD 使用 `git rev-parse --short HEAD` 查询。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -18,7 +18,7 @@
     --no-daemon --max-workers=4 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m"
   ```
   * v2.19.0 完整构建约 14 分钟，含 Mapbox SDK、R8 和资源压缩。发布构建使用 `--no-daemon` 和 4G 堆。
-  * 测试结果汇总：解析 `app/build/test-results/testDebugUnitTest/TEST-*.xml`（v2.24.1，`TESTS=211 ERRORS=0 FAILURES=0 SKIPPED=1`）。
+  * v2.24.2 测试结果来自 `app/build/test-results/testDebugUnitTest/TEST-*.xml`。共 211 项，210 项通过，1 项需要本地 Supabase 的双账号集成测试跳过。
   * Android SDK：`/Users/wushengyin/Library/Android/sdk`。
 
 ## 2. 核心目录与关键文件（无需扫盘，直接定位）
@@ -98,17 +98,20 @@
 * [x] **v2.24.1 内测版桌面组件**：标准、紧凑及专注列表可滚动，周日程可点日期查看任务。自适应组件拉大后切换月历。完成与撤销绑定当前账号或访客工作区。
 * [x] **Web 登录入口（2026-11-30）**：访客从 NOW、VAULT 或同域 `/login/` 直接打开邮箱表单。桌面 Chrome 和手机尺寸 WebKit 已验证入口与离线打开；从旧缓存升级后仍能读到原访客任务。
 
+* [x] **v2.24.2 任务分享**：安卓和 Web 从任务详情「⋯ → 分享任务」邀请指定邮箱，邀请绑定当前顶层任务。子任务显示共享范围说明；设置保留登录、同步、访客数据复制和加入邀请。
+
 ## 4. 当前进度与待解决问题
 
 **2026-11-29 交接。** 前端审查的 17 项改动已随 v2.23.0 发布，v2.23.1 统一了 ATLAS 任务选择器高度，v2.23.2 恢复了任务详情的直接编辑，v2.23.3 将优先级和时间安排移到顶部，v2.23.4 统一了详情的对齐、间距和录入行。待折叠屏真机验收。本机保留[原始设计审查](outputs/design-review-v2.22.1/ZERO-前端设计审查.html)和[五组新旧界面对照](outputs/design-review-v2.23.0/ZERO-界面对照.html)。
 
-* **当前进度**：v2.24.1 / code 75 已发布，保留 Room 9 和备份 v7。Android 210 项通过（含 10 项组件测试），1 项需要本机双账号服务的集成测试跳过。Web 24 项测试通过。生产站点已核对桌面与手机 Chromium、手机尺寸 WebKit、三种主题、八套配色、七种 VAULT 宽度及内测项目配置。[发布提交的 GitHub CI 已通过](https://github.com/shynw1983/zero/actions/runs/46269137899)。
+* **当前进度**：v2.24.2 / code 76 新增任务详情分享入口，使用 Room 9 和备份 v7。Web 24 项单元测试通过。浏览器使用模拟账号验证已有任务的邀请 ID、修改邮箱后清除旧链接、访客登录提示和子任务的共享范围。[v2.24.2 安装包](https://github.com/shynw1983/zero/releases/tag/v2.24.2) · [网页版](https://zero2do.vercel.app)
 * **Web 首发记录**：`ae896b5` 已部署到 https://zero2do.vercel.app ，正式首页与本地构建一致，Vercel 已绑定 `shynw1983/zero:main`。19 项 Web 规则回归、195 项 Android 测试通过；GitHub CI 与生产浏览器验收覆盖 Chromium 桌面/手机和 WebKit 手机视口的新增、存储、计划、专注、长按、撤销与断网重载。新版本就绪后顶栏可应用更新。
 * **Web 安卓界面移植**：`8104444` 已发布到同一域名。21 项规则回归通过，正式站点经 Chromium 与 WebKit 验证三种主题、八套配色、七种宽度及录入、计划、专注、撤销、离线恢复。本地对照报告位于 `outputs/web-android-ui/index.html`。主题回归等待选择器关闭后读取舞台，并检查在配色保存期间连按返回能退出设置。偏好写入按序执行，后台完成的保存尊重当前页面。
-* **本次发布记录**：标签 `v2.24.1` 对应 `fe6c920`。ARM64 包 73,316,826 字节，通用包 165,111,657 字节。已核对升级签名、16 KB 对齐、SHA-256、内测配置与公网下载。App Labs 发布提交 `009b6d8`。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.24.1) · [App Labs](https://app-hub-eight-flax.vercel.app) · [ZERO2DO](https://zero2do.vercel.app)
+* **桌面组件发布记录**：标签 `v2.24.1` 对应 `fe6c920`。ARM64 包 73,316,826 字节，通用包 165,111,657 字节。已核对升级签名、16 KB 对齐、SHA-256、内测配置与公网下载。App Labs 发布提交 `009b6d8`。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.24.1) · [App Labs](https://app-hub-eight-flax.vercel.app) · [ZERO2DO](https://zero2do.vercel.app)
 * **五人内测基线（v2.24.0 / code 74）**：设置内的邮箱验证码、个人跨端同步、指定邮箱项目邀请、共享任务编辑和冲突恢复。本地 Supabase Auth、Mailpit 和 PostgreSQL 已验证邮箱验证码登录、同账号个人同步、邀请和成员回写，以及重试和个人计划隔离。Android 204 项及 Web 24 项测试通过，通用 Release APK 构建通过，签名与 v2.23.5 一致；已从同一账号的 iPhone 尺寸 WebKit 读到 Android Room 写入的私人任务和共享修改。Chrome、WebKit 均通过布局及离线回归。Android 切换账号会清空上个工作区的撤销、搜索、任务选择和未确认的恢复预览。内测分支为 `codex/supabase-five-user-pilot`。
 * **托管验证码（2026-11-30）**：东京 `zero` 使用 Resend 通过 TLS SMTP 发信，发件人为 `ZERO <no-reply@foundr1.jp>`。专用密钥仅能从已验证的 `foundr1.jp` 发信。正式环境按仓库模板显示六位验证码，十分钟有效。两个内测地址各请求一次，Auth 均返回 HTTP 200，Resend 均记录为 `delivered`。
 * **当前涉及的核心文件**：
+  * 任务分享入口和表单见 `feature/taskdetail/TaskDetailPane.kt`、`feature/settings/AccountSettings.kt`、`web/src/{app,cloud-account}.mjs`。回归见 `web/tests/browser-smoke.cjs`。
   * Web 登录入口见 `web/src/{cloud-account,execution,atlas-view,views,app}.mjs`，直达页与离线处理见 `web/build.py` 和 `web/src/sw.js`，入口回归见 `web/tests/browser-smoke.cjs`。
   * 桌面日历、分页和账号绑定见 `widget/{TodayTasksWidget,WidgetCalendar,WidgetTaskPages,WidgetWorkspace,WidgetConfigActivity}.kt`；回归见 `widget/{WidgetCalendarTest,WidgetCollectionTest,WidgetWorkspaceTest}.kt`。
   * 内测配置及部署见 `cloud/`、`supabase/migrations/202611290001_zero_accounts.sql`，双账号回归见 `supabase/tests/`。Android 见 `data/cloud/`、`feature/settings/AccountSettings.kt`、`data/backup/ZeroBackupManager.kt`、`data/local/{ZeroDatabase,DatabaseModule}.kt`；Web 见 `web/src/{cloud-api,cloud-account,cloud-sync,store,app}.mjs`。开发库 Room 9 新增账号元数据，JSON 备份保持 v7。
@@ -202,7 +205,7 @@
 
 ## 6. 下一步计划（新对话直接从这里开始）
 
-使用已发布的 v2.24.1 在实体启动器核对组件滚动、缩放成月历、选日与撤销。内测用户在 Web 首页点「登录」，或在 Android 的「设置 → 账号与同步」发起登录，在第二台设备用同一邮箱核对私人任务，再用另一账号验收项目邀请与共享任务回写。
+使用 v2.24.2 在实体启动器核对组件滚动、缩放成月历、选日与撤销。内测用户在 Web 首页点「登录」，或在 Android 的「设置 → 账号与同步」发起登录，在第二台设备用同一邮箱核对私人任务，再从已有顶层任务的「⋯ → 分享任务」邀请另一账号，验收共享任务回写。
 
 本轮 ZERO 功能或修复完成并通过验证后，按既有流程在同一轮发布。途中用户转向新任务时，优先按新指示处理。
 

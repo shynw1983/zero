@@ -181,7 +181,6 @@ fun SettingsOverlay(
     onDismiss: () -> Unit,
     mapSettings: AtlasMapSettings = AtlasMapSettings(),
     onSaveMapSettings: (AtlasMapSettings) -> Unit = {},
-    accountTasks: List<com.zero.todo.domain.model.TaskItem> = emptyList(),
     onAccountSwitch: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -373,7 +372,7 @@ fun SettingsOverlay(
                         BackupActionButton(Icons.Rounded.ChevronRight, stringResource(section), summary) { page = section }
                     }
                 }
-                if (page == R.string.cloud_title) AccountSettings(accountTasks,onAccountSwitch)
+                if (page == R.string.cloud_title) AccountSettings(onAccountSwitch)
                 if (page == R.string.settings_appearance) {
                     SettingsSectionCard(title = stringResource(R.string.settings_section_language)) {
                         Row(
