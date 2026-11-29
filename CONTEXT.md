@@ -47,6 +47,7 @@
 * **测试**：`app/src/test/java/com/zero/todo/`（含 `LocalizationCompletenessTest`、`MainViewModelStateTest`、`core/geofence/PlaceGeofenceTest.kt`）
 
 ## 3. 已完成功能（默认不要改动）
+* [x] **ZERO2DO 界面移植**：按 Compose 布局实现 MONOLITH 单任务、RUNWAY 刻度、ATLAS 地图舞台和 VAULT 三档分栏，移植清仓、专注和设置界面。构建直接读取安卓配色、字号、圆角、细边框及任务控件尺寸。浏览器回归覆盖三主题、八套配色和七种视口。
 * [x] **ZERO2DO Web / iOS 首版**：基于 Android v2.23.1，NOW、VAULT、专注、计划、循环、清单、分层归类、月/周/日日历、优先级看板、清仓、回顾和回收站。四语文案与区域边界直接来自 Android。支持 IndexedDB、离线重启、JSON v1–v7 导入、v7 导出及恢复点、手动 WebDAV、兼容接口的 AI 和地点导航。
 * [x] NOW ⇄ VAULT 双态架构 + 底部 48dp 切换器；直板/折叠屏双栏/平板三栏自适应 + 硬件快捷键
 * [x] 无限级目录树、标签、日历、四象限矩阵、回收站、全局搜索与排序；30 秒清仓 Triage
@@ -96,7 +97,7 @@
 * **Web 首发记录**：`ae896b5` 已部署到 https://zero2do.vercel.app ，正式首页与本地构建一致，Vercel 已绑定 `shynw1983/zero:main`。19 项 Web 规则回归、195 项 Android 测试通过；GitHub CI 与生产浏览器验收覆盖 Chromium 桌面/手机和 WebKit 手机视口的新增、存储、计划、专注、长按、撤销与断网重载。新版本就绪后顶栏可应用更新。
 * **发布记录**：应用标签 `v2.23.1` 对应 `8d11604`；ARM64 73,212,894 字节，通用版 165,007,725 字节。两包沿用上一版签名，已验证 16 KB 对齐、地图资源及相同的应用代码。App Labs 提交 `ca6cd50` 的 Vercel 检查成功，生产目录、两包 SHA-256 和两个公网下载均已核对。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.23.1) · [App Labs](https://app-hub-eight-flax.vercel.app)
 * **当前涉及的核心文件**：
-  * Web / iOS：`web/src/{app,ui,views,dialogs,model,store,tree,integrations,maps}.mjs`、`app.css`、`sw.js`、`map-frame.html`；发布基线 `web/android-baseline`、`web/build.py`、`web/platform.md`、`web/tests/`、`vercel.json`、`.github/workflows/webapp.yml`。Vercel 项目 `zero2do` 随同仓库 `main` 部署到 https://zero2do.vercel.app 。
+  * Web / iOS：`web/android_theme.py`、`web/src/{app,views,execution,atlas-view,settings-view,overlays,quick-input,task-gestures,model,store,integrations,maps}.mjs`、`web/tests/theme-parity.cjs`、`app.css`、`sw.js`、`map-frame.html`；发布基线 `web/android-baseline`、`web/build.py`、`web/platform.md`、`web/tests/`、`vercel.json`、`.github/workflows/webapp.yml`。Vercel 项目 `zero2do` 随同仓库 `main` 部署到 https://zero2do.vercel.app 。
   * `feature/execute/AtlasThemeView.kt`（底部地点卡任务切换行）；回归用例 `feature/execute/AtlasTaskSelectorLayoutTest.kt`。
   * 本轮界面：`feature/tasklist/{TaskListPane,VaultReviewDialogs,QuickInputCapsule}.kt`、`feature/taskdetail/TaskDetailPane.kt`、`feature/calendar/CalendarPlanPicker.kt`、`feature/matrix/MatrixPane.kt`、`feature/settings/SettingsOverlay.kt`。
   * 交互保护：`feature/trash/TrashPane.kt`、`data/repository/TaskRepositoryImpl.kt`、`feature/focus/FocusTimerController.kt`、`feature/folder/{FolderTreePanel,SidebarTreeDrag,PlaceMapPickerDialog}.kt`、`widget/TodayTasksWidget.kt`。
@@ -144,7 +145,7 @@
   * `feature/ai/AiAssistantDialogs.kt`（AI 提取/拆解及预编辑）
   * `feature/tasklist/QuickInputCapsule.kt`（快速输入、语音识别回填）
 * **卡点 / 已知问题**：
-  * iPhone 主屏安装、真实地图令牌、WebDAV/AI 账户和跨域设置仍需相应设备或服务验收。浏览器提醒及地点监测在前台运行；Android 桌面组件、后台围栏和系统日历读取依赖安卓系统。两端任务数据可通过 JSON/WebDAV 转移。
+  * 界面对照采用项目保存的安卓 Compose 渲染图，iOS 自动化使用 WebKit 手机视口。iPhone 主屏安装、真实地图令牌、WebDAV/AI 账户和跨域设置仍需相应设备或服务验收。浏览器提醒及地点监测在前台运行；Android 桌面组件、后台围栏和系统日历读取依赖安卓系统。两端任务数据可通过 JSON/WebDAV 转移。
   * 发布时未连接 Android 真机。折叠屏上任务选择器的触控、桌面小组件撤销、TalkBack 移动目录、输入法展开和大陆在线底图仍待实测。
   * 地图选择、配置页和按返回回到供应商列表仍待日语折叠屏真机核对。
   * 高德原生地图、搜址、跨省和边界内外切图、Android 外部跳转待 ARM 设备和中国大陆网络验收。后台围栏监测继续使用 Google Play Services 或 Android 系统定位，选点和搜址遵循全局地图设置。
@@ -181,7 +182,7 @@
 
 本轮 ZERO 功能或修复完成并通过验证后，按既有流程在同一轮发布。途中用户转向新任务时，优先按新指示处理。
 
-0. 后续 Android 变更同步实现 Web / iOS 行为、增加回归并刷新 `web/android-baseline`。运行两端测试，推送后核对 Web 生产域名。Web 单独修复沿用 Android 基线版本。
+0. 后续界面按当前 Android Compose 原样移植，对照 NOW、VAULT 及弹层；同步实现 Web / iOS 行为、增加回归并刷新 `web/android-baseline`。运行两端测试，推送后核对 Web 生产域名。Web 单独修复沿用 Android 基线版本。
 1. 优先复核截图中的 ATLAS 场景。在日语折叠屏外屏选两个都有截止日期的地点，一个有一项任务，另一个有两项。来回切换，检查选择器与完成按钮上下对齐。点标题应打开详情，点箭头应只翻页，长按完成应作用于当前显示的任务。
 2. 使用 v2.23.1 核对外屏抽屉和展开双栏的返回手势、文件夹与标签拖动和长按、筛选后批量改期、清单首屏、桌面撤销及 TalkBack 换层级。核对修改围栏半径和实际导航客户端。
 3. 在折叠屏上验收 ATLAS 的 Mapbox 卫星影像和样式切换，覆盖日夜模式、改语言、断网后重试及保持镜头。再验收 Google 夜间配色、冷启动首帧、定位晚到时居中、光晕和地点通知。

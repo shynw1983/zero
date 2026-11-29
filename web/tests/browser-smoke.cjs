@@ -67,12 +67,13 @@ async function submit(form) {
 }
 
 async function focusTimer(page, id) {
+  await control(page, 'monoactions', id).click();
   await control(page, 'focus', id).click();
   const start = page.locator('dialog[open] form[data-form="startfocus"]');
-  await start.locator('select[name=mode]').selectOption('STOPWATCH');
+  await control(page.locator('dialog[open]'), 'focusmode', 'STOPWATCH').click();
   await submit(start);
-  await control(page, 'pausefocus').click();
-  await control(page, 'finishfocus').click();
+  await control(page.locator('dialog[open]'), 'pausefocus').click();
+  await control(page.locator('dialog[open]'), 'finishfocus').click();
   await page.locator('dialog[open]').waitFor({ state: 'hidden' });
 }
 
@@ -86,6 +87,29 @@ async function hold(page, button, milliseconds) {
   await page.mouse.up();
 }
 
+async function checkPlanner(page) {
+  await page.keyboard.press('Control+4');
+  const quadrant=control(page,'prioritycapture','2');
+  await quadrant.click();
+  const create=page.locator('dialog[open] form[data-form=capture]');
+  await create.locator('input[name=title]').fill('Check priority board');
+  await submit(create);
+  await storedTask(page,'Check priority board',{priority:2});
+  await page.keyboard.press('Control+3');
+  await control(page,'calmode','day').click();
+  await control(page,'schedule','10:00').click();
+  const schedule=page.locator('dialog[open] form[data-form=schedule]');
+  await schedule.locator('select[name=taskId]').selectOption({label:'Check priority board'});
+  await submit(schedule);
+  await storedTask(page,'Check priority board',{plannedStartMinute:600});
+  await page.locator('.timeslot .cal-entry').filter({hasText:'Check priority board'}).waitFor();
+  await page.keyboard.press('Control+5');
+  const quick=page.locator('.listpane [data-form=quick]');
+  await quick.locator('input[name=title]').fill('From native capsule');
+  await quick.locator('[data-action=quickplan]').first().click();
+  await quick.locator('.quick-send').click();
+  await storedTask(page,'From native capsule');
+}
 async function scenario(browser, engine, mobile) {
   const context = await browser.newContext({
     ...(mobile ? devices['iPhone 13'] : { viewport: { width: 1280, height: 900 } }),
@@ -100,12 +124,13 @@ async function scenario(browser, engine, mobile) {
     if (engine === 'webkit') proxy = await disconnectableOrigin();
     await page.goto(proxy?.url || origin);
     const title = 'Review release notes';
-    const capture = control(page, 'capture');
+    const capture = control(page, 'capturetools');
     await capture.waitFor();
     assert.equal(await page.locator('html').getAttribute('lang'), 'en');
     await assertFits(page);
 
     await capture.click();
+    await control(page.locator('dialog[open]'),'capture').click();
     const form = page.locator('dialog[open] form[data-form=capture]');
     await form.locator('input[name=title]').fill(title);
     await assertFits(page);
@@ -121,6 +146,7 @@ async function scenario(browser, engine, mobile) {
     const detail = page.locator('form[data-form=detail]:visible');
     assert.equal(await detail.locator('[name=title]').inputValue(), title);
     const plan = '2031-10-03';
+    await detail.locator('.property.plan summary').click();
     await detail.locator('[name=plannedDate]').fill(plan);
     await submit(detail);
     await storedTask(page, title, { plannedDate: plan });
@@ -134,6 +160,7 @@ async function scenario(browser, engine, mobile) {
     await control(page, 'undo').click();
     await storedTask(page, title, { isCompleted: false, plannedDate: plan });
 
+    await checkPlanner(page);
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     if (proxy) proxy.disconnect();
     else await context.setOffline(true);

@@ -103,7 +103,7 @@ export function runway(tasks,{now=Date.now(),temporary,skipped=[]}={}) {
   const queue=pool.sort((a,b)=>Number(b===immediate)-Number(a===immediate) || skipped.indexOf(a.t.id)-skipped.indexOf(b.t.id) ||
     Number(b.planned)-Number(a.planned) || a.priority-b.priority || (a.deadline?.dueDate ?? Infinity)-(b.deadline?.dueDate ?? Infinity) ||
     a.t.sortOrder-b.t.sortOrder).map(r=>r.t);
-  return {queue,scheduled,overdue:past};
+  return {queue,scheduled,overdue:past,todayActionIds:new Set(today.map(r=>r.t.id))};
 }
 export function treeRows(items,id,parent='parentTaskId') {
   const rows=[],pending=[id],seen=new Set(),byId=new Map(items.map(t=>[t.id,t])),children=new Map();

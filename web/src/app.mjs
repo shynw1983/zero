@@ -1,14 +1,19 @@
-import {version} from './strings.mjs';
 import {tr,esc,btn,icon,formLabel,input,select,lang,language,fmtDate,pathsFor,minute,named,checklist} from './ui.mjs';
 import {dateKey,localDay,newTask,completeTask,nextDue,skipOccurrence,treeRows,overdue,triageItems,validateBackup,runway} from './model.mjs';
+import {installTaskGestures,moveTask} from './task-gestures.mjs';
 import {installTreeDrag,moveGroup} from './tree.mjs';
 import {mountAtlas} from './maps.mjs';
 import {read,save} from './store.mjs';
-import {sidebar,nowView,atlasGroups,vault,detail,titleOf,listTasks,pages} from './views.mjs';
-import {captureDialog,settingsDialog,groupDialog,placeDialog,filterDialog,triageDialog,focusDialog,backupPreview,batchDialog,aiDialog,draftsDialog,form,submit} from './dialogs.mjs';
+import {executionView,executionTaskActions,mountExecution,updateExecutionClock} from './execution.mjs';
+import {mountAndroidOverlay,updateOverlayClock} from './overlays.mjs';
+import {atlasView,atlasGroups,atlasRoute} from './atlas-view.mjs';
+import {settingsView,settingsTitle} from './settings-view.mjs';
+import {sidebar,vault,detail,listTasks,weeklyView} from './views.mjs';
+import {captureDialog,groupDialog,placeDialog,filterDialog,triageDialog,focusDialog,backupPreview,batchDialog,aiDialog,draftsDialog,form,submit} from './dialogs.mjs';
 import {webdavTest,webdavPush,webdavPull,aiExtract,aiBreakdown,aiTest,locate} from './integrations.mjs';
 const root=document.querySelector('#root'), modal=document.querySelector('#modal'), toast=document.querySelector('#toast');
 const u={page:'now',scope:null,selected:null,search:'',skipped:[],temporary:null,day:dateKey(),sort:'manual',filters:{},batch:false,chosen:new Set(),drawer:false};
+let cancelConfirmation;
 let state,modalKey='',modalId='',epoch=0,undo=null,noticeTimeout,triage=[],incoming,drafts=[],pendingConfirm,request=null;
 const cfg={};
 const systemDark=matchMedia('(prefers-color-scheme: dark)');
@@ -25,19 +30,24 @@ function render() {
   removeMap?.(); removeMap=null;
   design();
   const db=state.backup,isNow=u.page==='now',selected=db.tasks.find(t=>t.id===u.selected);
-  const date=fmtDate(Date.now(),{weekday:'short',month:'short',day:'numeric'});
-  const section=isNow?tr('mode_now'):tr('mode_vault'), heading=titleOf(db,u);
-  root.innerHTML=`<div class="shell ${u.drawer?'open':''} ${!isNow&&selected?'withdetail':''}">
-    ${sidebar(db,u,version)}${btn('drawer',tr('action_close'),{cls:'drawerback',only:true})}
-    <main class="main"><header class="topbar">${btn('drawer',tr('cd_open_drawer'),{art:'menu',only:true,cls:'mobilemenu'})}<strong>${tr('web_workspace')}</strong><span class="pathsep">/</span><span class="pathname">${esc(section)}</span><div class="spacer"></div><span id="update-control">${updateButton()}</span>${btn('search',tr('cd_search_tasks'),{art:'search',only:true})}${btn('capture',tr('web_capture'),{art:'plus',cls:'capture'})}</header>
-    <div class="pagehead"><div><div class="eyebrow">${esc(section)}</div><h1>${esc(heading)}</h1></div><span class="date">${esc(date)}</span></div>
-    ${isNow?nowView(state,u):`<div class="vaultgrid"><div class="listpane workspacebody">${vault(state,u)}</div><aside class="detailpane">${detail(db,selected,u)}</aside></div>`}
-    </main><nav class="modebar" aria-label="${tr('web_workspace')}">${btn('nav',tr('mode_now'),{id:'now',art:'now',cls:isNow?'active':''})}${btn('nav',tr('mode_vault'),{id:'all',art:'vault',cls:isNow?'':'active'})}</nav></div>`;
+  const theme=state.prefs.execution, globalPalette=document.documentElement.dataset.theme;
+  const palette=isNow && theme!=='atlas'?'dark':isNow && u.atlasDark!=null?(u.atlasDark?'dark':'light'):globalPalette;
+  const switchPart=(id,label,art,count,active)=>`<button type="button" data-action="nav" data-id="${id}" class="${active?'active':''}" aria-pressed="${active}">${icon(art)}<span>${esc(tr(label))}</span>${count>0?`<small>${String(count).padStart(2,'0')}</small>`:''}</button>`;
+  const backlogCount=triageItems(db.tasks).length;
+  root.innerHTML=`<div class="shell ${u.drawer?'open':''} ${!isNow&&selected?'withdetail':''} ${u.treeHidden?'treehidden':''}" data-mode="${isNow?'now':'vault'}" data-execution="${esc(theme)}" data-palette="${palette}" data-accent="${esc(state.prefs.accent)}">
+    ${isNow?`<main class="execution-stage">${theme==='atlas'?atlasView(state,u):executionView(state,u)}</main>`:
+      `<div class="vaultgrid">${sidebar(db,u)}${btn('drawer',tr('action_close'),{cls:'drawerback',only:true})}<main class="listpane">${vault(state,u)}</main><aside class="detailpane">${detail(db,selected,u)}</aside></div>`}
+    <nav class="modebar" aria-label="${tr('web_workspace')}">${switchPart('now','mode_now','bolt',runway(db.tasks,u).queue.length,isNow)}${switchPart('all','mode_vault','vaultmode',backlogCount,!isNow)}</nav>
+    <span id="update-control">${updateButton()}</span></div>`;
+  document.querySelector('meta[name=theme-color]').content=palette==='dark'?'#09090B':'#F7F7F9';
+  mountExecution(root,state,u,guarded(action));
   const map=root.querySelector('#atlas-map');
   if(map) {
-    const places=atlasGroups(db,u).map(g=>g.p);
-    removeMap=mountAtlas(map,{places,selectedId:u.place,prefs:{...state.prefs,amapSecurityCode:cfg.mapCode},deviceLocation:u.location,title:tr('atlas_brand'),
-      onSelect:id=>{u.place=id;render();},onError:()=>{const note=root.querySelector('[data-map-status]');if(note)note.textContent=tr('web_map_fallback');}});
+    const groups=atlasGroups(db,u);
+    removeMap=mountAtlas(map,{places:groups.map(g=>g.p),dark:palette==='dark',threeD:u.atlas3D!==false,selectedId:u.place??groups[0]?.p.id,route:atlasRoute(groups,u),centerOnDevice:u.atlasCenterDevice,
+      prefs:{...state.prefs,amapSecurityCode:cfg.mapCode},deviceLocation:u.location,title:tr('atlas_brand'),
+      onSelect:id=>{u.place=id;u.atlasTaskId=null;u.atlasCenterDevice=false;render();},
+      onError:()=>{const note=root.querySelector('[data-map-status]');if(note)note.textContent=tr('web_map_fallback');}});
   }
   tickTimer();
 }
@@ -70,12 +80,22 @@ function closeModal() {
 }
 function dialog(key,title,html,id='') {
   request?.abort(); request=null; epoch++; modalKey=key; modalId=id;
-  modal.innerHTML=`<header class="dialoghead"><h2 id="modal-title">${esc(title)}</h2>${btn('close',tr('action_close'),{art:'close',only:true})}</header><div class="dialogbody">${html}<div class="modalstatus" role="status"></div></div>`;
+  modal.dataset.view=key;
+  modal.dataset.palette=key==='settings'?document.documentElement.dataset.theme:root.querySelector('.shell').dataset.palette;
+  modal.dataset.accent=state.prefs.accent;
+  const back=key==='settings' && id;
+  modal.innerHTML=`<header class="dialoghead"><h2 id="modal-title">${esc(title)}</h2>${btn(back?'settingsPage':'close',tr(back?'cd_back_to_list':'action_close'),{art:back?'prev':'close',only:true})}</header><div class="dialogbody">${html}<div class="modalstatus" role="status"></div></div>`;
   modal.setAttribute('aria-labelledby','modal-title');
   if(!modal.open) modal.showModal();
+  mountAndroidOverlay(modal);
   modal.scrollTop=0;
   modal.querySelector('[autofocus]')?.focus();
   tickTimer();
+}
+function dismissDialog() {
+  const returned=modalKey==='confirm'?cancelConfirmation:null;
+  if(modalKey==='settings'&&modalId){showSettings();return;}
+  closeModal();cancelConfirmation=null;returned?.();
 }
 function message(text,canUndo=false) {
   if(modal.open && !canUndo) {modal.querySelector('.modalstatus').textContent=text;return;}
@@ -89,10 +109,10 @@ function errorMessage(err) {
   message(tr(key));
 }
 async function change(fn,{checkpoint=false,undoKey='',undoName='',paint=true}={}) {
-  const before=state.backup;
+  const before=state.backup,beforeTimer=state.timer;
   state=await save(state.revision,fn,{checkpoint});
   broadcast?.postMessage(state.revision);
-  undo=undoKey?{backup:before,revision:state.revision}:null;
+  undo=undoKey?{backup:before,timer:beforeTimer,revision:state.revision}:null;
   if(!undoKey && toast.querySelector('button')) toast.replaceChildren();
   if(paint) render();
   if(undoKey) message(tr(undoKey,undoName),true);
@@ -101,7 +121,8 @@ async function updateTask(id,fn,opts) {
   await change(s=>{const t=s.backup.tasks.find(r=>r.id===id);if(!t) throw Error('web_conflict');fn(t,s.backup);t.updatedAt=Date.now();},opts);
 }
 function navigate(page,scope=null) {
-  closeModal(); Object.assign(u,{page,scope,drawer:false,selected:null,batch:false,search:'',chosen:new Set()});
+  if(u.page!=='now')u.lastVault={page:u.page,scope:u.scope};
+  closeModal(); Object.assign(u,{page,scope,drawer:false,selected:null,batch:false,search:'',searchOpen:false,chosen:new Set()});
   render();window.scrollTo(0,0);
 }
 function openTask(id) {
@@ -113,6 +134,8 @@ function openTask(id) {
   if(matchMedia('(max-width:599px)').matches) window.scrollTo(0,0);
 }
 function confirmChange(title,text,action,label='action_apply') {
+  const returnId=modalId;
+  cancelConfirmation=modalKey==='focus'?()=>focus(returnId):null;
   pendingConfirm=action;
   dialog('confirm',title,`<p>${esc(text)}</p><div class="wrap">${btn('confirm',tr(label),{cls:'primary'})}${btn('close',tr('action_cancel'))}</div>`);
 }
@@ -165,7 +188,7 @@ function ensureNamed(db,table,name,parentId=null) {
   return row;
 }
 function createCaptured(db,data,parentId) {
-  let title=data.title.trim(),due=data.due||'',time='',priority=4;
+  let title=data.title.trim(),due=data.due||'',time='',priority=Number(data.priority)||4;
   const tags=[];
   function token(regex,fn) {title=title.replace(regex,(all,prefix,word)=>{fn(word);return prefix;});}
   token(/(^|\s)!([1-4])(?=\s|$)/g,v=>priority=+v);
@@ -187,7 +210,7 @@ function startNow(id) {
   const rows=treeRows(state.backup.tasks,id).filter(t=>!t.isDeleted&&!t.isCompleted);
   const parents=new Set(rows.map(t=>t.parentTaskId));
   const leaf=rows.find(t=>!parents.has(t.id));
-  if(leaf) {u.temporary=leaf.id;u.skipped=u.skipped.filter(v=>v!==leaf.id);}
+  if(leaf) {u.executionFocus=leaf.id;u.temporary=leaf.id;u.skipped=u.skipped.filter(v=>v!==leaf.id);}
   navigate('now');
 }
 function timerSeconds(t) {return Math.max(0,Math.floor(((t.elapsed??0)+(t.start?Date.now()-t.start:0))/1000));}
@@ -196,9 +219,11 @@ function tickTimer() {
   const timer=state?.timer;
   if(!timer) return;
   const secs=timerSeconds(timer),target=limit(timer.mode),out=target===Infinity?secs:Math.max(0,target-secs);
+  updateExecutionClock(root,secs,target);
+  updateOverlayClock(modal,secs,target);
   for(const el of document.querySelectorAll('[data-timer]')) el.textContent=String(Math.floor(out/60)).padStart(2,'0')+':'+String(out%60).padStart(2,'0');
 }
-function focus(id) {dialog('focus',tr('web_focus'),focusDialog(state,id),id);}
+function focus(id) {dialog('focus',tr('web_focus'),focusDialog(state,id,u.focusMode),id);}
 function startFocus(s,id,mode) {s.timer={taskId:id||null,mode,start:Date.now(),elapsed:0};}
 function finishFocus(s) {
   if(!s.timer) return;
@@ -233,8 +258,27 @@ function group(key,id='') {
   dialog('group',tr(tag?(id?'dialog_rename_tag_title':'dialog_create_tag_title'):(id?'dialog_rename_folder_title':'dialog_create_folder_title')),groupDialog(db,key,id),id);
 }
 function editplace(tagId,p) {dialog('place',tr('place_edit_dialog_title'),placeDialog(tagId,p),p?.id);}
-function refreshTriage() {dialog('triage',tr('triage_title'),triageDialog(state.backup,triage));}
-function showSettings() {dialog('settings',tr('web_settings'),settingsDialog(state,cfg));}
+function refreshTriage() {dialog('triage',tr('triage_title'),triageDialog(state.backup,triage,state.prefs.triageFolders));}
+function showSettings(page='') {dialog('settings',settingsTitle(page),settingsView(state,cfg,page),page);}
+const themeIds=['monolith','runway','atlas'];
+function themePicker() {
+  const rows=themeIds.map(id=>`<button type="button" class="theme-choice" data-action="settheme" data-id="${id}" aria-pressed="${state.prefs.execution===id}">
+    <i class="sample-${id}" aria-hidden="true"></i><span><b>${esc(tr('execute_theme_'+id+'_title'))}</b><small>${esc(tr('execute_theme_'+id+'_desc'))}</small></span>${state.prefs.execution===id?icon('check'):''}</button>`);
+  dialog('themes',tr('execute_theme_picker_title'),rows.join('')+btn('mapsettings',tr('atlas_map_settings'),{art:'pin'}));
+}
+function menu(actions) {
+  return `<div class="action-menu">${actions.map(([action,label,id='',art=''])=>btn(action,tr(label),{id,art})).join('')}</div>`;
+}
+function defaultPlan(){return u.page==='calendar'?u.day:u.page==='today'?dateKey():u.page==='tomorrow'?dateKey(localDay(1)):'';}
+async function setPreference(key,value) {
+  const allowed={theme:['dark','light','system'],accent:['slate','mono','sage','clay'],language:['system','en','zh','ja','ko'],execution:themeIds,
+    antiMisclick:['hold','swipe','both'],swipeLeft:['complete','delete','none'],swipeRight:['complete','delete','none'],haptics:['on','off']};
+  if(key==='capacity'){
+    const minutes=Number(value);if(Number.isInteger(minutes)&&minutes>=60&&minutes<=720)await change(s=>{s.prefs.capacity=minutes;});return;
+  }
+  if(!allowed[key]?.includes(value))return;
+  await change(s=>{s.prefs[key]=value;});
+}
 function bracketState(taskId) {return state.backup.tasks.find(t=>t.id===taskId);}
 async function useService(fn) {
   request?.abort();
@@ -246,8 +290,15 @@ async function useService(fn) {
   catch(err) {if(!ctrl.signal.aborted && generation===epoch) throw err;return {current:false};}
   finally {if(request===ctrl) request=null;}
 }
+function dictate(target) {
+  const Speech=window.SpeechRecognition??window.webkitSpeechRecognition;
+  if(!Speech||!target){message(tr('quick_input_voice_unavailable'));return;}
+  const generation=epoch,recognizer=new Speech();recognizer.lang=document.documentElement.lang;
+  recognizer.onresult=e=>{if(generation===epoch&&target.isConnected){target.value=e.results[0][0].transcript;target.dispatchEvent(new Event('input',{bubbles:true}));target.focus();}};
+  recognizer.onerror=()=>{if(generation===epoch)message(tr('quick_input_voice_unavailable'));};recognizer.start();
+}
 function openAI(id='') {
-  if(!cfg.ai){showSettings();modal.querySelectorAll('details')[2].open=true;return;}
+  if(!cfg.ai){showSettings('ai');return;}
   if(!id) {dialog('ai',tr('ai_capture_title'),aiDialog());return;}
   const t=bracketState(id);
   dialog('ai',tr('web_breakdown'),`<p>${esc(t.title)}</p>${btn('runbreakdown',tr('web_breakdown'),{id,cls:'primary'})}`,id);
@@ -263,15 +314,70 @@ async function action(key,id,el) {
   const db=state.backup;
   switch(key) {
     case 'applyupdate':if(registration?.waiting){applyingUpdate=true;registration.waiting.postMessage('zero-apply-update');}break;
-    case 'nav': navigate(id);break;
+    case 'nav': {
+      if(el?.closest('.modebar') && id==='all' && u.page==='now' && u.lastVault)navigate(u.lastVault.page,u.lastVault.scope);
+      else if(!el?.closest('.modebar') || (id==='now')!==(u.page==='now'))navigate(id);
+      break;}
     case 'scope': {const [page,scope]=splitGroup(id);navigate(page,scope);break;}
-    case 'drawer':u.drawer=!u.drawer;render();break;
+    case 'drawer':
+      if(matchMedia('(min-width:600px) and (max-width:839px)').matches&&!u.selected)u.treeHidden=!u.treeHidden;
+      else u.drawer=!u.drawer;
+      render();break;
     case 'settings':showSettings();break;
-    case 'close':closeModal();break;
+    case 'settingsPage':showSettings(id);break;
+    case 'preference':{const [key,value]=splitGroup(id);await setPreference(key,value);showSettings(modalId);break;}
+    case 'toggletheme':await setPreference('theme',document.documentElement.dataset.theme==='dark'?'light':'dark');break;
+    case 'cycleaccent':{const keys=['slate','mono','sage','clay'];await setPreference('accent',keys[(keys.indexOf(state.prefs.accent)+1)%keys.length]);break;}
+    case 'themes':themePicker();break;
+    case 'settheme':await setPreference('execution',id);closeModal();break;
+    case 'close':dismissDialog();break;
     case 'closeDetail':if(modal.open) closeModal();else {u.selected=null;render();}break;
-    case 'capture':case 'child':dialog('capture',tr('web_capture'),captureDialog(db,u,key==='child'?id:''));break;
-    case 'task':openTask(id);break;
-    case 'search':navigate('all');root.querySelector('[name=search]')?.focus();break;
+    case 'capturetools':{
+      dialog('capturetools',tr('more_options'),menu([
+        ['capture','web_capture','','plus'],['captureai','ai_capture_camera_btn','camera'],['captureai','ai_capture_gallery_btn','gallery'],
+        ['captureai','ai_capture_title','text'],['captureai','quick_ai_voice','voice'],['continuous',state.prefs.continuous?'cd_continuous_on':'cd_continuous_off']]));
+      break;}
+    case 'captureai':{
+      openAI();if(modalKey!=='ai')break;
+      const text=modal.querySelector('textarea[name=text]');text.value=u.quickText??'';
+      if(id==='camera'||id==='gallery'){const file=modal.querySelector('input[name=image]');if(id==='camera')file.setAttribute('capture','environment');file.click();}
+      else if(id==='voice')dictate(text);else text.focus();break;}
+    case 'continuous':await change(s=>{s.prefs.continuous=!s.prefs.continuous;});closeModal();root.querySelector('form[data-form=quick] [name=title]')?.focus();break;
+    case 'capture':case 'child':{
+      const fromQuick=key==='capture' && (modalKey==='capturetools'||!!el?.closest('[data-form=quick]'));
+      dialog('capture',tr('web_capture'),captureDialog(db,u,key==='child'?id:'',fromQuick?u.quickText:''));
+      modal.querySelector('[name=plannedDate]').value=(fromQuick && u.quickPlan)||defaultPlan();
+      modal.dataset.quick=String(fromQuick);break;}
+    case 'quickplan':u.quickPlan=u.quickPlan===id?'':id;render();root.querySelector('form[data-form=quick] [name=title]')?.focus();break;
+    case 'expandgroup':{const [type,gid]=splitGroup(id);await change(s=>{const group=s.backup[type==='folder'?'folders':'tags'].find(r=>r.id===gid);group.isExpanded=group.isExpanded===false;group.updatedAt=Date.now();});break;}
+    case 'task':if(['review','rowoptions'].includes(modalKey))closeModal();openTask(id);break;
+    case 'folderpick':{const field=el.closest('form')?.elements.folderId;if(field){field.closest('details').open=true;field.focus();}break;}
+    case 'monoactions':dialog('monoactions',tr('cd_task_actions'),executionTaskActions(bracketState(id)),id);break;
+    case 'execselect':u.executionFocus=id;render();break;
+    case 'execstarter':{
+      const start=async()=>{await change(s=>{finishFocus(s);startFocus(s,id,'TWO_MIN_STARTER');});closeModal();if(u.page!=='now')focus(id);};
+      if(state.timer?.taskId===id)focus(id);
+      else if(state.timer)confirmChange(tr('web_focus'),tr('focus_switch_prompt'),start,'focus_switch');
+      else await start();break;}
+    case 'review':dialog('review',tr('weekly_review_title'),weeklyView(db,u));break;
+    case 'quadrant':{if(el.closest('.listpane').clientWidth>=520)break;const n=Number(id);u.collapsedQuadrants??=new Set();if(!u.collapsedQuadrants.delete(n))u.collapsedQuadrants.add(n);render();break;}
+    case 'prioritycapture':{dialog('capture',tr('web_capture'),captureDialog(db,u));
+      const input=document.createElement('input');input.type='hidden';input.name='priority';input.value=id;modal.querySelector('form').append(input);modal.dataset.quick='false';break;}
+    case 'listmenu':dialog('listmenu',tr('more_options'),menu([
+      ['filters','list_filter','','sort'],['batch','list_select','','check'],['focus','cd_enter_focus','','clock'],
+      ['review','weekly_review_title','','review'],['triage','triage_title','','triage'],['settings','cd_open_settings','','gear']]));break;
+    case 'rowoptions':dialog('rowoptions',bracketState(id).title,menu([
+      ['task','cd_open_task_detail',id,'all'],['donow','plan_start_now',id,'play'],['plantoday','plan_do_today',id,'today'],
+      ['orderrow','web_move_up',id+':-1','up'],['orderrow','web_move_down',id+':1','down'],['delete','cd_delete_task',id,'trash']]));break;
+    case 'orderrow':{const cut=id.lastIndexOf(':'),tid=id.slice(0,cut),step=Number(id.slice(cut+1));
+      await change(s=>{const t=s.backup.tasks.find(t=>t.id===tid);
+        const peers=s.backup.tasks.filter(r=>!r.isDeleted&&r.folderId===t.folderId&&r.parentTaskId===t.parentTaskId).sort((a,b)=>(a.sortOrder??0)-(b.sortOrder??0));
+        const i=peers.indexOf(t),next=i+step;if(next<0||next>=peers.length)return;
+        [peers[i],peers[next]]=[peers[next],peers[i]];peers.forEach((r,i)=>{r.sortOrder=i;r.updatedAt=Date.now();});});
+      closeModal();break;}
+    case 'search':{
+      if(u.page==='now'||['calendar','review','matrix'].includes(u.page)){navigate('all');}
+      u.searchOpen=!u.searchOpen || !el;if(!u.searchOpen)u.search='';u.drawer=false;render();root.querySelector('[name=search]')?.focus();break;}
     case 'filters':dialog('filters',tr('web_filters'),filterDialog(u,state.prefs.filter));break;
     case 'loadfilter':Object.assign(u,structuredClone(state.prefs.filter));closeModal();render();break;
     case 'day':u.day=id;render();break;
@@ -280,31 +386,42 @@ async function action(key,id,el) {
     case 'schedule':{
       const tasks=db.tasks.filter(t=>!t.isCompleted&&!t.isDeleted);
       dialog('schedule',tr('plan_task_title'),(tasks.length?form('schedule',formLabel(tr('web_title'),select('taskId',tasks.map(t=>[t.id,t.title])))+formLabel(tr('plan_start_time_label'),input('time',id,'time'))+submit('action_save')):'')+btn('capture',tr('web_add'),{art:'plus'}));break;}
-    case 'batch':u.batch=!u.batch;u.chosen.clear();render();break;
+    case 'batch':closeModal();u.batch=!u.batch;u.chosen.clear();render();break;
     case 'choose':if(u.chosen.has(id))u.chosen.delete(id);else u.chosen.add(id);render();break;
     case 'chooseall':u.chosen=new Set(listTasks(db,u).map(t=>t.id));render();break;
     case 'batchactions':dialog('batch',tr('vault_batch_actions'),batchDialog(db));break;
-    case 'skip':u.temporary=null;u.skipped=u.skipped.filter(v=>v!==id).concat(id);render();break;
+    case 'skip':closeModal();u.executionFocus=null;u.temporary=null;u.skipped=u.skipped.filter(v=>v!==id).concat(id);render();break;
     case 'plantoday':await updateTask(id,t=>{t.plannedDate=dateKey();t.plannedStartMinute=null;});if(modal.open)openTask(id);break;
     case 'skiprepeat':closeModal();await change(s=>skipOccurrence(s.backup,id),{undoKey:'undo_task_occurrence_skipped',undoName:bracketState(id).title});break;
     case 'donow':startNow(id);break;
     case 'atlasscope':u.atlasToday=!u.atlasToday;render();break;
-    case 'atlaslocate':{u.location=await locate();const groups=atlasGroups(db,u);
-      const dist=p=>(p.latitude-u.location.latitude)**2+((p.longitude-u.location.longitude)*Math.cos(u.location.latitude*Math.PI/180))**2;
-      if(groups.length)u.place=groups.sort((a,b)=>dist(a.p)-dist(b.p))[0].p.id;
-      render();break;}
+    case 'atlaslocate':u.location=await locate();u.atlasCenterDevice=true;render();break;
+    case 'atlasdark':u.atlasDark=!(u.atlasDark??(document.documentElement.dataset.theme==='dark'));render();break;
+    case 'atlas3d':u.atlas3D=u.atlas3D===false;render();break;
+    case 'atlasroute':u.atlasRoute=u.atlasRoute===false;render();break;
+    case 'atlastask':u.atlasTaskId=id;render();break;
     case 'mapsettings':mapSettings();break;
     case 'mapconfig':mapConfig(id);break;
-    case 'atlasplace':u.place=id;render();break;
+    case 'atlasplace':u.atlasTaskId=null;u.atlasCenterDevice=false;u.place=id;render();break;
     case 'complete':{const was=bracketState(id)?.isCompleted;
       if(modal.open) closeModal();
-      await updateTask(id,(t,db)=>{if(t.isCompleted){t.isCompleted=false;t.completedAt=null;}else completeTask(db,id);},{undoKey:was?'undo_restored':'undo_completed',undoName:bracketState(id).title});break;}
-    case 'undo':if(undo && undo.revision===state.revision){const prior=undo.backup;await change(s=>{s.backup=prior;});toast.replaceChildren();}break;
+      await change(s=>{const t=s.backup.tasks.find(t=>t.id===id);if(t.isCompleted){t.isCompleted=false;t.completedAt=null;}else {completeTask(s.backup,id);if(s.timer?.taskId===id)finishFocus(s);}t.updatedAt=Date.now();},{undoKey:was?'undo_restored':'undo_completed',undoName:bracketState(id).title});break;}
+    case 'undo':if(undo && undo.revision===state.revision){const prior=undo;await change(s=>{s.backup=prior.backup;s.timer=prior.timer;});toast.replaceChildren();}break;
     case 'firststep':{
-      const run=async()=>{await change(s=>{finishFocus(s);const t=s.backup.tasks.find(t=>t.id===id);t.firstStepCompleted=true;t.updatedAt=Date.now();startFocus(s,id,'STOPWATCH');});focus(id);};
-      if(state.timer)confirmChange(tr('web_focus'),tr('focus_switch_prompt'),run,'focus_switch');else await run();break;}
+      const run=async()=>{await change(s=>{finishFocus(s);const t=s.backup.tasks.find(t=>t.id===id);t.firstStepCompleted=true;t.updatedAt=Date.now();startFocus(s,id,'STOPWATCH');});closeModal();if(u.page!=='now')focus(id);};
+      if(state.timer && state.timer.taskId!==id)confirmChange(tr('web_focus'),tr('focus_switch_prompt'),run,'focus_switch');else await run();break;}
     case 'focus':focus(id);break;
-    case 'pausefocus':await change(s=>{const t=s.timer;if(t.start){t.elapsed+=Date.now()-t.start;t.start=null;}else t.start=Date.now();});focus(id);break;
+    case 'focusmode':{
+      if(!['TWO_MIN_STARTER','POMODORO','STOPWATCH'].includes(id)||state.timer?.mode===id)break;
+      const tid=state.timer?.taskId??modalId;
+      const switchMode=async()=>{if(state.timer)await change(finishFocus);u.focusMode=id;focus(tid);};
+      if(state.timer)confirmChange(tr('web_focus'),tr('focus_switch_prompt'),switchMode,'focus_switch');
+      else await switchMode();break;}
+    case 'focusreset':{
+      const mode=state.timer?.mode??u.focusMode,tid=state.timer?.taskId??id;
+      if(state.timer)await change(s=>{s.timer=null;});u.focusMode=mode;focus(tid);break;}
+    case 'execcontinue':{const tid=state.timer?.taskId??id;await change(s=>{finishFocus(s);startFocus(s,tid,'POMODORO');});if(modalKey==='focus')focus(tid);break;}
+    case 'pausefocus':await change(s=>{const t=s.timer;if(t.start){t.elapsed+=Date.now()-t.start;t.start=null;}else t.start=Date.now();});if(modalKey==='focus')focus(state.timer.taskId);break;
     case 'finishfocus':await change(finishFocus);closeModal();message(tr('web_saved'));break;
     case 'delete':case 'restore':closeModal();u.selected=null;await change(s=>setDeleted(s.backup,id,key==='delete'),{undoKey:key==='delete'?'undo_deleted':'undo_restored',undoName:bracketState(id).title});break;
     case 'purge':{const ids=new Set(treeRows(db.tasks,id).map(t=>t.id));
@@ -315,7 +432,7 @@ async function action(key,id,el) {
           for(const session of s.backup.focusSessions) if(ids.has(session.taskId)) session.taskId=null;
           if(ids.has(s.timer?.taskId))s.timer=null;
         });},'action_delete_forever');break;}
-    case 'confirm':{const work=pendingConfirm;closeModal();await work?.();break;}
+    case 'confirm':{const work=pendingConfirm;cancelConfirmation=null;pendingConfirm=null;closeModal();await work?.();break;}
     case 'newgroup':group(id);break;
     case 'editgroup':{const [key,gid]=splitGroup(id);group(key,gid);break;}
     case 'delgroup':{const [g,gid]=splitGroup(id),tag=g==='tag',table=tag?'tags':'folders',ids=new Set(treeRows(db[table],gid,'parentId').map(r=>r.id));
@@ -334,7 +451,7 @@ async function action(key,id,el) {
     case 'editplace':{const p=db.tagPlaces.find(r=>r.id===id);editplace(p.tagId,p);break;}
     case 'delplace':confirmChange(tr('action_delete'),db.tagPlaces.find(p=>p.id===id).label,async()=>change(s=>{s.backup.tagPlaces=s.backup.tagPlaces.filter(p=>p.id!==id);}), 'action_delete');break;
     case 'locate':{const gen=epoch,p=await locate();if(gen===epoch){modal.querySelector('[name=latitude]').value=p.latitude;modal.querySelector('[name=longitude]').value=p.longitude;}break;}
-    case 'alerts':await change(s=>{s.prefs.alerts=!s.prefs.alerts;});showSettings();break;
+    case 'alerts':await change(s=>{s.prefs.alerts=!s.prefs.alerts;});showSettings('places');break;
     case 'triage':triage=triageItems(db.tasks).map(t=>t.id);refreshTriage();break;
     case 'triageaction':{const tid=triage[0];if(id==='trash') {closeModal();await change(s=>setDeleted(s.backup,tid,true),{undoKey:'undo_deleted',undoName:bracketState(tid).title});}
       else if(id!=='skip')await updateTask(tid,t=>{t.plannedDate=dateKey(localDay(id==='today'?0:1));t.plannedStartMinute=null;});
@@ -355,10 +472,7 @@ async function action(key,id,el) {
       }download('ZERO-'+dateKey()+'.md',md,'text/markdown');break;}
     case 'recover':{const p=await read('recovery');if(p)preview(p);else message(tr('restore_previous_unavailable'));break;}
     case 'importconfirm':await change(s=>{s.backup=incoming;s.timer=null;},{checkpoint:true});incoming=null;navigate('all');message(tr('web_saved'));break;
-    case 'voice':{const Speech=window.SpeechRecognition??window.webkitSpeechRecognition;
-      if(!Speech){message(tr('quick_input_voice_unavailable'));break;}
-      const gen=epoch,r=new Speech();r.lang=document.documentElement.lang;r.onresult=e=>{if(gen===epoch){const target=modal.querySelector('[name=title]');target.value=e.results[0][0].transcript;target.focus();}};
-      r.onerror=()=>{if(gen===epoch) message(tr('quick_input_voice_unavailable'));};r.start();break;}
+    case 'voice':dictate((el?.closest('form')??modal).querySelector('[name=title]'));break;
     case 'ai':openAI();break;
     case 'breakdown':openAI(id);break;
     case 'runbreakdown':{const t=bracketState(id),res=await useService(opts=>aiBreakdown(cfg.ai,{...t,locale:lang},opts));if(res.current){drafts=[{...t,...res.value,tags:db.taskTagCrossRefs.filter(r=>r.taskId===id).map(r=>db.tags.find(tag=>tag.id===r.tagId)?.name).filter(Boolean)}];dialog('drafts',tr('web_review_drafts'),draftsDialog(drafts,id));}break;}
@@ -369,9 +483,15 @@ function splitGroup(value) {const idx=value.indexOf(':');return [value.slice(0,i
 async function submitForm(f,op) {
   const key=f.dataset.form,id=f.dataset.id,data=getForm(f),db=state.backup;
   switch(key) {
+    case 'quick':if(data.title.trim()){
+      await change(s=>createCaptured(s.backup,{title:data.title,plannedDate:u.quickPlan||defaultPlan(),folderId:u.page==='folder'?u.scope:null},null),{paint:false});
+      u.quickText='';u.quickPlan='';render();if(state.prefs.continuous)root.querySelector('form[data-form=quick] [name=title]')?.focus();message(tr('web_saved'));
+    }break;
+    case 'execoptions':await updateTask(id,t=>{const step=data.firstStep.trim();if(t.firstStep!==step)t.firstStepCompleted=false;t.firstStep=step||null;t.estimatedMinutes=Number(data.estimatedMinutes)||null;});closeModal();break;
     case 'capture':if(data.title.trim()) {
       let saved;
       await change(s=>{saved=createCaptured(s.backup,data,id);});
+      if(modal.dataset.quick==='true'){u.quickText='';u.quickPlan='';render();}
       closeModal(); if(id)openTask(id);else if(u.page==='tag' && !saved.folderId)render();
       message(tr('web_saved'));
     }break;
@@ -379,7 +499,7 @@ async function submitForm(f,op) {
       const tags=new FormData(f).getAll('tagId');
       await updateTask(id,(t,db)=>applyDetail(t,db,data,tags));
       if(modal.open)closeModal();message(tr('web_saved'));break;}
-    case 'appearance':await change(s=>{Object.assign(s.prefs,data,{capacity:Number(data.capacity)});});showSettings();message(tr('web_saved'));break;
+    case 'capacity':await setPreference('capacity',data.capacity);showSettings('interaction');break;
     case 'group':{const {type,name,parentId,trigger}=data;
       if(!name.trim())return;
       await change(s=>{const rows=s.backup[type==='tag'?'tags':'folders'];
@@ -401,7 +521,18 @@ async function submitForm(f,op) {
       if(op==='save')await change(s=>{s.prefs.filter={sort:u.sort,filters:u.filters};});
       closeModal();render();break;
     case 'schedule':await updateTask(data.taskId,t=>{t.plannedDate=u.day;t.plannedStartMinute=minute(data.time);});closeModal();break;
-    case 'triagefolder':await updateTask(triage[0],(t,b)=>{for(const r of treeRows(b.tasks,t.id)){r.folderId=data.folder;r.updatedAt=Date.now();}});triage.shift();refreshTriage();break;
+    case 'triagedeadline':{
+      if(!triage.length||!data.due)break;
+      const stamp=bracketState(triage[0]).dueDate;
+      if(stamp!=null&&dateKey(stamp)===data.due)break;
+      await updateTask(triage[0],t=>{const d=new Date(t.dueDate??0);const time=t.dueDate!=null&&!t.isAllDay?String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'):'';setDue(t,data.due,time);});
+      triage.shift();refreshTriage();break;}
+    case 'triagefolder':{
+      if(!triage.length)break;
+      await change(s=>{const t=s.backup.tasks.find(t=>t.id===triage[0]);t.parentTaskId=null;
+        for(const row of treeRows(s.backup.tasks,t.id)){row.folderId=data.folder||null;row.updatedAt=Date.now();}
+        if(data.folder)s.prefs.triageFolders=[...new Set([data.folder,...(s.prefs.triageFolders??[])])].slice(0,3);
+      });triage.shift();refreshTriage();break;}
     case 'startfocus':await change(s=>{startFocus(s,id,data.mode);});focus(id);break;
     case 'batchmove':case 'batchtag':case 'batchdate':await change(s=>{
       for(const tid of u.chosen) {
@@ -454,39 +585,38 @@ const guarded=fn=>async(...args)=>{try{await fn(...args);}catch(err){
 installTreeDrag(guarded(async(type,id,target,zone)=>{
   await change(s=>moveGroup(s.backup[type==='tag'?'tags':'folders'],id,target,zone));
 }));
-let swipe;
-document.addEventListener('pointerdown',e=>{
-  const card=e.target.closest('.focuscard');
-  swipe=card && !e.target.closest('button,input')?{x:e.clientX,y:e.clientY,width:card.clientWidth}:null;
-});
-document.addEventListener('pointercancel',()=>{swipe=null;});
-document.addEventListener('pointerup',e=>{
-  if(swipe && Math.abs(e.clientX-swipe.x)>swipe.width*.30 && Math.abs(e.clientY-swipe.y)<Math.abs(e.clientX-swipe.x)/2) {
-    const current=runway(state.backup.tasks,u).queue[0];
-    if(current)guarded(action)('skip',current.id);
-  }
-  swipe=null;
+function haptic() {if(state?.prefs.haptics!=='off')navigator.vibrate?.(12);}
+const scrollingOrDragging=installTaskGestures({
+  getState:()=>state,getUi:()=>u,perform:guarded(action),haptic,
+  move:guarded(async(id,parent,before)=>{
+    await change(s=>{if(!moveTask(s.backup.tasks,id,parent,before))throw Error('web_conflict');},{undoKey:'undo_task_moved',undoName:bracketState(id).title});
+  })
 });
 let hold;
 function cancelHold(){if(hold){clearTimeout(hold.timeout);hold.el.classList.remove('holding');hold=null;}}
 document.addEventListener('pointerdown',e=>{
   const el=e.target.closest('[data-action="complete"]');if(!el||e.button!==0)return;
+  if(el.closest('.listpane') && (state.prefs.antiMisclick==='swipe' || scrollingOrDragging()))return;
   cancelHold();el.setPointerCapture?.(e.pointerId);el.classList.add('holding');
-  hold={el,x:e.clientX,y:e.clientY,timeout:setTimeout(guarded(async()=>{cancelHold();await action('complete',el.dataset.id,el);}),300)};
+  hold={el,x:e.clientX,y:e.clientY,timeout:setTimeout(guarded(async()=>{cancelHold();if(el.closest('.listpane')&&scrollingOrDragging())return;if(!await savePendingDetail())return;haptic();await action('complete',el.dataset.id,el);}),300)};
 });
 document.addEventListener('pointermove',e=>{if(hold && Math.hypot(e.clientX-hold.x,e.clientY-hold.y)>10)cancelHold();});
 for(const event of ['pointerup','pointercancel','lostpointercapture'])document.addEventListener(event,cancelHold);
 window.addEventListener('blur',cancelHold);
-document.addEventListener('click',guarded(async e=>{
-  const el=e.target.closest('[data-action]');if(!el)return;
-  if(el.dataset.action==='complete' && e.detail!==0)return;
+async function savePendingDetail(){
   const pending=document.querySelector('dialog[open] form[data-form=detail][data-dirty]')??root.querySelector('form[data-form=detail][data-dirty]');
-  if(pending && !['undo','delete','purge'].includes(el.dataset.action)){
-    if(!pending.reportValidity())return;
+  if(pending){
+    if(!pending.reportValidity())return false;
     const data=getForm(pending),tags=new FormData(pending).getAll('tagId');
     await updateTask(pending.dataset.id,(t,b)=>applyDetail(t,b,data,tags),{paint:false});
     delete pending.dataset.dirty;
   }
+  return true;
+}
+document.addEventListener('click',guarded(async e=>{
+  const el=e.target.closest('[data-action]');if(!el)return;
+  if(el.dataset.action==='complete' && e.detail!==0)return;
+  if(!['undo','delete','purge'].includes(el.dataset.action)&&!await savePendingDetail())return;
   await action(el.dataset.action,el.dataset.id,el);
 }));
 document.addEventListener('submit',guarded(async e=>{
@@ -496,6 +626,7 @@ document.addEventListener('submit',guarded(async e=>{
 }));
 document.addEventListener('change',guarded(async e=>{
   const el=e.target;
+  if(el.name==='quickDate'){u.quickPlan=el.value;render();return;}
   if(el.name==='import' && el.files?.[0]){
     const gen=epoch,file=el.files[0];
     try{const data=JSON.parse(await file.text());if(epoch===gen)preview(data);}
@@ -512,6 +643,8 @@ document.addEventListener('change',guarded(async e=>{
   }
 }));
 document.addEventListener('input',e=>{
+  const quick=e.target.closest('form[data-form=quick]');
+  if(quick && e.target.name==='title'){u.quickText=e.target.value;quick.dataset.filled=String(!!u.quickText.trim());}
   const edit=e.target.closest('form[data-form=detail]');if(edit)edit.dataset.dirty='true';
   if(e.target.name==='search') {
     u.search=e.target.value;
@@ -519,9 +652,9 @@ document.addEventListener('input',e=>{
     const f=root.querySelector('[name=search]');f.focus();try{f.setSelectionRange(caret,caret);}catch{}
   }
 });
-modal.addEventListener('cancel',e=>{e.preventDefault();closeModal();});
+modal.addEventListener('cancel',guarded(async e=>{e.preventDefault();if(await savePendingDetail())dismissDialog();}));
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape' && !modal.open) {if(u.drawer || u.selected){u.drawer=false;u.selected=null;render();}return;}
+  if(e.key==='Escape' && !modal.open) {if(u.drawer){u.drawer=false;render();}else if(u.selected)guarded(async()=>{if(await savePendingDetail()){u.selected=null;render();}})();return;}
   if(!(e.ctrlKey||e.metaKey)) return;
   const key=e.key.toLowerCase(),cmd={n:['capture',''],f:['search',''],',':['settings',''],'1':['nav','inbox'],'2':['nav','today'],'3':['nav','calendar'],'4':['nav','matrix'],'5':['nav','all']}[key];
   if(cmd){e.preventDefault();guarded(action)(...cmd);}
@@ -534,7 +667,7 @@ const refresh=guarded(async()=>{
 broadcast?.addEventListener('message',refresh);
 window.addEventListener('focus',refresh);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();else cancelHold();});
-systemDark.addEventListener('change',()=>{if(state)design();});
+systemDark.addEventListener('change',()=>{if(!state)return;if(!document.querySelector('form[data-dirty]')){render();if(modalKey==='settings')showSettings(modalId);}else design();});
 setInterval(tickTimer,1000);
 const sent=new Set(), zones=new Map();
 let checking=false,lastClock='';

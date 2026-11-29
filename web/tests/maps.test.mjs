@@ -82,3 +82,62 @@ test('SDK frames receive only their own settings through an opaque sandbox and a
   channel.postMessage({type:'selected',id:'p'})
   assert.equal(await selected,'p')
 })
+
+test('SDK night, pitch, route and task count controls reach the Mapbox and AMap renderers', async () => {
+  const {runInNewContext} = await import('node:vm')
+  const html = readFileSync(new URL('../src/map-frame.html',import.meta.url),'utf8')
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1]
+  for(const provider of ['amap','mapbox']) {
+    const seen = {layers:[],elements:[],markers:[],events:{}}
+    function element(type) {
+      const node = {type,children:[],append(...kids){this.children.push(...kids)},setAttribute(){},addEventListener(){}}
+      seen.elements.push(node)
+      return node
+    }
+    class ProviderMap {
+      constructor(a,b) {seen.options = b ?? a}
+      on(type,fn) {seen.events[type]=fn}
+      addControl() {}
+      add(entry) {seen.layers.push(entry)}
+      addSource(_,source) {seen.source=source}
+      addLayer(layer) {seen.layers.push(layer)}
+    }
+    class Marker {
+      constructor(config) {seen.markers.push(config)}
+      setLngLat(){return this}
+      addTo(){return this}
+    }
+    const parent = {postMessage(){}}, origin = 'https://map.example.test'
+    const window = {addEventListener(){},removeEventListener(){}}
+    window.AMap={Map:ProviderMap,Marker,LngLat:class {},Pixel:class {},
+      Polyline:class {constructor(config){Object.assign(this,config)}}}
+    window.mapboxgl={Map:ProviderMap,Marker,NavigationControl:class {}}
+    const context = {parent,window,URL,URLSearchParams,location:{href:origin+'/map-frame.html'},
+      document:{documentElement:{dataset:{}},head:{append(el){
+        if(el.type==='script') {el.onload();if(provider==='amap') window.zeroAmapReady()}
+      }},createElement:element,createTextNode:text=>({text})},
+      addEventListener:(type,fn)=>{if(type==='message')seen.receive=fn}}
+    runInNewContext(script,context)
+    const rendered=[]
+    const point={id:'place',latitude:35.68,longitude:139.76,label:'Desk',taskCount:2}
+    await seen.receive({source:parent,origin,ports:[{postMessage:msg=>rendered.push(msg)}], data:{
+      type:'zero-atlas-init', provider, center:point, places:[point], selectedId:'place',
+      dark:true, threeD:true, route:[point,{...point,latitude:35.70}],
+      options:{key:'example',token:'pk.example',satellite:true}
+    }})
+    assert.equal(seen.options.pitch,46)
+    if(provider==='mapbox') {
+      assert.equal(seen.options.config.basemap.lightPreset,'night')
+      assert.equal(seen.options.style,'mapbox://styles/mapbox/standard-satellite')
+      seen.events.load()
+      assert.equal(seen.source.data.geometry.coordinates.length,2)
+    } else {
+      assert.equal(seen.options.mapStyle,'amap://styles/dark')
+      assert.equal(seen.options.viewMode,'3D')
+      seen.events.complete()
+      assert.equal(seen.layers[0].path.length,2)
+    }
+    assert.ok(rendered.some(msg=>msg.type==='loaded'))
+    assert.equal(seen.elements.find(node=>node.className==='count').textContent,'2')
+  }
+})

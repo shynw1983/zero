@@ -32,3 +32,5 @@ jobs:
           server_pid=$!
           trap 'kill "$server_pid"' EXIT
           NODE_PATH="$RUNNER_TEMP/zero-browser/node_modules" node web/tests/browser-smoke.cjs
+          NODE_PATH="$RUNNER_TEMP/zero-browser/node_modules" node web/tests/theme-parity.cjs --browser chromium
+          NODE_PATH="$RUNNER_TEMP/zero-browser/node_modules" node web/tests/theme-parity.cjs --browser webkit

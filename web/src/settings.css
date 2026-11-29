@@ -1,0 +1,50 @@
+.pref-body {
+  margin-inline: auto; width: 100%; max-width: 640px; padding: 16px 18px max(16px,env(safe-area-inset-bottom));
+  display: grid; grid-template-columns: minmax(0,1fr); gap: 16px;
+  color: var(--fg); text-align: start;
+}
+.pref-body .pref-row,.pref-body .pref-pick {
+  border: .5px solid var(--line); color: var(--fg); border-radius: var(--small-radius,6px); background: var(--bg);
+}
+.pref-body .pref-row {
+  display: flex; width: 100%; min-width: 0; min-height: 54px; align-items: center; justify-content: flex-start;
+  gap: 12px; padding: 10px 12px; text-align: start; cursor: pointer;
+}
+.pref-row > .icon { width: 18px; height: 18px; color: var(--accent); }
+.pref-row > span,.pref-pick > span:not(.pref-swatch) { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.pref-body strong { font: var(--type-titleMedium); }
+.pref-body .pref-row small,.pref-body .pref-hint { color: var(--muted); font: var(--type-bodySmall); }
+.pref-card { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; background: var(--surface); border: .5px solid var(--line); border-radius: var(--card-radius,10px); padding: 14px; }
+.pref-card h3 { color: var(--muted); font: var(--type-labelMedium); }
+.pref-options { display: flex; align-items: stretch; gap: 8px; }
+.pref-options.pref-scroll { overflow-x: auto; padding-block: 2px; scrollbar-width: thin; }
+.pref-scroll .pref-pick { flex: none; }
+.pref-options.pref-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.pref-body .pref-pick { min-height: 44px; padding: 8px 12px; justify-content: flex-start; text-align: start; gap: 10px; }
+.pref-body .pref-pick[aria-pressed=true] { color: var(--accent); background: var(--wash); border-color: var(--accent); }
+.pref-pick small { color: var(--muted); font-family: ui-monospace,monospace; font-size: .78rem; }
+.pref-swatch { flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--swatch); }
+.pref-body .pref-custom { display: flex; align-items: end; gap: 8px; }
+.pref-custom .field { flex: 1; min-width: 0; }
+.pref-body .pref-form { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; }
+.pref-form .field,.pref-body .pref-custom .field { margin: 0; }
+.pref-form input,.pref-custom input { width: 100%; }
+.pref-body .pref-ops { display: flex; flex-wrap: wrap; gap: 8px; }
+.pref-ops button { min-height: 44px; }
+.pref-import { position: relative; overflow: hidden; }
+.pref-import input {
+  position: absolute; inset: 0; opacity: 0; margin: 0; padding: 0; width: 100%; cursor: pointer;
+}
+.pref-import:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pref-shortcuts { display: grid; gap: 6px; margin: 0; font-size: .83rem; }
+.pref-shortcuts > div { display: grid; grid-template-columns: minmax(7.1rem,.6fr) minmax(0,1.4fr); gap: 8px; }
+.pref-shortcuts dd { margin: 0; color: var(--muted); }
+.pref-shortcuts kbd { font-family: ui-monospace,monospace; font-variant-numeric: tabular-nums; }
+@media(max-width: 359px) {
+  .pref-body { padding-inline: 12px; }
+  .pref-body .pref-pick { padding-inline: 8px; gap: 6px; }
+}
+dialog[data-view=settings] .dialogbody { padding: 0; display: block; }
+dialog[data-view=settings] .modalstatus:not(:empty) {
+  width: min(100%,640px); margin: 0 auto; padding: 0 18px 16px;
+}

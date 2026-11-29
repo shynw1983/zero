@@ -14,6 +14,7 @@ export function insideMainland(point, rings) {
   return inside
 }
 
+let lastCamera
 let boundary
 function mainlandBoundary() {
   boundary ??= fetch('/atlas_mainland_boundary.json').then(async response => {
@@ -37,8 +38,12 @@ export function atlasProvider(prefs, inMainland) {
   return 'google'
 }
 
-export function googleEmbed(point) {
-  const params = new URLSearchParams({q: point.latitude + ',' + point.longitude, z:'15', output:'embed'})
+export function googleEmbed(point, route = [], language) {
+  const pair = p => p.latitude + ',' + p.longitude
+  const params = route.length > 1
+    ? new URLSearchParams({saddr: pair(route[0]), daddr: route.slice(1).map(pair).join(' to:'), dirflg:'w', output:'embed'})
+    : new URLSearchParams({q:pair(point), z:'15', output:'embed'})
+  if (language) params.set('hl',language)
   return 'https://www.google.com/maps?' + params
 }
 
@@ -54,11 +59,15 @@ function iframe(title, sandbox) {
 }
 
 // The cleanup function removes message listeners and map contexts (also during asynchronous loading).
-export function mountAtlas(container, {places = [], selectedId, prefs = {}, deviceLocation, title = 'ATLAS', onSelect, onError}) {
+export function mountAtlas(container, {places = [], selectedId, prefs = {}, deviceLocation, centerOnDevice, route = [], dark = false, threeD = true, title = 'ATLAS', onSelect, onError}) {
   // Send only the minimum display data to mapping providers.
-  places = places.filter(coordinates).map(({id, label, latitude, longitude}) => ({id, label, latitude, longitude}))
+  places = places.filter(coordinates).map(({id, label, latitude, longitude, taskCount}) => ({id, label, latitude, longitude,
+    taskCount: Number.isSafeInteger(taskCount) && taskCount > 0 ? taskCount : 1}))
   const selected = places.find(p => p.id === selectedId) ?? places[0]
-  const center = selected ?? (coordinates(deviceLocation) ? deviceLocation : {latitude:35.6812, longitude:139.7671})
+  route = route.filter(coordinates).slice(0,7).map(({latitude,longitude})=>({latitude,longitude}))
+  const here = coordinates(deviceLocation) ? deviceLocation : null
+  const center = (centerOnDevice ? here : null) ?? selected ?? here ?? {latitude:35.6812, longitude:139.7671}
+  const language = globalThis.document?.documentElement?.lang || 'en'
   let stopped = false
   let frame, listener, timeout, port
   const pending = new AbortController()
@@ -72,8 +81,9 @@ export function mountAtlas(container, {places = [], selectedId, prefs = {}, devi
 
   function showGoogle() {
     clearChannel()
+    container.setAttribute?.('data-map-mode','google')
     frame = iframe(title)
-    frame.src = googleEmbed(center)
+    frame.src = googleEmbed(center, route, language)
     container.replaceChildren(frame)
   }
 
@@ -98,6 +108,7 @@ export function mountAtlas(container, {places = [], selectedId, prefs = {}, devi
           url.hash = '14/' + center.latitude + '/' + center.longitude
           hosted.src = url.href
           frame = hosted
+          container.setAttribute?.('data-map-mode','hosted')
           container.replaceChildren(hosted)
           return
         }
@@ -108,6 +119,7 @@ export function mountAtlas(container, {places = [], selectedId, prefs = {}, devi
   }
 
   function showSdk(provider, rings) {
+    const cameraKey = [provider,selected?.id || '',center.latitude,center.longitude,!!centerOnDevice].join('|')
     frame = iframe(title, 'allow-scripts')
     frame.src = '/map-frame.html'
     // Use one transferred port. Once bootstrapped, a third-party script never
@@ -121,15 +133,26 @@ export function mountAtlas(container, {places = [], selectedId, prefs = {}, devi
       port.onmessage = ({data}) => {
         if (stopped || !data) return
         if (data.type === 'selected' && places.some(p => p.id === data.id)) onSelect?.(data.id)
-        if (data.type === 'loaded') clearTimeout(timeout)
+        if (data.type === 'loaded') {
+          container.setAttribute?.('data-map-mode','sdk')
+          clearTimeout(timeout)
+        }
+        // Preserve manual pan/zoom when a display preference is changed.
+        // AMap's camera is SDK-local GCJ-02. Never reuse it on another provider.
+        if (data.type === 'camera' && coordinates(data) && Number.isFinite(data.zoom) &&
+            data.zoom >= 0 && data.zoom <= 24 && Number.isFinite(data.bearing)) {
+          lastCamera = {key:cameraKey, latitude:data.latitude, longitude:data.longitude, zoom:data.zoom, bearing:data.bearing}
+        }
         if (data.type === 'failed') void fallback(provider)
       }
       const displayPoint = point => ({...point, mainland: provider === 'amap' && insideMainland(point, rings)})
       const options = provider === 'amap'
         ? {key:prefs.amapKey.trim(), securityCode:prefs.amapSecurityCode?.trim() || ''}
         : {token:prefs.mapboxToken.trim(), satellite:prefs.mapStyle === 'satellite'}
-      frame.contentWindow.postMessage({type:'zero-atlas-init', provider, options, center:displayPoint(
-        {latitude:center.latitude,longitude:center.longitude}), places:places.map(displayPoint), selectedId:selected?.id}, '*', [channel.port2])
+      frame.contentWindow.postMessage({type:'zero-atlas-init', provider, options, language, dark:!!dark, threeD:!!threeD,
+        camera:lastCamera?.key===cameraKey ? lastCamera : null, center:displayPoint(
+        {latitude:center.latitude,longitude:center.longitude}), places:places.map(displayPoint),
+        route:route.map(displayPoint), selectedId:selected?.id}, '*', [channel.port2])
     }
     window.addEventListener('message', listener)
     timeout = setTimeout(() => { void fallback(provider) }, 22_000)
@@ -140,8 +163,9 @@ export function mountAtlas(container, {places = [], selectedId, prefs = {}, devi
     let rings = []
     if (prefs.amapConsent && prefs.amapKey?.trim()) rings = await mainlandBoundary()
     if (stopped) return
-    const inRegion = insideMainland(center, rings) || (coordinates(deviceLocation) && insideMainland(deviceLocation, rings))
+    const inRegion = insideMainland(center, rings) || insideMainland(selected,rings) || insideMainland(here,rings)
     const provider = atlasProvider(prefs, inRegion)
+    container.setAttribute?.('data-provider',provider)
     if (provider === 'amap' && !rings.length) { await fallback(provider); return }
     if (provider === 'google') showGoogle()
     else showSdk(provider, rings)

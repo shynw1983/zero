@@ -1,4 +1,5 @@
 """Build the installable web client using the Android release and translation sources."""
+from android_theme import android_css
 import hashlib
 import json
 import re
@@ -29,7 +30,9 @@ for locale in ['en', 'zh', 'ja', 'ko']:
         if sorted(re.findall(pattern,value)) != sorted(re.findall(pattern,catalog['en'][key])):
             raise ValueError(f'{locale}: {key} placeholders differ')
 dictionary = 'export const version=' + json.dumps(version) + ';\nexport const catalog=' + json.dumps(catalog,ensure_ascii=False,separators=(',',':')) + ';\n'
+theme_css = android_css(ANDROID / 'java/com/zero/todo/core/designsystem')
 digest = hashlib.sha256(dictionary.encode())
+digest.update(theme_css.encode())
 for path in sorted(SRC.rglob('*')):
     if path.is_file():
         digest.update(path.relative_to(SRC).as_posix().encode())
@@ -45,6 +48,7 @@ assets.mkdir(parents=True)
 for path in [*SRC.glob('*.mjs'), *SRC.glob('*.css')]:
     shutil.copyfile(path, assets / path.name)
 (assets / 'strings.mjs').write_text(dictionary)
+(assets / 'android.css').write_text(theme_css)
 shutil.copytree(SRC / 'art', OUT / 'art')
 shutil.copyfile(boundary, OUT / boundary.name)
 shutil.copyfile(SRC / 'map-frame.html', OUT / 'map-frame.html')

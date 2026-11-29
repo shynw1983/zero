@@ -12,3 +12,4 @@
 *.keystore
 /web/dist/
 /.vercel/
+/web/__pycache__/

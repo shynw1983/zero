@@ -2,14 +2,25 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-2mDlFf4ACeNoOG3VNw1yunqn3K7BuntCfg3EtzPfneg=' 'unsafe-eval' https://api.mapbox.com/mapbox-gl-js/ https://webapi.amap.com https://*.amap.com; style-src 'unsafe-inline' https://api.mapbox.com/mapbox-gl-js/ https://*.amap.com; img-src data: blob: https://*.amap.com https://*.autonavi.com https://api.mapbox.com; font-src data: https://*.amap.com; connect-src https://api.mapbox.com https://events.mapbox.com https://*.amap.com https://*.autonavi.com blob:; worker-src blob:; base-uri 'none'; object-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ZYKSfGozUbUZsSbl7PnOJU2tJo61ezN2R2XTivWPOxo=' 'unsafe-eval' https://api.mapbox.com/mapbox-gl-js/ https://webapi.amap.com https://*.amap.com; style-src 'unsafe-inline' https://api.mapbox.com/mapbox-gl-js/ https://*.amap.com; img-src data: blob: https://*.amap.com https://*.autonavi.com https://api.mapbox.com; font-src data: https://*.amap.com; connect-src https://api.mapbox.com https://events.mapbox.com https://*.amap.com https://*.autonavi.com blob:; worker-src blob:; base-uri 'none'; object-src 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>ATLAS</title>
 <style>
 html,body,#map { margin:0; width:100%; height:100%; }
-button.point { width:44px; height:44px; background:radial-gradient(circle,#e54300 0 4px,rgba(229,67,0,.44) 5px,transparent 20px); border:none; padding:0; cursor:pointer; }
-button.point[aria-current=true] { background:radial-gradient(circle,#ffefe7 0 3px,#e54300 4px,rgba(229,67,0,.55) 9px,transparent 22px); }
+body { background:#f7f7f9; font-family:system-ui,sans-serif; }
+:root[data-dark=true] body { background:#09090b; }
+button.point { position:relative; display:flex; align-items:center; justify-content:center; width:44px; height:44px; border:0; padding:0; background:transparent; cursor:pointer; }
+button.point::before { content:""; position:absolute; width:86px; height:65px; left:50%; top:75%; transform:translate(-50%,-50%); border-radius:50%; pointer-events:none; background:radial-gradient(ellipse,rgba(229,67,0,.46),rgba(229,67,0,.14) 40%,transparent 72%); animation:halo 3.6s ease-in-out infinite alternate; }
+button.point[aria-current=true]::before { width:120px; height:88px; }
+button.point .pin { --pin-bg:#fff; position:relative; flex-shrink:0; transform:translateY(-12px); display:flex; align-items:center; gap:4px; min-width:25px; padding:3px 7px; border:.5px solid #63636955; color:#212126; background:var(--pin-bg); border-radius:99px; box-shadow:0 2px 5px #17182142; font:600 12px/18px system-ui,sans-serif; white-space:nowrap; }
+button.point .pin::after { content:""; position:absolute; left:50%; bottom:-4px; transform:translateX(-50%); border-inline:4px solid transparent; border-top:4px solid var(--pin-bg); }
+button.point .count { display:grid; place-items:center; min-width:17px; height:17px; border-radius:50%; background:#33353c; color:white; font-variant-numeric:tabular-nums; }
+:root[data-dark=true] button.point .pin { --pin-bg:#18191d; color:#ececf1; }
+button.point[aria-current=true] .pin { --pin-bg:#ad3a08; color:white; }
+button.point[aria-current=true] .count { color:#97370f; background:white; }
+@keyframes halo { to { opacity:.68; transform:translate(-50%,-50%) scale(.86); } }
+@media(prefers-reduced-motion:reduce) { button.point::before { animation:none; } }
 </style>
 </head>
 <body><div id="map"></div>
@@ -22,8 +33,9 @@ button.point[aria-current=true] { background:radial-gradient(circle,#ffefe7 0 3p
         event.data?.type !== 'zero-atlas-init' || event.ports.length !== 1) return
     window.removeEventListener('message', receive)
     const port = event.ports[0]
-    const {provider, options, places, selectedId, center} = event.data
+    const {provider, options, places, selectedId, center, camera, language, dark, threeD, route = []} = event.data
     const report = type => port.postMessage({type})
+    document.documentElement.dataset.dark = String(dark)
 
     function marker(place) {
       const el = document.createElement('button')
@@ -32,6 +44,12 @@ button.point[aria-current=true] { background:radial-gradient(circle,#ffefe7 0 3p
       el.setAttribute('aria-label', place.label || 'ATLAS')
       el.setAttribute('aria-current', String(place.id === selectedId))
       el.title = place.label || 'ATLAS'
+      const pill = document.createElement('span'), count = document.createElement('span')
+      pill.className = 'pin'; count.className = 'count'; count.textContent = String(place.taskCount)
+      pill.append(count)
+      const letters = Array.from(place.label || '')
+      if (letters.length) pill.append(document.createTextNode(letters.slice(0,10).join('') + (letters.length>10?'…':'')))
+      el.append(pill)
       el.addEventListener('click', () => port.postMessage({type:'selected', id:place.id}))
       return el
     }
@@ -55,12 +73,27 @@ button.point[aria-current=true] { background:radial-gradient(circle,#ffefe7 0 3p
       await script(base + '.js')
       const gl = window.mapboxgl
       const map = new gl.Map({
-        container:'map', accessToken:options.token,
+        container:'map', accessToken:options.token, language:language || 'en',
         style:'mapbox://styles/mapbox/' + (options.satellite ? 'standard-satellite' : 'standard'),
-        center:[center.longitude, center.latitude], zoom:14
+        config:{basemap:{lightPreset:dark?'night':'day'}},
+        center: camera ? [camera.longitude,camera.latitude] : [center.longitude, center.latitude],
+        zoom:camera?.zoom ?? 14, bearing:camera?.bearing ?? 0, pitch:threeD?46:0
+      })
+      map.on('moveend', () => {
+        const c=map.getCenter()
+        port.postMessage({type:'camera',latitude:c.lat,longitude:c.lng,zoom:map.getZoom(),bearing:map.getBearing()})
       })
       let loaded = false
-      map.on('load', () => { loaded = true; report('loaded') })
+      map.on('load', () => {
+        loaded = true
+        if (route.length > 1) {
+          map.addSource('zero-route',{type:'geojson',data:{type:'Feature',properties:{},
+            geometry:{type:'LineString',coordinates:route.map(p=>[p.longitude,p.latitude])}}})
+          map.addLayer({id:'zero-route-line',type:'line',source:'zero-route',
+            paint:{'line-color':'#e54300','line-width':3,'line-opacity':0.55}})
+        }
+        report('loaded')
+      })
       map.on('error', event => {
         const status = event.error?.status
         if (!loaded && (status === 401 || status === 403 || status === 404)) report('failed')
@@ -81,7 +114,7 @@ button.point[aria-current=true] { background:radial-gradient(circle,#ffefe7 0 3p
         script(url).catch(reject)
       })
       const sdk = window.AMap
-      const points = [center, ...places]
+      const points = [center, ...places, ...route]
       const positions = points.map(p => new sdk.LngLat(p.longitude, p.latitude))
       const mainland = points.map((_,i) => i).filter(i => points[i].mainland)
       // AMap's coordinate conversion service accepts at most 40 positions per call.
@@ -93,9 +126,18 @@ button.point[aria-current=true] { background:radial-gradient(circle,#ffefe7 0 3p
           resolve()
         }))
       }
-      const map = new sdk.Map('map', {center:positions[0], zoom:15, viewMode:'2D', showLabel:true})
+      const map = new sdk.Map('map', {
+        center:camera ? [camera.longitude,camera.latitude] : positions[0], zoom:camera?.zoom ?? 15,
+        viewMode:threeD?'3D':'2D', pitch:threeD?46:0, rotation:camera?.bearing ?? 0,
+        mapStyle:dark?'amap://styles/dark':'amap://styles/normal', lang:language?.startsWith('zh')?'zh_cn':'en', showLabel:true})
+      map.on('moveend', () => {
+        const c=map.getCenter()
+        port.postMessage({type:'camera',latitude:c.lat,longitude:c.lng,zoom:map.getZoom(),bearing:map.getRotation()})
+      })
       map.on('complete', () => report('loaded'))
       map.on('error', () => report('failed'))
+      if (route.length > 1) map.add(new sdk.Polyline({path:positions.slice(1 + places.length),
+        strokeColor:'#e54300',strokeWeight:3,strokeOpacity:0.55}))
       for (const [i,place] of places.entries()) {
         map.add(new sdk.Marker({position:positions[i + 1], content:marker(place), offset:new sdk.Pixel(-22,-22)}))
       }

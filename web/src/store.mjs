@@ -1,5 +1,5 @@
 import {emptyBackup} from './model.mjs';
-const defaults = () => ({backup:emptyBackup(),prefs:{language:'system',theme:'system',accent:'slate',execution:'monolith',capacity:240},timer:null,revision:0});
+const defaults = () => ({backup:emptyBackup(),prefs:{language:'system',theme:'dark',accent:'slate',execution:'monolith',capacity:240},timer:null,revision:0});
 const connect = () => new Promise((resolve,reject)=>{
   const request=indexedDB.open('zero2do',1);
   request.onupgradeneeded=()=>request.result.createObjectStore('local');
