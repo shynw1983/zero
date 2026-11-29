@@ -28,6 +28,7 @@
 - VAULT list controls adapt to the width of their own pane. Place editable priority beside the detail title, followed by plan, deadline and estimate. Keep notes, first step, checklist and nested tasks directly accessible in this order, including for empty tasks. Keep folder classification and top-level task projects distinct in weekly reviews.
 - In task details, give plan, deadline and estimate equal space, switching to stacked rows when the pane or font size requires it. Align section titles and editor edges to the same 16dp gutters. Use 44dp section headers and at least 48dp for editor rows.
 - Align adjacent single-row VAULT headers with 44dp controls and 7dp vertical padding. Use the same 16dp horizontal inset for the list, calendar, and their quick-entry docks. Let calendar navigation and segmented choices use separate rows when the pane width or font scale requires it.
+- Android task widgets use native scrollable collections. The weekly agenda starts on Monday. The adaptive calendar shows a month grid when both dimensions fit. Calendar dates follow the VAULT plan/deadline rules.
 - **Touch Ergonomics & Anti-Misclick**:
   - Minimum interactive touch targets: **`44–54.dp`** on mobile/foldable controls. Do NOT cram tiny `22.dp` action icons into row ends; use overflow `···` / long-press action menus (`FolderActionMenuDialog`, `TagActionMenuDialog`).
   - VAULT folder and tag rows use a shared 48 x 44dp drag handle (`SidebarTreeDrag.kt`). Row edges insert at the target level, row centers nest, and the section header promotes to the top level (`SidebarTreeDropTargets.kt`).
@@ -51,6 +52,11 @@ Whenever adding or modifying ANY feature, screen, dialog, snackbar/capsule, widg
 
 ---
 
+## Account sync pilot (v2.24.0 development)
+
+- Each beta account has a private cross-device workspace. Project invitation recipients gain access only to the shared task tree. Preserve guest data and per-account pending edits on sign-in and sign-out.
+- Cloud configuration and the five-seat setup are in `cloud/`. Keep SMTP and privileged keys outside the clients. See `supabase/migrations/202611290001_zero_accounts.sql` for the authenticated sync and invitation RPCs.
+
 ## 3. Local Build, Test & Database Migration Rules
 - **JDK 17 & Android SDK on this Mac**:
   - Default `PATH` has no `java`; ALWAYS prefix Gradle commands with `JAVA_HOME=/opt/homebrew/opt/openjdk@17`:
@@ -61,7 +67,8 @@ Whenever adding or modifying ANY feature, screen, dialog, snackbar/capsule, widg
 - **In-Place Upgrade Signing**:
   - `app/build.gradle.kts` signs `release` builds with `signingConfigs.getByName("debug")` (using local `~/.android/debug.keystore`). **Do NOT change `signingConfig`** so installed APKs on the user's Android devices always upgrade in-place without losing data.
 - **Room Database & Backup Compatibility**:
-  - ZERO v2.23.5 uses Room **`version = 8`** with `MIGRATION_1_2` … `MIGRATION_7_8` (latest schema: `app/schemas/com.zero.todo.data.local.ZeroDatabase/8.json`). `ZeroBackupManager.CURRENT_SCHEMA_VERSION = 7` supports restoring v1–v7 backups.
+  - The stable widget build uses Room **`version = 8`** with `MIGRATION_1_2` … `MIGRATION_7_8` (latest schema: `app/schemas/com.zero.todo.data.local.ZeroDatabase/8.json`). `ZeroBackupManager.CURRENT_SCHEMA_VERSION = 7` supports restoring v1–v7 backups.
+  - The separate v2.24.0 account pilot uses Room 9 and `MIGRATION_8_9`. Use an account-aware build when upgrading a pilot installation.
   - Any schema change MUST increment `version`, add a lossless `Migration` registered in `DatabaseModule.kt`, export the new schema JSON, and update `ZeroBackupManager.kt` backward-compatibly (supporting JSON backups from v1 onward). **NEVER enable `fallbackToDestructiveMigration()`.**
 - **Robolectric + Room Async Tests**:
   - Do NOT combine `runTest` virtual time with `withTimeout` when awaiting Room Flows (Room executes on real background threads and causes instant false timeouts). Follow `MainViewModelStateTest.kt`: use `runBlocking` + `Dispatchers.setMain(Dispatchers.Default)` + real-time `withTimeout`.

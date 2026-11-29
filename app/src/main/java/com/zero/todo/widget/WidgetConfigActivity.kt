@@ -183,6 +183,12 @@ class WidgetConfigActivity : ComponentActivity() {
                             if (isQuickCapture) {
                                 QuickCaptureWidget().update(this@WidgetConfigActivity, glanceId)
                             } else {
+                                androidx.glance.appwidget.state.updateAppWidgetState(this@WidgetConfigActivity, glanceId) {
+                                    it[WIDGET_CONFIG_REVISION] = (it[WIDGET_CONFIG_REVISION] ?: 0) + 1
+                                    it.remove(TASK_PAGE)
+                                    it.remove(CALENDAR_DATE)
+                                    it.remove(CALENDAR_DAY_OPEN)
+                                }
                                 TodayTasksWidget().update(this@WidgetConfigActivity, glanceId)
                             }
                         }
@@ -369,7 +375,7 @@ private fun WidgetConfigScreen(
                     val scopeOptions = if (isQuickCapture) {
                         listOf(WidgetFilterScope.INBOX, WidgetFilterScope.TODAY, WidgetFilterScope.FOLDER)
                     } else {
-                        WidgetFilterScope.entries.toList()
+                        WidgetFilterScope.entries.filter { !draft.viewMode.isCalendar || it in calendarScopes }
                     }
 
                     FlowRow(
@@ -541,7 +547,10 @@ private fun WidgetConfigScreen(
                                         )
                                         .clickable {
                                             haptics.reorderTick()
-                                            draft = draft.copy(viewMode = viewMode)
+                                            val scope = if (viewMode.isCalendar && draft.filterScope !in calendarScopes) {
+                                                WidgetFilterScope.ALL_ACTIVE
+                                            } else draft.filterScope
+                                            draft = draft.copy(viewMode = viewMode, filterScope = scope)
                                         }
                                         .padding(horizontal = 14.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -783,13 +792,15 @@ private fun WidgetLivePreviewCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            Text(
-                text = "02",
-                color = palette.accent,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium
-            )
-            Spacer(modifier = Modifier.width(8.dp))
+            if (!config.viewMode.isCalendar) {
+                Text(
+                    text = "02",
+                    color = palette.accent,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+            }
             Box(
                 modifier = Modifier
                     .size(22.dp)
@@ -806,6 +817,38 @@ private fun WidgetLivePreviewCard(
         Spacer(modifier = Modifier.height(8.dp))
 
         when (config.viewMode) {
+            WidgetViewMode.WEEK, WidgetViewMode.CALENDAR -> {
+                val today = java.time.LocalDate.now()
+                val week = widgetWeek(today)
+                val locale = LocalContext.current.resources.configuration.locales[0]
+                if (config.viewMode == WidgetViewMode.WEEK) {
+                    week.forEach { date ->
+                        Text(com.zero.todo.core.common.ZeroDateFormatter.formatMonthDayWeekday(date, locale),
+                            modifier = Modifier.padding(vertical = 3.dp),
+                            color = if (date == today) palette.accent else palette.textPrimary, fontSize = 13.sp)
+                    }
+                } else {
+                    val weeks = widgetMonth(today)
+                    weeks.forEach { dates ->
+                        Row(Modifier.fillMaxWidth()) {
+                            dates.forEach { date ->
+                                Column(Modifier.weight(1f).padding(vertical = 3.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally) {
+                                    if (dates == weeks.first()) {
+                                        Text(date.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, locale),
+                                            color = palette.textMuted, fontSize = 10.sp)
+                                    }
+                                    if (date.month == today.month) {
+                                        Text(date.dayOfMonth.toString(),
+                                            color = if (date == today) palette.accent else palette.textPrimary,
+                                            fontSize = 13.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             WidgetViewMode.LIST -> {
                 listOf("25m" to palette.priorityUrgent, "15m" to palette.priorityMedium).forEachIndexed { idx, (meta, dot) ->
                     Row(
@@ -996,12 +1039,16 @@ private fun filterScopeLabelRes(scope: WidgetFilterScope): Int = when (scope) {
 }
 
 private fun viewModeTitleRes(viewMode: WidgetViewMode): Int = when (viewMode) {
+    WidgetViewMode.WEEK -> R.string.widget_week
+    WidgetViewMode.CALENDAR -> R.string.widget_calendar
     WidgetViewMode.LIST -> R.string.widget_view_list
     WidgetViewMode.COMPACT -> R.string.widget_view_compact
     WidgetViewMode.FOCUS_NOW -> R.string.widget_view_focus
 }
 
 private fun viewModeDescRes(viewMode: WidgetViewMode): Int = when (viewMode) {
+    WidgetViewMode.WEEK -> R.string.widget_week_desc
+    WidgetViewMode.CALENDAR -> R.string.widget_calendar_desc
     WidgetViewMode.LIST -> R.string.widget_view_list_desc
     WidgetViewMode.COMPACT -> R.string.widget_view_compact_desc
     WidgetViewMode.FOCUS_NOW -> R.string.widget_view_focus_desc
