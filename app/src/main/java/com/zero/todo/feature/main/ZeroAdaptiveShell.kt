@@ -760,6 +760,8 @@ fun ZeroAdaptiveShell(
                 slideOutVertically(animationSpec = ZeroMotion.IntOffsetSpring) { it / 12 }
         ) {
             SettingsOverlay(
+                accountTasks = uiState.allActiveTasks,
+                onAccountSwitch = callbacks.onExitFocus,
                 isDarkTheme = uiState.isDarkTheme,
                 activeAccent = uiState.activeAccent,
                 antiMisclickMode = uiState.antiMisclickMode,

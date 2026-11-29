@@ -3,7 +3,10 @@ import {dateKey,localDay,newTask,completeTask,nextDue,skipOccurrence,treeRows,ov
 import {installTaskGestures,moveTask} from './task-gestures.mjs';
 import {installTreeDrag,moveGroup} from './tree.mjs';
 import {mountAtlas} from './maps.mjs';
-import {read,save} from './store.mjs';
+import {read,save,selectWorkspace,readGuest} from './store.mjs';
+import * as account from './cloud-api.mjs';
+import {accountView} from './cloud-account.mjs';
+import {changesSince,materialize,inviteToken,protectSharedRestore} from './cloud-sync.mjs';
 import {executionView,executionTaskActions,mountExecution,updateExecutionClock} from './execution.mjs';
 import {mountAndroidOverlay,updateOverlayClock} from './overlays.mjs';
 import {atlasView,atlasGroups,atlasRoute} from './atlas-view.mjs';
@@ -16,6 +19,7 @@ const u={page:'now',scope:null,selected:null,search:'',skipped:[],temporary:null
 let cancelConfirmation;
 let state,modalKey='',modalId='',epoch=0,undo=null,noticeTimeout,triage=[],incoming,drafts=[],pendingConfirm,request=null;
 const cfg={};
+const connectionKey=()=>account.session()?.id?'zero2do-connections:'+account.session().id:'zero2do-connections';
 const systemDark=matchMedia('(prefers-color-scheme: dark)');
 const broadcast=typeof BroadcastChannel==='function'?new BroadcastChannel('zero2do-updates'):null;
 function design() {
@@ -105,6 +109,7 @@ function message(text,canUndo=false) {
 }
 function errorMessage(err) {
   if(err?.name==='AbortError') return;
+  if(err?.message?.startsWith('cloud_')) {message(tr(err.message));return;}
   const key=err?.message==='web_invalid_rule'?'recur_rrule_hint':err?.message==='web_conflict'?'web_conflict':err?.message==='backup_invalid'||err?.code==='invalid'?'backup_invalid':err?.code==='geo'?'place_location_unavailable':err?.code?'web_service_error':'web_storage_error';
   message(tr(key));
 }
@@ -112,6 +117,7 @@ async function change(fn,{checkpoint=false,undoKey='',undoName='',paint=true}={}
   const before=state.backup,beforeTimer=state.timer;
   state=await save(state.revision,fn,{checkpoint});
   broadcast?.postMessage(state.revision);
+  scheduleSync();
   undo=undoKey?{backup:before,timer:beforeTimer,revision:state.revision}:null;
   if(!undoKey && toast.querySelector('button')) toast.replaceChildren();
   if(paint) render();
@@ -237,7 +243,7 @@ function download(name,data,type) {
   setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
 function exported() {return {...state.backup,exportedAt:Date.now()};}
-function preview(data) {incoming=validateBackup(data);dialog('import',tr('restore_preview_title'),backupPreview(state.backup,incoming));}
+function preview(data) {incoming=protectSharedRestore(validateBackup(data),state.backup,state.cloud);dialog('import',tr('restore_preview_title'),backupPreview(state.backup,incoming));}
 function mapSettings() {
   const p=state.prefs;
   const choices=[['google',tr('atlas_map_google')],['mapbox',tr('atlas_map_mapbox')],['amap',tr('atlas_amap_title')]];
@@ -259,7 +265,67 @@ function group(key,id='') {
 }
 function editplace(tagId,p) {dialog('place',tr('place_edit_dialog_title'),placeDialog(tagId,p),p?.id);}
 function refreshTriage() {dialog('triage',tr('triage_title'),triageDialog(state.backup,triage,state.prefs.triageFolders));}
-function showSettings(page='') {dialog('settings',settingsTitle(page),settingsView(state,cfg,page),page);}
+let cloudEmail='',cloudLink='',cloudStatus='',cloudTimer,cloudWork;
+function scheduleSync() {
+  if(!account.session())return;
+  clearTimeout(cloudTimer);
+  cloudTimer=setTimeout(autoSync,1600);
+}
+async function synchronize(reset=false) {
+  const exchange=async()=>{
+    const identity=account.session()?.id;
+    if(!identity)return;
+    const local=await read();
+    const response=await account.rpc('sync',{changes:reset?[]:changesSince(local.backup,local.cloud),known:reset?{}:local.cloud?.versions??{}});
+    if(identity!==account.session()?.id)return;
+    if(response.rows) {
+      const remote=materialize(response.rows);
+      const next=await save(local.revision,s=>{
+        s.backup=remote;s.cloud={rows:response.rows,versions:response.versions,local:structuredClone(remote)};
+      },{checkpoint:reset});
+      state=next;undo=null;broadcast?.postMessage(next.revision);
+      if(!document.querySelector('form[data-dirty]'))render();
+    }
+    cloudStatus='cloud_synced';
+    refreshAccountStatus();
+  };
+  const run=async()=>{
+    // A local edit can finish during the HTTP request. Re-read its revision and
+    // replay the delta against the last saved baseline before touching the UI.
+    for(let attempt=0;attempt<3;attempt++) {
+      try{return await exchange();}
+      catch(error){if(error.message!=='web_conflict')throw error;}
+    }
+    throw Error('cloud_retry');
+  };
+  const pending=(cloudWork??Promise.resolve()).catch(()=>{}).then(run).catch(err=>{
+    cloudStatus=err.message?.startsWith('cloud_')?err.message:'cloud_service_error';
+    refreshAccountStatus();
+    throw err;
+  });
+  cloudWork=pending;
+  try{await pending;}finally{if(cloudWork===pending)cloudWork=null;}
+}
+function refreshAccountStatus() {
+  const status=modal.querySelector('[data-cloud-status]');
+  if(!status)return;
+  status.textContent=tr(cloudStatus);
+  const resolution=modal.querySelector('[data-cloud-resolution]');
+  if(resolution)resolution.hidden=!['cloud_conflict','cloud_scope_error'].includes(cloudStatus);
+  const picker=modal.querySelector('select[name=task]');
+  if(picker) {
+    const selected=picker.value;
+    modal.querySelector('[data-cloud-project-invite]').hidden=!state.backup.tasks.some(t=>!t.isDeleted&&!t.parentTaskId);
+    picker.replaceChildren(...state.backup.tasks.filter(t=>!t.isDeleted&&!t.parentTaskId).map(t=>new Option(t.title,t.id)));
+    if([...picker.options].some(o=>o.value===selected))picker.value=selected;
+  }
+}
+function autoSync() {
+  if(!document.hidden && !cloudWork && account.session() && !document.querySelector('form[data-dirty]'))synchronize().catch(()=>{});
+}
+function showSettings(page='') {
+  if(page==='account'){dialog('settings',tr('cloud_title'),'<div class="pref-body" data-settings-page="account">'+accountView(state.backup,cloudEmail,cloudLink,cloudStatus)+'</div>',page);return;}
+  dialog('settings',settingsTitle(page),settingsView(state,cfg,page),page);}
 const themeIds=['monolith','runway','atlas'];
 function themePicker() {
   const rows=themeIds.map(id=>`<button type="button" class="theme-choice" data-action="settheme" data-id="${id}" aria-pressed="${state.prefs.execution===id}">
@@ -331,6 +397,17 @@ async function action(key,id,el) {
       if(matchMedia('(min-width:600px) and (max-width:839px)').matches&&!u.selected)u.treeHidden=!u.treeHidden;
       else u.drawer=!u.drawer;
       render();break;
+    case 'cloudSync':await synchronize();break;
+    case 'cloudResolve':confirmChange(tr('cloud_resolve'),tr('cloud_resolve_hint'),async()=>{await synchronize(true);showSettings('account');});break;
+    case 'cloudCopyLocal':confirmChange(tr('cloud_copy_guest'),tr('cloud_copy_hint'),async()=>{
+      const guest=(await readGuest()).backup;
+      await change(s=>{
+        const additions=changesSince(guest,null);
+        const existing=new Set(changesSince(s.backup,null).map(r=>JSON.stringify([r.kind,r.id])));
+        for(const r of additions)if(!existing.has(JSON.stringify([r.kind,r.id])))s.backup[r.kind].push(r.after);
+      });await synchronize();showSettings('account');
+    });break;
+    case 'cloudLogout':try{await account.logout();}finally{location.reload();}break;
     case 'settings':showSettings();break;
     case 'settingsPage':showSettings(id);break;
     case 'preference':await applySettingsPreference(...splitGroup(id));break;
@@ -486,7 +563,7 @@ async function action(key,id,el) {
         }
       }download('ZERO-'+dateKey()+'.md',md,'text/markdown');break;}
     case 'recover':{const p=await read('recovery');if(p)preview(p);else message(tr('restore_previous_unavailable'));break;}
-    case 'importconfirm':await change(s=>{s.backup=incoming;s.timer=null;},{checkpoint:true});incoming=null;navigate('all');message(tr('web_saved'));break;
+    case 'importconfirm':await change(s=>{s.backup=protectSharedRestore(incoming,s.backup,s.cloud);s.timer=null;},{checkpoint:true});incoming=null;navigate('all');message(tr('web_saved'));break;
     case 'voice':dictate((el?.closest('form')??modal).querySelector('[name=title]'));break;
     case 'ai':openAI();break;
     case 'breakdown':openAI(id);break;
@@ -498,6 +575,16 @@ function splitGroup(value) {const idx=value.indexOf(':');return [value.slice(0,i
 async function submitForm(f,op) {
   const key=f.dataset.form,id=f.dataset.id,data=getForm(f),db=state.backup;
   switch(key) {
+    case 'cloudEmail':{
+      cloudEmail=data.email.trim();showSettings('account');
+      const screen=epoch;
+      await account.sendCode(cloudEmail);
+      if(epoch===screen)message(tr('cloud_sent'));
+      break;
+    }
+    case 'cloudCode':await account.verifyCode(cloudEmail,data.code.trim());location.reload();break;
+    case 'cloudInvite':await synchronize();cloudLink=location.origin+'/#invite='+await account.rpc('invite',{task_id:data.task,recipient:data.recipient.trim()});await synchronize();showSettings('account');break;
+    case 'cloudJoin':await account.rpc('join',{invitation:inviteToken(data.invite)});sessionStorage.removeItem('zero-pending-invite');await synchronize();navigate('all');message(tr('cloud_joined'));break;
     case 'quick':if(data.title.trim()){
       await change(s=>createCaptured(s.backup,{title:data.title,plannedDate:u.quickPlan||defaultPlan(),folderId:u.page==='folder'?u.scope:null},null),{paint:false});
       u.quickText='';u.quickPlan='';render();if(state.prefs.continuous)root.querySelector('form[data-form=quick] [name=title]')?.focus();message(tr('web_saved'));
@@ -513,7 +600,8 @@ async function submitForm(f,op) {
     case 'detail':{
       const tags=new FormData(f).getAll('tagId');
       await updateTask(id,(t,db)=>applyDetail(t,db,data,tags));
-      if(modal.open)closeModal();message(tr('web_saved'));break;}
+      if(modal.open && modal.contains(f))closeModal();
+      message(tr('web_saved'));break;}
     case 'capacity':await applySettingsPreference('capacity',data.capacity);break;
     case 'group':{const {type,name,parentId,trigger}=data;
       if(!name.trim())return;
@@ -560,10 +648,10 @@ async function submitForm(f,op) {
       }
     });u.chosen=new Set(listTasks(state.backup,u).map(t=>t.id).filter(id=>u.chosen.has(id)));closeModal();render();break;
     case 'aiconfig':{if(op==='test'){const res=await useService(opts=>aiTest(data,opts));if(res.current)message(tr('settings_ai_test_ok',data.model));}
-      else {cfg.ai=data;sessionStorage.setItem('zero2do-connections',JSON.stringify(cfg));message(tr('web_saved'));}break;}
+      else {cfg.ai=data;sessionStorage.setItem(connectionKey(),JSON.stringify(cfg));message(tr('web_saved'));}break;}
     case 'dav':{
       cfg.dav={url:data.url,username:data.username,password:data.password};
-      sessionStorage.setItem('zero2do-connections',JSON.stringify(cfg));
+      sessionStorage.setItem(connectionKey(),JSON.stringify(cfg));
       if(op==='push'){confirmChange(tr('settings_webdav_push'),tr('web_cloud_replace'),async()=>{
         dialog('dav',tr('settings_webdav_push'),'');const res=await useService(opts=>webdavPush(cfg.dav,exported(),opts));if(res.current)message(tr('webdav_status_push_ok'));});}
       else if(op==='pull'){const res=await useService(opts=>webdavPull(cfg.dav,opts));if(res.current)preview(res.value);}
@@ -744,10 +832,16 @@ async function clockUpdate() {
 setInterval(clockUpdate,30000);
 language('system');
 try {
+  selectWorkspace(account.session()?.id);
   state=await read();
-  try{Object.assign(cfg,JSON.parse(sessionStorage.getItem('zero2do-connections')??'{}'));}catch{}
+  try{Object.assign(cfg,JSON.parse(sessionStorage.getItem(connectionKey())??'{}'));}catch{}
   render();
   registerOffline().catch(()=>{});
+  const pending=new URLSearchParams(location.hash.slice(1)).get('invite');
+  if(pending){sessionStorage.setItem('zero-pending-invite',pending);history.replaceState(null,'',location.pathname+location.search);}
+  if(sessionStorage.getItem('zero-pending-invite'))showSettings('account');
+  autoSync();setInterval(autoSync,30000);window.addEventListener('online',autoSync);
+  document.addEventListener('visibilitychange',autoSync);
   const share=new URLSearchParams(location.search);
   const shared=[share.get('title'),share.get('text'),share.get('url')].filter(Boolean).join(' ');
   if(shared){history.replaceState(null,'',location.pathname);dialog('capture',tr('web_capture'),captureDialog(state.backup,u,'',shared));}

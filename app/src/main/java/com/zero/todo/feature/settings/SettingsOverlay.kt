@@ -181,6 +181,8 @@ fun SettingsOverlay(
     onDismiss: () -> Unit,
     mapSettings: AtlasMapSettings = AtlasMapSettings(),
     onSaveMapSettings: (AtlasMapSettings) -> Unit = {},
+    accountTasks: List<com.zero.todo.domain.model.TaskItem> = emptyList(),
+    onAccountSwitch: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = ZeroTheme.colors
@@ -360,6 +362,7 @@ fun SettingsOverlay(
             ) {
                 if (page == null) {
                     val overview = listOf(
+                        R.string.cloud_title to stringResource(R.string.cloud_summary),
                         R.string.settings_appearance to (stringResource(appLanguage.labelRes) + " · " + stringResource(activeAccent.labelRes)),
                         R.string.settings_interaction to stringResource(R.string.settings_section_antimisclick),
                         R.string.settings_places to stringResource(mapSettings.provider.labelRes),
@@ -370,6 +373,7 @@ fun SettingsOverlay(
                         BackupActionButton(Icons.Rounded.ChevronRight, stringResource(section), summary) { page = section }
                     }
                 }
+                if (page == R.string.cloud_title) AccountSettings(accountTasks,onAccountSwitch)
                 if (page == R.string.settings_appearance) {
                     SettingsSectionCard(title = stringResource(R.string.settings_section_language)) {
                         Row(

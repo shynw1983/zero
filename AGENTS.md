@@ -51,6 +51,11 @@ Whenever adding or modifying ANY feature, screen, dialog, snackbar/capsule, widg
 
 ---
 
+## Account sync pilot (v2.24.0 development)
+
+- Each beta account has a private cross-device workspace. Project invitation recipients gain access only to the shared task tree. Preserve guest data and per-account pending edits on sign-in and sign-out.
+- Cloud configuration and the five-seat setup are in `cloud/`. Keep SMTP and privileged keys outside the clients. See `supabase/migrations/202611290001_zero_accounts.sql` for the authenticated sync and invitation RPCs.
+
 ## 3. Local Build, Test & Database Migration Rules
 - **JDK 17 & Android SDK on this Mac**:
   - Default `PATH` has no `java`; ALWAYS prefix Gradle commands with `JAVA_HOME=/opt/homebrew/opt/openjdk@17`:
@@ -61,7 +66,7 @@ Whenever adding or modifying ANY feature, screen, dialog, snackbar/capsule, widg
 - **In-Place Upgrade Signing**:
   - `app/build.gradle.kts` signs `release` builds with `signingConfigs.getByName("debug")` (using local `~/.android/debug.keystore`). **Do NOT change `signingConfig`** so installed APKs on the user's Android devices always upgrade in-place without losing data.
 - **Room Database & Backup Compatibility**:
-  - ZERO v2.23.5 uses Room **`version = 8`** with `MIGRATION_1_2` … `MIGRATION_7_8` (latest schema: `app/schemas/com.zero.todo.data.local.ZeroDatabase/8.json`). `ZeroBackupManager.CURRENT_SCHEMA_VERSION = 7` supports restoring v1–v7 backups.
+  - The published v2.23.5 uses Room 8. The v2.24.0 pilot uses Room **`version = 9`** with `MIGRATION_1_2` … `MIGRATION_8_9` (schema `app/schemas/com.zero.todo.data.local.ZeroDatabase/9.json`). `ZeroBackupManager.CURRENT_SCHEMA_VERSION = 7` supports restoring v1–v7 backups.
   - Any schema change MUST increment `version`, add a lossless `Migration` registered in `DatabaseModule.kt`, export the new schema JSON, and update `ZeroBackupManager.kt` backward-compatibly (supporting JSON backups from v1 onward). **NEVER enable `fallbackToDestructiveMigration()`.**
 - **Robolectric + Room Async Tests**:
   - Do NOT combine `runTest` virtual time with `withTimeout` when awaiting Room Flows (Room executes on real background threads and causes instant false timeouts). Follow `MainViewModelStateTest.kt`: use `runBlocking` + `Dispatchers.setMain(Dispatchers.Default)` + real-time `withTimeout`.

@@ -2,6 +2,7 @@
 from android_theme import android_css
 import hashlib
 import json
+import os
 import re
 import shutil
 import xml.etree.ElementTree as ET
@@ -32,6 +33,12 @@ for locale in ['en', 'zh', 'ja', 'ko']:
 dictionary = 'export const version=' + json.dumps(version) + ';\nexport const catalog=' + json.dumps(catalog,ensure_ascii=False,separators=(',',':')) + ';\n'
 theme_css = android_css(ANDROID / 'java/com/zero/todo/core/designsystem')
 digest = hashlib.sha256(dictionary.encode())
+public = dict(line.split('=', 1) for line in (ROOT / 'cloud/supabase.properties').read_text().splitlines() if line and not line.startswith('#'))
+url, key = [os.environ.get(name) or public[name] for name in ('SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY')]
+if (url or key) and (not re.fullmatch(r'https://[a-z0-9-]+\.supabase\.co', url) or not re.fullmatch(r'sb_publishable_[A-Za-z0-9_-]+', key)):
+    raise SystemExit('Use a hosted Supabase URL and a publishable key.')
+cloud_config = 'export const cloudConfig=' + json.dumps({'url':url, 'key':key}) + ';\n'
+digest.update(cloud_config.encode())
 digest.update(theme_css.encode())
 for path in sorted(SRC.rglob('*')):
     if path.is_file():
@@ -48,6 +55,7 @@ assets.mkdir(parents=True)
 for path in [*SRC.glob('*.mjs'), *SRC.glob('*.css')]:
     shutil.copyfile(path, assets / path.name)
 (assets / 'strings.mjs').write_text(dictionary)
+(assets / 'cloud-config.mjs').write_text(cloud_config)
 (assets / 'android.css').write_text(theme_css)
 shutil.copytree(SRC / 'art', OUT / 'art')
 shutil.copyfile(boundary, OUT / boundary.name)

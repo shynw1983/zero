@@ -16,8 +16,8 @@ android {
         applicationId = "com.zero.todo"
         minSdk = 26
         targetSdk = 35
-        versionCode = 73
-        versionName = "2.23.5"
+        versionCode = 74
+        versionName = "2.24.0"
 
         if (providers.gradleProperty("zeroArm64Only").orNull == "true") {
             ndk.abiFilters.add("arm64-v8a")
@@ -29,6 +29,16 @@ android {
                 file.inputStream().use(::load)
             }
         }
+        val cloud = Properties().apply {
+            rootProject.file("cloud/supabase.properties").inputStream().use(::load)
+        }
+        fun cloudValue(name: String) = System.getenv(name)?.ifBlank { null } ?: cloud.getProperty(name, "")
+        val cloudUrl = cloudValue("SUPABASE_URL")
+        val cloudKey = cloudValue("SUPABASE_PUBLISHABLE_KEY")
+        require((cloudUrl.isEmpty() && cloudKey.isEmpty()) ||
+            (cloudUrl.matches(Regex("https://[a-z0-9-]+[.]supabase[.]co")) && cloudKey.matches(Regex("sb_publishable_[A-Za-z0-9_-]+"))))
+        buildConfigField("String", "SUPABASE_URL", "\"$cloudUrl\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$cloudKey\"")
         val mapsApiKey = localProps.getProperty("MAPS_API_KEY")
             ?.trim()
             ?.takeIf { it.isNotEmpty() }

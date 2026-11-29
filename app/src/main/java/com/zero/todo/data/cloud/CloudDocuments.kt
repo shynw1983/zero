@@ -1,0 +1,61 @@
+package com.zero.todo.data.cloud
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal val cloudTables = listOf("folders", "tags", "tasks", "tagPlaces", "taskTagCrossRefs", "taskAttachments", "focusSessions")
+internal fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
+private fun same(a: Any?, b: Any?) = when {
+    a is Number && b is Number -> a.toDouble() == b.toDouble()
+    else -> a == b
+}
+
+internal fun emptyWorkspace() = JSONObject().apply {
+    put("app", "ZERO")
+    put("schemaVersion", com.zero.todo.data.backup.ZeroBackupManager.CURRENT_SCHEMA_VERSION)
+    cloudTables.forEach { put(it, JSONArray()) }
+}
+
+internal fun materialize(rows: JSONArray) = emptyWorkspace().apply {
+    rows.objects().forEach { getJSONArray(it.getString("kind")).put(it.getJSONObject("body")) }
+}
+
+private fun id(kind: String, row: JSONObject): String = when (kind) {
+    "taskAttachments" -> row.getString("taskId")
+    "taskTagCrossRefs" -> row.getString("taskId").let { "${it.toByteArray().size}:$it" } + row.getString("tagId")
+    else -> row.getString("id")
+}
+
+internal fun changesSince(backup: JSONObject, baseline: JSONObject?): JSONArray {
+    val changes = JSONArray()
+    val remote = baseline?.getJSONArray("rows")?.objects().orEmpty().groupBy { it.getString("kind") }
+    for (kind in cloudTables) {
+        val original = remote[kind].orEmpty().associateBy { it.getString("id") }
+        val before = baseline?.getJSONObject("local")?.getJSONArray(kind)?.objects().orEmpty().associateBy { id(kind, it) }
+        val after = backup.getJSONArray(kind).objects().associateBy { id(kind, it) }
+        val visited = mutableSetOf<String>()
+        fun compare(key: String) {
+            if (!visited.add(key)) return
+            val old = before[key]
+            val new = after[key]
+            if (kind == "tasks" && new != null && !new.isNull("parentTaskId")) {
+                new.getString("parentTaskId").takeIf(after::containsKey)?.let(::compare)
+            }
+            val record = original[key]
+            var edited: Any = new ?: JSONObject.NULL
+            if (old != null && new != null) {
+                val fields = (old.keys().asSequence() + new.keys().asSequence()).toSet()
+                    .filterNot { same(old.opt(it), new.opt(it)) }
+                if (fields.isEmpty()) return
+                if (record != null) edited = JSONObject(record.getJSONObject("body").toString()).apply {
+                    fields.forEach { put(it, new.opt(it)) }
+                }
+            }
+            changes.put(JSONObject().put("kind", kind).put("id", key)
+                .put("project", record?.opt("project") ?: JSONObject.NULL)
+                .put("before", record?.opt("body") ?: JSONObject.NULL).put("after", edited))
+        }
+        (before.keys + after.keys).forEach(::compare)
+    }
+    return changes
+}

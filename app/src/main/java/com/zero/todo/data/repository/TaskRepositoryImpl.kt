@@ -113,7 +113,8 @@ class TaskRepositoryImpl @Inject constructor(
         placeTriggerOverride: PlaceTriggerMode?,
         reminderDisabled: Boolean,
         recurrenceAnchor: Long?,
-        plannedDate: LocalDate?
+        plannedDate: LocalDate?,
+        id: String
     ): TaskItem {
         val trimmedTitle = title.trim()
         require(trimmedTitle.isNotEmpty()) { "Task title must not be blank" }
@@ -137,7 +138,7 @@ class TaskRepositoryImpl @Inject constructor(
                 FractionalIndex.after(maxSortOrder)
             }
             val entity = TaskEntity(
-                id = UUID.randomUUID().toString(),
+                id = id,
                 folderId = folderId,
                 parentTaskId = parentTaskId,
                 title = trimmedTitle,
@@ -211,6 +212,11 @@ class TaskRepositoryImpl @Inject constructor(
                 Instant.ofEpochMilli(it).atZone(zone).plusDays(days).toInstant().toEpochMilli()
             }
 
+            val seriesId = task.id.replaceFirst(Regex("^zr1:[0-9]+:"), "")
+            val occurrenceId = "zr1:$nextDueMillis:$seriesId"
+            if (taskDao.getTaskById(occurrenceId) != null || taskDao.isTrashed(occurrenceId)) {
+                return@withTransaction emptyList()
+            }
             val sources = listOf(task) + getDescendantSubtasksSnapshot(taskId)
             val clonedIds = mutableMapOf<String, String>()
             val tagDao = database.tagDao()
@@ -223,6 +229,7 @@ class TaskRepositoryImpl @Inject constructor(
                     else -> shiftDate(source.reminderAt)
                 }
                 val copy = createTask(
+                    id = if (root) occurrenceId else UUID.randomUUID().toString(),
                     title = source.title,
                     folderId = source.folderId,
                     parentTaskId = if (root) source.parentTaskId else clonedIds.getValue(source.parentTaskId!!),

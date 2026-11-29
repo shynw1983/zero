@@ -1398,6 +1398,14 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    fun refreshAccountWorkspace() {
+        viewModelScope.launch {
+            rescheduleAllUpcomingReminders()
+            geofenceController.syncAllGeofences()
+            widgetRefresher.refreshAll()
+        }
+    }
+
     suspend fun generateJsonBackup(): String = backupManager.exportJson()
 
     suspend fun generateMarkdownExport(): String = backupManager.exportMarkdown()
@@ -1451,7 +1459,7 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val summary = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    backupManager.importJson(payload, saveRestorePoint = true)
+                    backupManager.importJson(payload, saveRestorePoint = true, keepSharedTasks = true)
                 }
                 selectTask(null)
                 selectDestination(NavigationDestination.Inbox)

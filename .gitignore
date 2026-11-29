@@ -13,3 +13,4 @@
 /web/dist/
 /.vercel/
 /web/__pycache__/
+/supabase/.temp/

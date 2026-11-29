@@ -1,0 +1,72 @@
+package com.zero.todo.data.cloud
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.zero.todo.data.backup.ZeroBackupManager
+import com.zero.todo.data.local.ZeroDatabase
+import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class CloudAccountTest {
+    @Test fun loginAndLogoutParkOfflineEditsUnderTheRightAccount() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context,ZeroDatabase::class.java).build()
+        val backup = ZeroBackupManager(db,db.folderDao(),db.taskDao(),db.tagDao(),db.focusSessionDao(),context)
+        val ids = mutableMapOf<String,String>()
+        val service = CloudAccountRepository(db,backup,context,{ path, args, _ ->
+            when (path) {
+                "/auth/v1/verify" -> {
+                    val email = args.getString("email")
+                    JSONObject().put("user", JSONObject().put("id",ids.getOrPut(email){UUID.randomUUID().toString()}).put("email",email))
+                        .put("access_token","access").put("refresh_token","refresh").put("expires_in",3600)
+                }
+                else -> JSONObject()
+            }
+        }, {it}, {it})
+        suspend fun saveTask(title: String) {
+            val incoming = emptyWorkspace()
+            incoming.getJSONArray("tasks").put(JSONObject().put("id","local").put("title",title))
+            backup.importJson(incoming.toString())
+        }
+        suspend fun titles() = JSONObject(backup.exportJson()).getJSONArray("tasks").objects().map { it.getString("title") }
+        try {
+            saveTask("Guest")
+            service.verify("a@example.test","123456")
+            assertTrue(titles().isEmpty())
+            saveTask("A pending offline")
+            service.logout()
+            assertEquals(listOf("Guest"), titles())
+            service.verify("b@example.test","123456")
+            assertTrue(titles().isEmpty())
+            service.logout()
+            service.verify("a@example.test","123456")
+            assertEquals(listOf("A pending offline"),titles())
+            assertFalse(JSONObject(backup.exportJson()).has("session"))
+        } finally { db.close() }
+    }
+
+    @Test fun syncKeepsServerFieldsAndParentsBeforeNewChildren() {
+        val original=JSONObject().put("id","root").put("title","Project")
+        val rows=JSONArray().put(JSONObject().put("kind","tasks").put("id","root").put("project","team").put("body",original))
+        val local=JSONObject(materialize(rows).toString())
+        local.getJSONArray("tasks").getJSONObject(0).put("plannedDate",JSONObject.NULL)
+        val edited=JSONObject(local.toString())
+        edited.getJSONArray("tasks").getJSONObject(0).put("title","Updated")
+        edited.getJSONArray("tasks").put(JSONObject().put("id","child").put("title","A").put("parentTaskId","root"))
+        val changes=changesSince(edited,JSONObject().put("rows",rows).put("local",local)).objects()
+        assertEquals(listOf("root","child"),changes.map { it.getString("id") })
+        assertFalse(changes.first().getJSONObject("after").has("plannedDate"))
+        assertEquals("Updated",changes.first().getJSONObject("after").getString("title"))
+        assertEquals("team",changes.first().getString("project"))
+    }
+}

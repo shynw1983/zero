@@ -18,6 +18,7 @@ import com.zero.todo.data.local.entity.TaskTagCrossRef
 
 @Database(
     entities = [
+        com.zero.todo.data.cloud.CloudState::class,
         FolderEntity::class,
         TaskEntity::class,
         TaskAttachmentEntity::class,
@@ -26,10 +27,11 @@ import com.zero.todo.data.local.entity.TaskTagCrossRef
         TaskTagCrossRef::class,
         FocusSessionEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 abstract class ZeroDatabase : RoomDatabase() {
+    abstract fun cloudState(): com.zero.todo.data.cloud.CloudStateDao
     abstract fun folderDao(): FolderDao
     abstract fun taskDao(): TaskDao
     abstract fun tagDao(): TagDao
@@ -105,6 +107,12 @@ abstract class ZeroDatabase : RoomDatabase() {
                         "taskId TEXT NOT NULL PRIMARY KEY, jpeg BLOB NOT NULL, " +
                         "FOREIGN KEY(taskId) REFERENCES tasks(id) ON UPDATE NO ACTION ON DELETE CASCADE)"
                 )
+            }
+        }
+
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS cloud_state (name TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL)")
             }
         }
 

@@ -73,6 +73,7 @@ fun ZeroAppRoot(
     sharedCapturePayload: com.zero.todo.core.common.SharedCapturePayload? = null,
     viewModel: MainViewModel = hiltViewModel()
 ) {
+    if (com.zero.todo.BuildConfig.SUPABASE_URL.isNotEmpty()) com.zero.todo.feature.settings.ForegroundAccountSync(viewModel::refreshAccountWorkspace)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val executeUiState by viewModel.executeUiState.collectAsStateWithLifecycle()
     val taskParentPicker by viewModel.taskParentPicker.collectAsStateWithLifecycle()

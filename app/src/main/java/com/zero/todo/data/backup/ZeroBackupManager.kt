@@ -243,8 +243,32 @@ class ZeroBackupManager @Inject constructor(
         throw InvalidBackupException(error)
     }
 
+    private suspend fun preserveShared(incoming: BackupSnapshot): BackupSnapshot {
+        val account = database.cloudState().get("account") ?: return incoming
+        val slot = database.cloudState().get("base-$account") ?: return incoming
+        val files = context?.noBackupFilesDir ?: return incoming
+        val baseline = JSONObject(AtomicFile(File(files,"cloud-base-$account-$slot.json")).readFully().toString(Charsets.UTF_8))
+        val shared = parseArray(baseline.getJSONArray("rows")) { it }.filter {
+            it.optString("kind") == "tasks" && !it.isNull("project")
+        }.mapTo(mutableSetOf()) { it.getString("id") }
+        if (shared.isEmpty()) return incoming
+        val local = taskDao.getAllTasksSnapshot()
+        val byId = local.associateBy { it.id }
+        for (task in local) {
+            val path = mutableSetOf<String>()
+            var id: String? = task.id
+            while (id != null && id !in shared && path.add(id)) id = byId[id]?.parentTaskId
+            if (id != null && id in shared) shared.addAll(path)
+        }
+        val folders = incoming.folders.mapTo(mutableSetOf()) { it.id }
+        val tasks = incoming.tasks.filterNot { it.id in shared } +
+            local.filter { it.id in shared }.map { it.copy(folderId = it.folderId?.takeIf(folders::contains)) }
+        return incoming.copy(tasks = topologicallyOrder(tasks, { it.id }, { it.parentTaskId }))
+    }
+
     suspend fun previewRestore(json: String): BackupRestorePreview {
-        val (incoming, exportedAt) = decodeSnapshot(json)
+        val (raw, exportedAt) = decodeSnapshot(json)
+        val incoming = preserveShared(raw)
         val local = database.withTransaction { readSnapshot() }
         val incomingTasks = incoming.tasks.filterNot { it.isDeleted }.associateBy { it.id }
         val localTasks = local.tasks.filterNot { it.isDeleted }.associateBy { it.id }
@@ -260,19 +284,23 @@ class ZeroBackupManager @Inject constructor(
         )
     }
 
-    fun readRestorePoint(): String? = restorePoint()?.takeIf { it.baseFile.isFile }
+    suspend fun readRestorePoint(): String? = restorePoint()?.takeIf { it.baseFile.isFile }
         ?.readFully()?.toString(Charsets.UTF_8)
 
-    private fun restorePoint(): AtomicFile? =
-        context?.let { AtomicFile(File(it.noBackupFilesDir, "before-restore.json")) }
+    private suspend fun restorePoint(): AtomicFile? = context?.let {
+        val account = database.cloudState().get("account")
+        AtomicFile(File(it.noBackupFilesDir, if (account == null) "before-restore.json" else "before-restore-$account.json"))
+    }
 
     suspend fun importJson(
         json: String,
         replaceExisting: Boolean = true,
-        saveRestorePoint: Boolean = false
+        saveRestorePoint: Boolean = false,
+        keepSharedTasks: Boolean = false
     ): BackupSummary {
-        val (snapshot, _) = decodeSnapshot(json)
-        database.withTransaction {
+        val (raw, _) = decodeSnapshot(json)
+        return database.withTransaction {
+            val snapshot = if (keepSharedTasks) preserveShared(raw) else raw
             if (replaceExisting) {
                 if (saveRestorePoint) {
                     val file = checkNotNull(restorePoint())
@@ -302,8 +330,8 @@ class ZeroBackupManager @Inject constructor(
             snapshot.attachments.forEach { taskDao.saveAttachment(it) }
             if (snapshot.crossRefs.isNotEmpty()) tagDao.insertCrossRefs(snapshot.crossRefs)
             if (snapshot.sessions.isNotEmpty()) focusSessionDao.insertSessions(snapshot.sessions)
+            snapshot.summary()
         }
-        return snapshot.summary()
     }
 
     /**

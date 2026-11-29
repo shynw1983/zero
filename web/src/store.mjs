@@ -7,10 +7,13 @@ const connect = () => new Promise((resolve,reject)=>{
   request.onerror=()=>reject(request.error);
 });
 let connection;
-export async function read(key='workspace') {
+let workspace='workspace';
+export function selectWorkspace(id) {workspace=id?'account:'+id:'workspace';}
+export const readGuest=()=>read('workspace',true);
+export async function read(key='workspace',guest=false) {
   const db=await (connection??=connect());
   return new Promise((resolve,reject)=>{
-    const req=db.transaction('local').objectStore('local').get(key);
+    const req=db.transaction('local').objectStore('local').get(guest?key:key==='workspace'?workspace:workspace==='workspace'?key:workspace+':'+key);
     req.onsuccess=()=>resolve(req.result ?? (key==='workspace' ? defaults() : null));
     req.onerror=()=>reject(req.error);
   });
@@ -19,16 +22,16 @@ export async function read(key='workspace') {
 export async function save(expected,change,{checkpoint=false}={}) {
   const db=await (connection??=connect());
   return new Promise((resolve,reject)=>{
-    const tx=db.transaction('local','readwrite'), store=tx.objectStore('local'), get=store.get('workspace');
+    const tx=db.transaction('local','readwrite'), store=tx.objectStore('local'), get=store.get(workspace);
     let next,reason;
     get.onsuccess=()=>{
       try {
         next=get.result ?? defaults();
         if(next.revision!==expected) throw Error('web_conflict');
-        if(checkpoint) store.put(next.backup,'recovery');
+        if(checkpoint) store.put(next.backup,workspace==='workspace'?'recovery':workspace+':recovery');
         change(next);
         next.revision++;
-        store.put(next,'workspace');
+        store.put(next,workspace);
       } catch(err) {reason=err; tx.abort();}
     };
     tx.oncomplete=()=>resolve(next);

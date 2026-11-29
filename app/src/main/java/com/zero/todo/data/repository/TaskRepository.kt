@@ -52,7 +52,8 @@ interface TaskRepository {
         placeTriggerOverride: PlaceTriggerMode? = null,
         reminderDisabled: Boolean = false,
         recurrenceAnchor: Long? = dueDate,
-        plannedDate: LocalDate? = null
+        plannedDate: LocalDate? = null,
+        id: String = java.util.UUID.randomUUID().toString()
     ): TaskItem
 
     suspend fun updateTask(taskId: String, edit: (TaskItem) -> TaskItem): TaskItem?

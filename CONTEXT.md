@@ -29,7 +29,7 @@
   * `feature/main/MainViewModel.kt`（全局状态与几乎所有业务操作入口，体量很大，请按函数名定位读取）
 * **数据模型 / 状态管理**：
   * `domain/model/TaskItem.kt`（`TaskItem`、`TagItem`、`TagPlace`、`PlaceTriggerMode`、`FocusMode`）
-  * `data/local/ZeroDatabase.kt`（Room **`version = 8`**，`MIGRATION_1_2`..`MIGRATION_7_8`）
+  * `data/local/ZeroDatabase.kt`（开发中 Room **`version = 9`**，`MIGRATION_1_2`..`MIGRATION_8_9`）
   * `data/local/DatabaseModule.kt`（Hilt 注册迁移）、`data/local/entity/`（实体）、`data/repository/`（`TaskRepository(Impl)`、`EntityMappers.kt`）
   * `data/backup/ZeroBackupManager.kt`（JSON 备份 `CURRENT_SCHEMA_VERSION = 7`，支持恢复 v1–v7）
   * `data/ai/`（AI 提供方调用）、`data/preferences/`（设置存储）
@@ -42,7 +42,7 @@
   * 本地 NLP 快速输入解析：`core/nlp/`；日期/重复格式化：`core/common/`
 * **配置文件**：
   * `app/build.gradle.kts`（版本号、签名和地图 SDK。Google `MAPS_API_KEY`、可选高德 `AMAP_API_KEY` 由本地配置或环境变量提供）
-  * `app/schemas/com.zero.todo.data.local.ZeroDatabase/*.json`（Room 导出 schema，当前最新 `8.json`）
+  * `app/schemas/com.zero.todo.data.local.ZeroDatabase/*.json`（Room 导出 schema，开发中最新 `9.json`）
   * 资源：`app/src/main/res/values{,-zh,-ja,-ko}/strings.xml`
 * **测试**：`app/src/test/java/com/zero/todo/`（含 `LocalizationCompletenessTest`、`MainViewModelStateTest`、`core/geofence/PlaceGeofenceTest.kt`）
 
@@ -103,7 +103,9 @@
 * **Web 首发记录**：`ae896b5` 已部署到 https://zero2do.vercel.app ，正式首页与本地构建一致，Vercel 已绑定 `shynw1983/zero:main`。19 项 Web 规则回归、195 项 Android 测试通过；GitHub CI 与生产浏览器验收覆盖 Chromium 桌面/手机和 WebKit 手机视口的新增、存储、计划、专注、长按、撤销与断网重载。新版本就绪后顶栏可应用更新。
 * **Web 安卓界面移植**：`8104444` 已发布到同一域名。21 项规则回归通过，正式站点经 Chromium 与 WebKit 验证三种主题、八套配色、七种宽度及录入、计划、专注、撤销、离线恢复。本地对照报告位于 `outputs/web-android-ui/index.html`。主题回归等待选择器关闭后读取舞台，并检查在配色保存期间连按返回能退出设置。偏好写入按序执行，后台完成的保存尊重当前页面。
 * **发布记录**：标签 `v2.23.5` 对应 `612b891`，ARM64 73,238,358 字节，通用版 165,033,189 字节。签名、16 KB 对齐、地图依赖、两包 SHA-256 与公网下载已核对。App Labs `6746130` 已上线。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.23.5) · [App Labs](https://app-hub-eight-flax.vercel.app)
+* **五人内测开发中（v2.24.0 / code 74）**：设置内的邮箱验证码、个人跨端同步、指定邮箱项目邀请、共享任务编辑和冲突恢复。本地 Supabase Auth、Mailpit 和 PostgreSQL 已验证邮箱验证码登录、同账号个人同步、邀请和成员回写，以及重试和个人计划隔离。Android 203 项及 Web 24 项测试通过；已从同一账号的 iPhone 尺寸 WebKit 读到 Android Room 写入的私人任务和共享修改。Chrome、WebKit 均通过布局及离线回归。内测分支为 `codex/supabase-five-user-pilot`。
 * **当前涉及的核心文件**：
+  * 内测配置及部署见 `cloud/`、`supabase/migrations/202611290001_zero_accounts.sql`，双账号回归见 `supabase/tests/`。Android 见 `data/cloud/`、`feature/settings/AccountSettings.kt`、`data/backup/ZeroBackupManager.kt`、`data/local/{ZeroDatabase,DatabaseModule}.kt`；Web 见 `web/src/{cloud-api,cloud-account,cloud-sync,store,app}.mjs`。开发库 Room 9 新增账号元数据，JSON 备份保持 v7。
   * 跨页布局规格见 `core/designsystem/ZeroModifiers.kt`、`web/android_theme.py`，分栏、列表和日历见 `feature/{folder,tasklist,calendar,matrix,trash}/`，执行、弹层和设置见 `feature/{execute,focus,triage,settings}/`。回归见 `VaultDrawerBackTest.kt` 和 `web/tests/theme-parity.cjs`。
   * 任务详情的分区、输入行、等宽时间栏和清单见 `feature/taskdetail/{TaskDetailPane,TaskPlanDialog,TaskChecklistSection}.kt`。网页见 `web/src/{views,app}.mjs`、`app.css`。布局和编辑回归见 `VaultDrawerBackTest.kt`、`TaskPlanRowTest.kt`、`web/tests/browser-smoke.cjs`。
   * Web / iOS：`web/android_theme.py`、`web/src/{app,views,execution,atlas-view,settings-view,overlays,quick-input,task-gestures,model,store,integrations,maps}.mjs`、`web/tests/theme-parity.cjs`、`app.css`、`sw.js`、`map-frame.html`；发布基线 `web/android-baseline`、`web/build.py`、`web/platform.md`、`web/tests/`、`vercel.json`、`.github/workflows/webapp.yml`。Vercel 项目 `zero2do` 随同仓库 `main` 部署到 https://zero2do.vercel.app 。
@@ -154,6 +156,7 @@
   * `feature/ai/AiAssistantDialogs.kt`（AI 提取/拆解及预编辑）
   * `feature/tasklist/QuickInputCapsule.kt`（快速输入、语音识别回填）
 * **卡点 / 已知问题**：
+  * 用户将另行指定已有 Supabase 项目。收到名称、Project Ref 或控制台链接后核对 Free 计划、现有 Auth 邮件配置和测试邮箱，再运行托管端验收。当前正式版为 v2.23.5，旧的暂停项目未改动。
   * 跨页版式使用原生 Compose 渲染和真实浏览器核对。原始截图与同尺寸对照在本机 `outputs/layout-v2.23.5/`。物理折叠、展开时的过渡和厂商输入法的可用高度仍待真机验收。
   * 日语原生双栏和手机网页的前后对照见本机 `outputs/task-detail-v2.23.4/`。实体设备的软键盘滚动和焦点待验收。
   * 界面对照采用项目保存的安卓 Compose 渲染图，iOS 自动化使用 WebKit 手机视口。iPhone 主屏安装、真实地图令牌、WebDAV/AI 账户和跨域设置仍需相应设备或服务验收。浏览器提醒及地点监测在前台运行；Android 桌面组件、后台围栏和系统日历读取依赖安卓系统。两端任务数据可通过 JSON/WebDAV 转移。
@@ -190,6 +193,8 @@
   * 发布门户：**不要**在 `/Users/wushengyin/Desktop/VC/release-portal`（iCloud 桌面）里执行 git push/fetch，必须 clone 到 `/tmp/app-hub-push` 修改 `data/apps.json` 后推送并删除临时目录。
 
 ## 6. 下一步计划（新对话直接从这里开始）
+
+接入用户指定的免费项目，核对外部邮箱收码、同账号跨端同步，以及第二个账号加入项目后的任务回写，随后按发布流程交付。
 
 本轮 ZERO 功能或修复完成并通过验证后，按既有流程在同一轮发布。途中用户转向新任务时，优先按新指示处理。
 

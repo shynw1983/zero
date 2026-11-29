@@ -1,0 +1,91 @@
+package com.zero.todo.data.cloud
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.zero.todo.data.backup.ZeroBackupManager
+import com.zero.todo.data.local.ZeroDatabase
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.json.JSONTokener
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.UUID
+
+/** Opt in with a local pilot, two confirmed example.test fixtures, and a loopback Mailpit. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class LocalSupabaseAccountTest {
+    @Test fun twoRoomWorkspacesExchangeAnInvitationAndSharedTaskThroughSupabase() = runBlocking {
+        val key = System.getenv("ZERO_LOCAL_TEST_PUBLISHABLE_KEY").orEmpty()
+        assumeTrue("Local Supabase pilot is optional",key.isNotBlank())
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context,ZeroDatabase::class.java).build()
+        val backup = ZeroBackupManager(db,db.folderDao(),db.taskDao(),db.tagDao(),db.focusSessionDao(),context)
+        fun request(path: String, args: JSONObject, token: String?): Any {
+            val conn = URL("http://127.0.0.1:54321$path").openConnection() as HttpURLConnection
+            return try {
+                conn.connectTimeout=15000;conn.readTimeout=45000;conn.requestMethod="POST";conn.doOutput=true
+                conn.setRequestProperty("apikey",key);conn.setRequestProperty("Content-Type","application/json")
+                token?.let { conn.setRequestProperty("Authorization","Bearer $it") }
+                conn.outputStream.use { it.write(args.toString().toByteArray()) }
+                check(conn.responseCode in 200..299) { "Local endpoint failed: $path HTTP ${conn.responseCode}" }
+                val text=conn.inputStream.bufferedReader().use { it.readText() }
+                if(text.isBlank()) JSONObject.NULL else JSONTokener(text).nextValue()
+            } finally { conn.disconnect() }
+        }
+        val service = CloudAccountRepository(db,backup,context,::request,{it},{it})
+        fun mail(path: String) = JSONObject(URL("http://127.0.0.1:54324/api/v1/$path").readText())
+        suspend fun signIn(name: String) {
+            val email="$name@zero.example.test"
+            val old=mail("messages").getJSONArray("messages").objects().map { it.getString("ID") }.toSet()
+            service.send(email)
+            var code: String?=null
+            val until=System.currentTimeMillis()+15000
+            while(code==null && System.currentTimeMillis()<until) {
+                val message=mail("messages").getJSONArray("messages").objects().firstOrNull { m->
+                    m.getString("ID") !in old && m.getJSONArray("To").objects().any { it.getString("Address")==email }
+                }
+                if(message!=null) {
+                    val text=mail("message/"+message.getString("ID")).getString("Text")
+                    code=Regex("\\b[0-9]{6}\\b").find(text)?.value
+                }
+                if(code==null)kotlinx.coroutines.delay(150)
+            }
+            service.verify(email,checkNotNull(code) { "Local OTP delivery timed out" })
+            service.sync()
+        }
+        val id=UUID.randomUUID().toString()
+        val privateId=UUID.randomUUID().toString()
+        try {
+            signIn("native-a")
+            val seed=JSONObject(backup.exportJson())
+            seed.getJSONArray("tasks").put(JSONObject().put("id",id).put("title","Native project").put("plannedDate","2026-12-01"))
+                .put(JSONObject().put("id",privateId).put("title","Personal task"))
+            backup.importJson(seed.toString())
+            val link=service.invite(id,"native-b@zero.example.test")
+            service.logout()
+            signIn("native-b")
+            service.join(link)
+            val received=JSONObject(backup.exportJson())
+            val rows=received.getJSONArray("tasks").objects()
+            assertTrue(rows.none {it.getString("id")==privateId})
+            val project=rows.single {it.getString("id")==id}
+            assertTrue(project.isNull("plannedDate"))
+            project.put("title","Edited on Android")
+            backup.importJson(received.toString())
+            service.sync()
+            service.logout()
+            signIn("native-a")
+            val result=JSONObject(backup.exportJson()).getJSONArray("tasks").objects().single {it.getString("id")==id}
+            assertEquals("Edited on Android",result.getString("title"))
+            assertEquals("2026-12-01",result.getString("plannedDate"))
+        } finally {db.close()}
+    }
+}

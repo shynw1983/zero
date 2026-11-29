@@ -153,9 +153,11 @@ export function completeTask(db,id,now=Date.now()) {
   const next=nextDue(t.recurrenceRule,from,anchor,now);
   if(next==null) return;
   const days=(Date.parse(dateKey(next))-Date.parse(dateKey(from)))/86400000, links=new Map();
+  const occurrenceId='zr1:'+next+':'+id.replace(/^zr1:[0-9]+:/,'');
+  if(db.tasks.some(row=>row.id===occurrenceId))return;
   for(const old of treeRows(db.tasks,id).filter(row=>!row.isDeleted)) {
     const root=t===old, due=root ? next : shift(old.dueDate,days);
-    const copy=newTask(old.title,{...old,id:crypto.randomUUID(),parentTaskId:root ? old.parentTaskId : links.get(old.parentTaskId),
+    const copy=newTask(old.title,{...old,id:root?occurrenceId:crypto.randomUUID(),parentTaskId:root ? old.parentTaskId : links.get(old.parentTaskId),
       dueDate:due,reminderAt:old.reminderAt!=null && old.dueDate!=null && due!=null ? due-(old.dueDate-old.reminderAt) : shift(old.reminderAt,days),
       recurrenceAnchor:root ? anchor : shift(old.recurrenceAnchor,days) ?? due,firstStepCompleted:false,
       plannedDate:null,plannedStartMinute:null,projectStartMonth:null,deferCount:0,isCompleted:false,completedAt:null,createdAt:+now,updatedAt:+now});

@@ -1,6 +1,7 @@
 import {btn, esc, formLabel, icon, input, lang, tr} from './ui.mjs';
 
 const pages = {
+  account:'cloud_title',
   appearance:'settings_appearance', interaction:'settings_interaction', places:'settings_places',
   ai:'settings_section_ai', data:'settings_data'
 };
@@ -32,6 +33,7 @@ function options(values,key,p,kind='') {
 
 function home(p,cfg) {
   const summaries={
+    account:tr('cloud_summary'),
     appearance:tr('lang_'+(p.language||'system'))+' · '+tr(accentKey[p.accent]??accentKey.slate),
     interaction:tr('settings_section_antimisclick'),
     places:tr(providerKey[p.mapProvider]??providerKey.google),
