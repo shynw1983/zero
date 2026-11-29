@@ -151,6 +151,13 @@ async function scenario(browser, engine, mobile) {
     assert.equal(await page.locator('html').getAttribute('lang'), 'en');
     await assertFits(page);
 
+    const login = page.getByRole('button', { name: 'Sign in', exact: true });
+    const email = page.locator('dialog[open] form[data-form=cloudEmail] input[type=email]');
+    await login.click();
+    await email.waitFor();
+    await control(page.locator('dialog[open]'), 'settingsPage', '').click();
+    await control(page.locator('dialog[open]'), 'close').click();
+
     await capture.click();
     await control(page.locator('dialog[open]'),'capture').click();
     const form = page.locator('dialog[open] form[data-form=capture]');
@@ -164,6 +171,7 @@ async function scenario(browser, engine, mobile) {
     await focusTimer(page, id);
 
     await control(page, 'nav', 'all').click();
+    assert.ok(await login.isVisible(), 'Signed-out VAULT exposes sign in');
     if (mobile) await checkNarrowTriage(page);
     await control(page, 'task', id).click();
     const detail = page.locator('form[data-form=detail]:visible');
@@ -234,6 +242,9 @@ async function scenario(browser, engine, mobile) {
     await capture.waitFor();
     await storedTask(page, title, { isCompleted: false, plannedDate: plan });
     await assertFits(page);
+    await page.goto(new URL('/login/', page.url()).href, { waitUntil: 'domcontentloaded' });
+    await email.waitFor();
+    await storedTask(page, title, { isCompleted: false, plannedDate: plan });
     assert.deepEqual(errors, []);
     console.log(`Passed ${engine} ${mobile ? '390px mobile' : '1280px desktop'}`);
   } finally {

@@ -839,7 +839,9 @@ try {
   registerOffline().catch(()=>{});
   const pending=new URLSearchParams(location.hash.slice(1)).get('invite');
   if(pending){sessionStorage.setItem('zero-pending-invite',pending);history.replaceState(null,'',location.pathname+location.search);}
-  if(sessionStorage.getItem('zero-pending-invite'))showSettings('account');
+  const loginPage=location.pathname==='/login/' || location.pathname==='/login';
+  if(loginPage)history.replaceState(null,'','/'+location.search+location.hash);
+  if(loginPage || sessionStorage.getItem('zero-pending-invite'))showSettings('account');
   autoSync();setInterval(autoSync,30000);window.addEventListener('online',autoSync);
   document.addEventListener('visibilitychange',autoSync);
   const share=new URLSearchParams(location.search);

@@ -14,7 +14,8 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
 self.addEventListener('fetch',event=>{
   const url=new URL(event.request.url);
   if(event.request.method!=='GET' || url.origin!==location.origin) return;
-  const key=event.request.mode==='navigate' && url.pathname==='/' ? '/' : url.pathname;
+  const loginPage=url.pathname==='/login/' || url.pathname==='/login';
+  const key=event.request.mode==='navigate' && loginPage ? '/' : url.pathname;
   if(!FILES.includes(key)) return;
   event.respondWith(caches.open(NAME).then(async cache=>(await cache.match(key)) || fetch(event.request)));
 });

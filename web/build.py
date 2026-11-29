@@ -62,6 +62,8 @@ shutil.copyfile(boundary, OUT / boundary.name)
 shutil.copyfile(SRC / 'map-frame.html', OUT / 'map-frame.html')
 shutil.copyfile(SRC / 'manifest.webmanifest', OUT / 'manifest.webmanifest')
 (OUT / 'index.html').write_text((SRC/'index.html').read_text().replace('@@ASSETS@@',asset_path))
+(OUT / 'login').mkdir()
+shutil.copyfile(OUT / 'index.html', OUT / 'login/index.html')
 files = ['/'] + ['/' + path.relative_to(OUT).as_posix() for path in sorted(OUT.rglob('*')) if path.is_file() and path.name != 'index.html']
 (OUT / 'sw.js').write_text((SRC / 'sw.js').read_text().replace('@@FILES@@',json.dumps(files)).replace('@@HASH@@',hash_id))
 print(f'ZERO2DO · Android {version} · backup v{schema} · {len(files)} offline assets · {hash_id}')

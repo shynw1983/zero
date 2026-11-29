@@ -96,6 +96,7 @@
 * [x] **v2.23.5 跨页对齐**：整理库双栏共享顶栏高度，列表、日历、快录和矩阵使用 16dp 边距。日历按当前栏宽和字号分行，日期和日程可一起滚动。执行、清仓、专注及设置沿用原主题的细线、等宽数字和对齐方式。
 
 * [x] **v2.24.1 内测版桌面组件**：标准、紧凑及专注列表可滚动，周日程可点日期查看任务。自适应组件拉大后切换月历。完成与撤销绑定当前账号或访客工作区。
+* [x] **Web 登录入口（2026-11-30）**：访客从 NOW、VAULT 或同域 `/login/` 直接打开邮箱表单。桌面 Chrome 和手机尺寸 WebKit 已验证入口与离线打开；从旧缓存升级后仍能读到原访客任务。
 
 ## 4. 当前进度与待解决问题
 
@@ -108,6 +109,7 @@
 * **五人内测基线（v2.24.0 / code 74）**：设置内的邮箱验证码、个人跨端同步、指定邮箱项目邀请、共享任务编辑和冲突恢复。本地 Supabase Auth、Mailpit 和 PostgreSQL 已验证邮箱验证码登录、同账号个人同步、邀请和成员回写，以及重试和个人计划隔离。Android 204 项及 Web 24 项测试通过，通用 Release APK 构建通过，签名与 v2.23.5 一致；已从同一账号的 iPhone 尺寸 WebKit 读到 Android Room 写入的私人任务和共享修改。Chrome、WebKit 均通过布局及离线回归。Android 切换账号会清空上个工作区的撤销、搜索、任务选择和未确认的恢复预览。内测分支为 `codex/supabase-five-user-pilot`。
 * **托管验证码（2026-11-30）**：东京 `zero` 使用 Resend 通过 TLS SMTP 发信，发件人为 `ZERO <no-reply@foundr1.jp>`。专用密钥仅能从已验证的 `foundr1.jp` 发信。正式环境按仓库模板显示六位验证码，十分钟有效。两个内测地址各请求一次，Auth 均返回 HTTP 200，Resend 均记录为 `delivered`。
 * **当前涉及的核心文件**：
+  * Web 登录入口见 `web/src/{cloud-account,execution,atlas-view,views,app}.mjs`，直达页与离线处理见 `web/build.py` 和 `web/src/sw.js`，入口回归见 `web/tests/browser-smoke.cjs`。
   * 桌面日历、分页和账号绑定见 `widget/{TodayTasksWidget,WidgetCalendar,WidgetTaskPages,WidgetWorkspace,WidgetConfigActivity}.kt`；回归见 `widget/{WidgetCalendarTest,WidgetCollectionTest,WidgetWorkspaceTest}.kt`。
   * 内测配置及部署见 `cloud/`、`supabase/migrations/202611290001_zero_accounts.sql`，双账号回归见 `supabase/tests/`。Android 见 `data/cloud/`、`feature/settings/AccountSettings.kt`、`data/backup/ZeroBackupManager.kt`、`data/local/{ZeroDatabase,DatabaseModule}.kt`；Web 见 `web/src/{cloud-api,cloud-account,cloud-sync,store,app}.mjs`。开发库 Room 9 新增账号元数据，JSON 备份保持 v7。
   * 跨页布局规格见 `core/designsystem/ZeroModifiers.kt`、`web/android_theme.py`，分栏、列表和日历见 `feature/{folder,tasklist,calendar,matrix,trash}/`，执行、弹层和设置见 `feature/{execute,focus,triage,settings}/`。回归见 `VaultDrawerBackTest.kt` 和 `web/tests/theme-parity.cjs`。
@@ -200,7 +202,7 @@
 
 ## 6. 下一步计划（新对话直接从这里开始）
 
-使用已发布的 v2.24.1 在实体启动器核对组件滚动、缩放成月历、选日与撤销。内测用户从「设置 → 账号与同步」发起登录，在第二台设备用同一邮箱核对私人任务，再用另一账号验收项目邀请与共享任务回写。
+使用已发布的 v2.24.1 在实体启动器核对组件滚动、缩放成月历、选日与撤销。内测用户在 Web 首页点「登录」，或在 Android 的「设置 → 账号与同步」发起登录，在第二台设备用同一邮箱核对私人任务，再用另一账号验收项目邀请与共享任务回写。
 
 本轮 ZERO 功能或修复完成并通过验证后，按既有流程在同一轮发布。途中用户转向新任务时，优先按新指示处理。
 

@@ -37,6 +37,7 @@ a {color:var(--accent);overflow-wrap:anywhere}
 .icon {width:18px;height:18px;flex:none}
 .iconbtn {flex:none;width:44px;height:44px;min-height:44px;padding:0;color:var(--secondary);background:transparent;border-color:transparent}
 button.primary {color:var(--on-accent);background:var(--accent);border-color:var(--accent)}
+.sign-in {flex:none;min-width:44px;white-space:nowrap;color:var(--accent)}
 .tinted {color:var(--accent);background:var(--wash);border-color:var(--accent)}
 .spacer {flex:1}
 .boot,.nochoice,.empty-list {display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8px;color:var(--secondary)}
@@ -278,6 +279,8 @@ dialog[data-view=settings] h2::before {content:"";width:7px;height:7px;border-ra
 .cal-head {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);flex:none;gap:8px;padding:6px var(--pane-gutter);border-bottom:var(--hairline) solid var(--line)}
 .cal-period,.cal-views {display:flex;align-items:center;min-width:0;gap:0}
 .cal-period b {flex:1;min-width:0;text-align:center;font:var(--type-counter);overflow-wrap:anywhere}
+.cal-period:has(.sign-in) {flex-wrap:wrap}
+.cal-period:has(.sign-in) b {min-width:8ch}
 .cal-views {gap:8px}
 .cal-tabs {flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;overflow:hidden;border:var(--hairline) solid var(--line);background:var(--surface);border-radius:var(--small-radius)}
 .cal-tabs button {min-width:0;align-self:stretch;padding:4px;text-align:center;border:0;overflow-wrap:anywhere}

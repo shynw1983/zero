@@ -1,5 +1,10 @@
 import {esc,tr,btn,formLabel,input,select} from './ui.mjs';
 import {configured,session} from './cloud-api.mjs';
+export function signInButton() {
+  if (!configured || session()) return '';
+  return btn('settingsPage',tr('cloud_login'),{id:'account',cls:'sign-in'});
+}
+
 export function accountView(backup,email,link,status) {
   const field=(key,name,type='text',attrs='')=>formLabel(tr(key),input(name,'',type,'required '+attrs));
   const submit=key=>'<button type="submit">'+esc(tr(key))+'</button>';

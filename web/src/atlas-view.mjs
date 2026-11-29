@@ -1,6 +1,7 @@
 import {btn, esc, fmtDate, icon, lang, tr} from './ui.mjs';
 import {runway, triageItems} from './model.mjs';
 import {navigationUrl} from './integrations.mjs';
+import {signInButton} from './cloud-account.mjs';
 
 function meters(a,b) {
   const radians = degrees => degrees * Math.PI / 180;
@@ -128,7 +129,7 @@ export function atlasView(state,u) {
       <div class="atlas-status"><i aria-hidden="true"></i><b>${esc(tr('atlas_brand'))}</b><span aria-hidden="true">·</span>${placeMenu(groups,selected)}</div>
       <div class="atlas-tools">${hudIcon('capture','shortcut_quick_input','plus')}${tool('themes',tr('cd_switch_execute_theme'),palette)}${hudIcon('settings','cd_open_settings','gear')}</div></div>
       <div class="atlas-chips">${btn('atlasscope',tr(u.atlasToday?'atlas_scope_today':'atlas_scope_all'),{attr:`aria-pressed="${!!u.atlasToday}"`})}
-      ${anywhereMenu(anywhere)}
+      ${signInButton()}${anywhereMenu(anywhere)}
       ${triage?`<button type="button" data-action="triage" aria-label="${esc(tr('now_triage_pill',triage))}">${icon('triage')}${triage}</button>`:''}
       ${u.location?'':btn('atlaslocate',tr('atlas_gps_need_perm')+' · '+tr('atlas_grant_gps'),{art:'pin'})}</div>
       <div class="atlas-dock">${displayMenu(u)}

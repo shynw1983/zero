@@ -35,7 +35,7 @@
 }
 .exec-header .exec-tool.exec-palette {border-color:color-mix(in srgb,var(--accent) 45%,transparent);color:var(--accent);}
 .exec-tool .icon {width:19px;height:19px;}
-.exec-tools {margin-inline-start:auto;}
+.exec-tools {margin-inline-start:auto;flex-wrap:wrap;}
 .exec-triage,.exec-empty-actions button,.exec-timer button,.runway-actions button,.mono-sheet-actions button {border-radius:999px;}
 .exec-tools .exec-triage {background:color-mix(in srgb,var(--accent) 14%,transparent);border-color:color-mix(in srgb,var(--accent) 65%,transparent);color:var(--accent);padding:6px 11px;font-size:.75rem;gap:5px;}
 .exec-triage .icon {width:15px;height:15px;}
