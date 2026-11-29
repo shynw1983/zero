@@ -294,7 +294,8 @@ data class ZeroShellCallbacks(
     val onContinueFocusToPomodoro: () -> Unit = {},
     val onStopStopwatchFocus: () -> Unit = {},
     val onCompleteFocusedTask: (TaskItem) -> Unit = {},
-    val onExitFocus: () -> Unit = {}
+    val onExitFocus: () -> Unit = {},
+    val onAccountSwitch: () -> Unit = {}
 )
 
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
@@ -761,7 +762,7 @@ fun ZeroAdaptiveShell(
         ) {
             SettingsOverlay(
                 accountTasks = uiState.allActiveTasks,
-                onAccountSwitch = callbacks.onExitFocus,
+                onAccountSwitch = callbacks.onAccountSwitch,
                 isDarkTheme = uiState.isDarkTheme,
                 activeAccent = uiState.activeAccent,
                 antiMisclickMode = uiState.antiMisclickMode,

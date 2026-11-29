@@ -347,7 +347,8 @@ fun ZeroAppRoot(
             onContinueFocusToPomodoro = viewModel::continueFocusToPomodoro,
             onStopStopwatchFocus = viewModel::stopStopwatchFocus,
             onCompleteFocusedTask = viewModel::completeFocusedTask,
-            onExitFocus = viewModel::exitFocus
+            onExitFocus = viewModel::exitFocus,
+            onAccountSwitch = viewModel::prepareAccountSwitch
         )
     }
 

@@ -628,6 +628,22 @@ class MainViewModelStateTest {
     }
 
     @Test
+    fun `account switching discards the previous workspace undo action`() = runBlocking {
+        val parent = taskRepository.createTask("Project")
+        val task = taskRepository.createTask("Action")
+        val vm = newViewModel()
+        vm.indentTask(task, parent.id)
+        val banner = withTimeout(5_000L) {
+            vm.uiState.first { it.undoBanner?.taskId == task.id }.undoBanner!!
+        }
+
+        vm.prepareAccountSwitch()
+        vm.performUndo(banner)
+        withTimeout(5_000L) { vm.uiState.first { it.undoBanner == null } }
+        assertEquals(parent.id, taskRepository.getTaskById(task.id)?.parentTaskId)
+    }
+
+    @Test
     fun `indenting a task offers undo and restores its previous position`() = runBlocking {
         val parent = taskRepository.createTask("Plan trip")
         val task = taskRepository.createTask("Book ticket")

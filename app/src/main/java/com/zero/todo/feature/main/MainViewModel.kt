@@ -1398,6 +1398,24 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    fun prepareAccountSwitch() {
+        exitFocus()
+        setSearchOpen(false)
+        selectTask(null)
+        selectDestination(NavigationDestination.Inbox)
+        undoBannerFlow.value = null
+        triageSessionFlow.value = null
+        nowTaskRequestFlow.value = null
+        pinnedRunwayTaskIdFlow.value = null
+        focusedRunwayTaskIdFlow.value = null
+        skippedRunwayIdsFlow.value = emptyList()
+        cancelBackupRestore()
+        dismissExpiredReminderReview()
+        closeTaskParentPicker()
+        closeAiCapture()
+        closeAiBreakdown()
+    }
+
     fun refreshAccountWorkspace() {
         viewModelScope.launch {
             rescheduleAllUpcomingReminders()
