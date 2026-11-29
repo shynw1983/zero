@@ -101,10 +101,10 @@
 
 **2026-11-29 交接。** 前端审查的 17 项改动已随 v2.23.0 发布，v2.23.1 统一了 ATLAS 任务选择器高度，v2.23.2 恢复了任务详情的直接编辑，v2.23.3 将优先级和时间安排移到顶部，v2.23.4 统一了详情的对齐、间距和录入行。待折叠屏真机验收。本机保留[原始设计审查](outputs/design-review-v2.22.1/ZERO-前端设计审查.html)和[五组新旧界面对照](outputs/design-review-v2.23.0/ZERO-界面对照.html)。
 
-* **当前进度**：v2.24.1 / code 75 正在发布，保留 Room 9 和备份 v7。Android 210 项通过，1 项需要本机双账号服务的集成测试按条件跳过；24 项 Web 测试及本地 Chromium / WebKit 流程和布局通过。
+* **当前进度**：v2.24.1 / code 75 已发布，保留 Room 9 和备份 v7。Android 210 项通过（含 10 项组件测试），1 项需要本机双账号服务的集成测试跳过。Web 24 项测试通过。生产站点已核对桌面与手机 Chromium、手机尺寸 WebKit、三种主题、八套配色、七种 VAULT 宽度及内测项目配置。[发布提交的 GitHub CI 已通过](https://github.com/shynw1983/zero/actions/runs/46269137899)。
 * **Web 首发记录**：`ae896b5` 已部署到 https://zero2do.vercel.app ，正式首页与本地构建一致，Vercel 已绑定 `shynw1983/zero:main`。19 项 Web 规则回归、195 项 Android 测试通过；GitHub CI 与生产浏览器验收覆盖 Chromium 桌面/手机和 WebKit 手机视口的新增、存储、计划、专注、长按、撤销与断网重载。新版本就绪后顶栏可应用更新。
 * **Web 安卓界面移植**：`8104444` 已发布到同一域名。21 项规则回归通过，正式站点经 Chromium 与 WebKit 验证三种主题、八套配色、七种宽度及录入、计划、专注、撤销、离线恢复。本地对照报告位于 `outputs/web-android-ui/index.html`。主题回归等待选择器关闭后读取舞台，并检查在配色保存期间连按返回能退出设置。偏好写入按序执行，后台完成的保存尊重当前页面。
-* **上次发布记录**：标签 `v2.23.5` 对应 `612b891`，ARM64 73,238,358 字节，通用版 165,033,189 字节。签名、16 KB 对齐、地图依赖、两包 SHA-256 与公网下载已核对。App Labs `6746130` 已上线。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.23.5) · [App Labs](https://app-hub-eight-flax.vercel.app)
+* **本次发布记录**：标签 `v2.24.1` 对应 `fe6c920`。ARM64 包 73,316,826 字节，通用包 165,111,657 字节。已核对升级签名、16 KB 对齐、SHA-256、内测配置与公网下载。App Labs 发布提交 `009b6d8`。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.24.1) · [App Labs](https://app-hub-eight-flax.vercel.app) · [ZERO2DO](https://zero2do.vercel.app)
 * **五人内测基线（v2.24.0 / code 74）**：设置内的邮箱验证码、个人跨端同步、指定邮箱项目邀请、共享任务编辑和冲突恢复。本地 Supabase Auth、Mailpit 和 PostgreSQL 已验证邮箱验证码登录、同账号个人同步、邀请和成员回写，以及重试和个人计划隔离。Android 204 项及 Web 24 项测试通过，通用 Release APK 构建通过，签名与 v2.23.5 一致；已从同一账号的 iPhone 尺寸 WebKit 读到 Android Room 写入的私人任务和共享修改。Chrome、WebKit 均通过布局及离线回归。Android 切换账号会清空上个工作区的撤销、搜索、任务选择和未确认的恢复预览。内测分支为 `codex/supabase-five-user-pilot`。
 * **当前涉及的核心文件**：
   * 桌面日历、分页和账号绑定见 `widget/{TodayTasksWidget,WidgetCalendar,WidgetTaskPages,WidgetWorkspace,WidgetConfigActivity}.kt`；回归见 `widget/{WidgetCalendarTest,WidgetCollectionTest,WidgetWorkspaceTest}.kt`。
@@ -199,13 +199,13 @@
 
 ## 6. 下一步计划（新对话直接从这里开始）
 
-在实体启动器核对小组件滚动、周/月切换和选日。为东京 `zero` 项目登记用户指定的首批测试邮箱，验收外部收码、同账号跨端同步和项目邀请。
+使用已发布的 v2.24.1 在实体启动器核对组件滚动、缩放成月历、选日与撤销。为东京 `zero` 项目登记用户指定的首批测试邮箱，验收外部收码、同账号跨端同步和项目邀请。
 
 本轮 ZERO 功能或修复完成并通过验证后，按既有流程在同一轮发布。途中用户转向新任务时，优先按新指示处理。
 
 0. 后续界面按当前 Android Compose 原样移植，对照 NOW、VAULT 及弹层；同步实现 Web / iOS 行为、增加回归并刷新 `web/android-baseline`。运行两端测试，推送后核对 Web 生产域名。Web 单独修复沿用 Android 基线版本。
 1. 优先复核截图中的 ATLAS 场景。在日语折叠屏外屏选两个都有截止日期的地点，一个有一项任务，另一个有两项。来回切换，检查选择器与完成按钮上下对齐。点标题应打开详情，点箭头应只翻页，长按完成应作用于当前显示的任务。
-2. 使用 v2.23.5 在折叠屏上核对目录和列表顶栏、日历月周日切换、快录与日程的边线；在任务详情切换默认及放大字号，检查时间栏换行和各分区边线。打开长标题任务，就地更改优先级、计划、截止和预计耗时，滚动填写备注和清单，检查软键盘收起后的位置。再核对外屏抽屉和展开双栏的返回手势、文件夹与标签拖动和长按、筛选后批量改期、清单首屏、桌面撤销及 TalkBack 换层级。核对修改围栏半径和实际导航客户端。
+2. 使用 v2.24.1 在折叠屏上核对目录和列表顶栏、日历月周日切换、快录与日程的边线；在任务详情切换默认及放大字号，检查时间栏换行和各分区边线。打开长标题任务，就地更改优先级、计划、截止和预计耗时，滚动填写备注和清单，检查软键盘收起后的位置。再核对外屏抽屉和展开双栏的返回手势、文件夹与标签拖动和长按、筛选后批量改期、清单首屏、桌面撤销及 TalkBack 换层级。核对修改围栏半径和实际导航客户端。
 3. 在折叠屏上验收 ATLAS 的 Mapbox 卫星影像和样式切换，覆盖日夜模式、改语言、断网后重试及保持镜头。再验收 Google 夜间配色、冷启动首帧、定位晚到时居中、光晕和地点通知。
 4. 发布新版本时按流程：`app/build.gradle.kts` 递增 `versionCode`/`versionName` → 运行测试与 `assembleRelease` → 复制通用 APK 到 `/tmp/ZERO-v<VER>-release.apk` → 用 `-PzeroArm64Only=true` 另构建 `/tmp/ZERO-v<VER>-arm64.apk` → 校验两包与各自的 `shasum -a 256` → 推送 `main` → `gh release create v<VER> ... -R shynw1983/zero` 同时上传两包 → 在 `/tmp/app-hub-push` 更新 `data/apps.json`（`latestVersion`、`updatedAt`、`fileSize`、`fileName`、`downloadUrl`、`sha256`、`downloads` 的通用与 ARM64 项、`releases` 头部插入中文更新说明）→ 推送并验证 HTTP 200。
 5. 每次发布或改动数据库/架构后，同步更新本文件与 `AGENTS.md` 的版本号、数据库版本及关键文件说明。
