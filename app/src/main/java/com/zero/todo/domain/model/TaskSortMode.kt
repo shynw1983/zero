@@ -15,3 +15,34 @@ enum class TaskSortMode(@StringRes val labelRes: Int) {
             entries.firstOrNull { it.name == raw } ?: MANUAL
     }
 }
+
+internal fun applyTaskSort(tasks: List<TaskItem>, sortMode: TaskSortMode): List<TaskItem> {
+    return when (sortMode) {
+        TaskSortMode.MANUAL -> tasks
+        TaskSortMode.DUE_DATE -> tasks.sortedWith(
+            compareBy<TaskItem>(
+                { it.isCompleted },
+                { it.dueDate == null },
+                { it.dueDate ?: Long.MAX_VALUE },
+                { it.priority.value },
+                { it.sortOrder }
+            )
+        )
+        TaskSortMode.PRIORITY -> tasks.sortedWith(
+            compareBy<TaskItem>(
+                { it.isCompleted },
+                { it.priority.value },
+                { it.dueDate == null },
+                { it.dueDate ?: Long.MAX_VALUE },
+                { it.sortOrder }
+            )
+        )
+        TaskSortMode.CREATED_DESC -> tasks.sortedWith(
+            compareBy<TaskItem>({ it.isCompleted })
+                .thenByDescending { it.createdAt }
+        )
+        TaskSortMode.PROJECT_START_MONTH -> tasks.sortedWith(
+            compareByDescending<TaskItem> { it.rootProjectStartMonth }
+        )
+    }
+}

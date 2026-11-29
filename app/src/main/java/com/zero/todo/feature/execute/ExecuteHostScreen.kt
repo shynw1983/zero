@@ -119,6 +119,7 @@ fun ExecuteHostScreen(
     onToggleContinuousEntry: () -> Unit,
     onVoiceInputRecognized: (String) -> Unit,
     onOpenAiCapture: (initialText: String, autoLaunchCamera: Boolean, autoAnalyze: Boolean) -> Unit = { _, _, _ -> },
+    onOpenAiImage: (String, String) -> Unit = { _, _ -> },
     onOpenAiBreakdown: (TaskItem) -> Unit = {},
     onUndo: (UndoBannerState) -> Unit,
     onUndoTimeout: (Long) -> Unit,
@@ -203,7 +204,7 @@ fun ExecuteHostScreen(
                 ZeroTheme(
                     darkTheme = isAtlasMapDark,
                     accent = atlasAccent,
-                    accentOverride = SignalOrange
+                    accentOverride = AtlasAccent
                 ) {
                     if (state.undoBanner != null && !showAtlasQuickInput) {
                         Box(
@@ -254,6 +255,7 @@ fun ExecuteHostScreen(
                                 onVoiceInputRecognized = onVoiceInputRecognized,
                                 aiConfigured = state.aiConfigured,
                                 onOpenAiCapture = onOpenAiCapture,
+                                onOpenAiImage = onOpenAiImage,
                                 currentDate = state.currentDate,
                                 frostedGlass = true,
                                 frostedDark = isAtlasMapDark
@@ -380,6 +382,7 @@ fun ExecuteHostScreen(
                     onVoiceInputRecognized = onVoiceInputRecognized,
                     aiConfigured = state.aiConfigured,
                     onOpenAiCapture = onOpenAiCapture,
+                    onOpenAiImage = onOpenAiImage,
                     currentDate = state.currentDate
                 )
             }
@@ -430,8 +433,9 @@ private fun NowHeaderBar(
     onOpenThemePicker: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
-    titleRes: Int = R.string.now_header_title
+    titleRes: Int = if (state.executeTheme == ExecuteTheme.MONOLITH) R.string.now_monolith else R.string.now_header_title
 ) {
+    val colors = ZeroTheme.colors
     val tabular = ZeroTheme.tabularTypography
     val haptics = rememberZeroHaptics()
 
@@ -448,7 +452,7 @@ private fun NowHeaderBar(
                 modifier = Modifier
                     .size(7.dp)
                     .clip(CircleShape)
-                    .background(SignalOrange)
+                    .background(colors.accent)
             )
             Text(
                 text = stringResource(titleRes),
@@ -475,10 +479,10 @@ private fun NowHeaderBar(
                     modifier = Modifier
                         .heightIn(min = buttonSize - 2.dp)
                         .clip(ZeroCapsuleShape)
-                        .background(SignalOrange.copy(alpha = 0.14f))
+                        .background(colors.accent.copy(alpha = 0.14f))
                         .hairlineBorder(
                             shape = ZeroCapsuleShape,
-                            color = SignalOrange.copy(alpha = 0.65f)
+                            color = colors.accent.copy(alpha = 0.65f)
                         )
                         .clickable {
                             haptics.confirm()
@@ -491,13 +495,13 @@ private fun NowHeaderBar(
                     Icon(
                         imageVector = Icons.Rounded.Layers,
                         contentDescription = null,
-                        tint = SignalOrange,
+                        tint = colors.accent,
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
                         text = stringResource(R.string.now_triage_pill, state.triageCount),
                         style = MaterialTheme.typography.labelMedium,
-                        color = SignalOrange
+                        color = colors.accent
                     )
                 }
             }
@@ -509,7 +513,7 @@ private fun NowHeaderBar(
                     .background(buttonBg)
                     .hairlineBorder(
                         shape = ZeroSmallShape,
-                        color = SignalOrange.copy(alpha = 0.45f)
+                        color = colors.accent.copy(alpha = 0.45f)
                     )
                     .clickable {
                         haptics.reorderTick()
@@ -520,7 +524,7 @@ private fun NowHeaderBar(
                 Icon(
                     imageVector = Icons.Rounded.Palette,
                     contentDescription = stringResource(R.string.cd_switch_execute_theme),
-                    tint = SignalOrange,
+                    tint = colors.accent,
                     modifier = Modifier.size(19.dp)
                 )
             }
@@ -596,7 +600,7 @@ private fun ExecuteThemePickerSheet(
 
             ExecuteTheme.entries.forEach { theme ->
                 val selected = theme == activeTheme
-                val activeHighlight = SignalOrange
+                val activeHighlight = colors.accent
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -614,7 +618,7 @@ private fun ExecuteThemePickerSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    ExecuteThemeSwatch(theme = theme, atlasAccent = SignalOrange)
+                    ExecuteThemeSwatch(theme = theme, atlasAccent = AtlasAccent)
 
                     Column(
                         modifier = Modifier.weight(1f),
@@ -643,7 +647,7 @@ private fun ExecuteThemePickerSheet(
                             Icon(
                                 imageVector = Icons.Rounded.Check,
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = colors.onAccent,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -665,8 +669,9 @@ private fun ExecuteThemePickerSheet(
 @Composable
 private fun ExecuteThemeSwatch(
     theme: ExecuteTheme,
-    atlasAccent: Color = SignalOrange
+    atlasAccent: Color = AtlasAccent
 ) {
+    val colors = ZeroTheme.colors
     val shape = RoundedCornerShape(10.dp)
     Canvas(
         modifier = Modifier
@@ -683,8 +688,8 @@ private fun ExecuteThemeSwatch(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            SignalOrange.copy(alpha = 0.55f),
-                            SignalOrange.copy(alpha = 0.12f),
+                            colors.accent.copy(alpha = 0.55f),
+                            colors.accent.copy(alpha = 0.12f),
                             Color.Transparent
                         ),
                         center = c,
@@ -725,7 +730,7 @@ private fun ExecuteThemeSwatch(
                     cornerRadius = CornerRadius(3.dp.toPx())
                 )
                 drawRoundRect(
-                    color = SignalOrange,
+                    color = colors.accent,
                     topLeft = Offset(size.width * 0.32f, size.height * 0.38f),
                     size = Size(size.width * 0.54f, size.height * 0.24f),
                     cornerRadius = CornerRadius(3.dp.toPx()),

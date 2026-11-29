@@ -147,7 +147,7 @@ class AtlasChromeLayoutTest {
                 describedBy(R.string.triage_title),
                 labeledBy(activity.getString(R.string.atlas_gps_need_perm))
             )
-            val mapTheme = describedBy(R.string.atlas_toggle_map_theme)
+            val mapTheme = describedBy(R.string.map_display)
             (primaryButtons + chips + mapTheme).forEach {
                 val bounds = it.boundsInRoot
                 assertTrue("Target must fit on screen: ${it.config} at $bounds", bounds.left >= 14f && bounds.right <= width - 14f)

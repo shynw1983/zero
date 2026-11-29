@@ -10,6 +10,14 @@ import java.time.YearMonth
 
 data class TaskOccurrenceChange(val before: List<TaskItem>, val after: List<TaskItem>)
 
+data class CompletionReceipt(
+    val taskId: String,
+    val completedAt: Long,
+    val spawnedRootId: String?,
+    val spawnedVersions: Map<String, Long>,
+    val spawnedTags: Map<String, Set<String>>
+)
+
 interface TaskRepository {
     fun observeInboxTasks(): Flow<List<TaskItem>>
     fun observeTasksByFolder(folderId: String, includeSubfolders: Boolean = false): Flow<List<TaskItem>>
@@ -51,6 +59,10 @@ interface TaskRepository {
     suspend fun setProjectStartMonth(taskId: String, month: YearMonth?)
     suspend fun setTaskCompleted(taskId: String, isCompleted: Boolean)
     suspend fun completeTask(taskId: String, today: LocalDate = LocalDate.now()): List<TaskItem>?
+    suspend fun completeWithReceipt(taskId: String): Pair<CompletionReceipt, List<TaskItem>>?
+    suspend fun undoCompletion(receipt: CompletionReceipt): Boolean
+    suspend fun trashTreeIds(taskId: String): Set<String>
+    suspend fun deleteConfirmedTree(taskId: String, expectedIds: Set<String>): Boolean
     suspend fun skipTaskOccurrence(expected: TaskItem, today: LocalDate): TaskOccurrenceChange?
     suspend fun undoSkipTaskOccurrence(change: TaskOccurrenceChange): Boolean
 

@@ -1,5 +1,8 @@
 package com.zero.todo.feature.execute
 
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import android.Manifest
 import com.zero.todo.core.common.ZeroDateFormatter
 import androidx.compose.ui.semantics.semantics
@@ -980,7 +983,15 @@ fun AtlasThemeView(
                     translationY = (1f - chromeMotion) * -14.dp.toPx()
                 }
         ) {
+            val providerName = when {
+                activeAmapKey != null -> stringResource(R.string.atlas_amap_title)
+                mapboxToken != null -> stringResource(R.string.atlas_map_mapbox)
+                showGoogleMap -> stringResource(R.string.atlas_map_google)
+                else -> stringResource(R.string.atlas_amap_setup)
+            }
             AtlasControlDock(
+                providerLabel = if (activeAmapKey != null && state.atlasMapSettings.provider != AtlasMapProvider.AMAP)
+                    stringResource(R.string.map_region_active, providerName) else providerName,
                 isMapDark = isMapDark,
                 is3DMode = is3DMode,
                 showQuestRoute = showQuestRoute,
@@ -1058,7 +1069,12 @@ fun AtlasThemeView(
                         focusedTaskIdxInPlace.coerceIn(0, selectedMarker.tasks.lastIndex)
                     }
                     val focusedTask = selectedMarker.tasks[safeTaskIdx]
+                    val destination = LatLng(selectedMarker.place.latitude, selectedMarker.place.longitude)
+                    val destinationInMainland = boundary?.contains(destination) == true
+                    val navigateWithAmap = state.atlasMapSettings.prefersAmap(userInMainland || destinationInMainland)
                     AtlasQuestHudCard(
+                        navigationLabel = stringResource(R.string.map_route_with, stringResource(
+                            if (navigateWithAmap) R.string.atlas_amap_title else R.string.atlas_map_google)),
                         marker = selectedMarker,
                         taskIndex = safeTaskIdx,
                         focusedTask = focusedTask,
@@ -1080,15 +1096,16 @@ fun AtlasThemeView(
                         },
                         onNavigate = {
                             haptics.confirm()
-                            val destination = LatLng(selectedMarker.place.latitude, selectedMarker.place.longitude)
-                            val destinationInMainland = boundary?.contains(destination) == true
                             val intents = navigationIntents(
                                 destination,
                                 selectedMarker.place.label,
-                                state.atlasMapSettings.prefersAmap(userInMainland || destinationInMainland),
+                                navigateWithAmap,
                                 destinationInMainland
                             )
-                            if (!launchMapNavigation(context, intents)) {
+                            val opened = launchMapNavigation(context, intents) {
+                                Toast.makeText(context, if (navigateWithAmap) R.string.map_web_fallback else R.string.map_system_fallback, Toast.LENGTH_SHORT).show()
+                            }
+                            if (!opened) {
                                 Toast.makeText(context, R.string.map_navigation_unavailable, Toast.LENGTH_SHORT).show()
                             }
                         },
@@ -1543,6 +1560,7 @@ private fun TopIconAction(
 
 @Composable
 internal fun AtlasControlDock(
+    providerLabel: String = "",
     isMapDark: Boolean,
     is3DMode: Boolean,
     showQuestRoute: Boolean,
@@ -1567,21 +1585,21 @@ internal fun AtlasControlDock(
             .hairlineBorder(shape = shape, color = border),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        DockButton(onClick = onToggleMapDark) {
-            Icon(
-                imageVector = if (isMapDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                contentDescription = stringResource(R.string.atlas_toggle_map_theme),
-                tint = primaryText,
-                modifier = Modifier.size(17.dp)
-            )
-        }
-        DockDivider(border)
-        DockButton(onClick = onToggle3D) {
-            Text(
-                text = stringResource(if (is3DMode) R.string.atlas_mode_3d else R.string.atlas_mode_2d),
-                style = MaterialTheme.typography.labelMedium,
-                color = if (is3DMode) accentColor else secondaryText
-            )
+        var displayMenu by remember { mutableStateOf(false) }
+        Box {
+            DockButton(onClick = { displayMenu = true }) {
+                Icon(Icons.Rounded.Layers, stringResource(R.string.map_display), tint = primaryText)
+            }
+            DropdownMenu(expanded = displayMenu, onDismissRequest = { displayMenu = false }) {
+                if (providerLabel.isNotBlank()) {
+                    Text(providerLabel, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                DropdownMenuItem(text = { Text(stringResource(if (isMapDark) R.string.settings_theme_light else R.string.settings_theme_dark)) },
+                    onClick = { displayMenu = false; onToggleMapDark() })
+                DropdownMenuItem(text = { Text(stringResource(if (is3DMode) R.string.atlas_mode_2d else R.string.atlas_mode_3d)) },
+                    onClick = { displayMenu = false; onToggle3D() })
+            }
         }
         DockDivider(border)
         DockButton(onClick = onToggleRoute) {
@@ -1632,6 +1650,7 @@ private fun DockDivider(color: Color) {
 
 @Composable
 private fun AtlasQuestHudCard(
+    navigationLabel: String,
     marker: AtlasQuestMarker,
     taskIndex: Int,
     focusedTask: TaskItem,
@@ -1720,21 +1739,8 @@ private fun AtlasQuestHudCard(
 
             Spacer(modifier = Modifier.width(10.dp))
 
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(accentColor.copy(alpha = 0.14f))
-                    .hairlineBorder(shape = CircleShape, color = accentColor.copy(alpha = 0.42f))
-                    .clickable(onClick = onNavigate),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Navigation,
-                    contentDescription = stringResource(R.string.atlas_navigate_btn),
-                    tint = accentColor,
-                    modifier = Modifier.size(16.dp)
-                )
+            TextButton(onClick = onNavigate, modifier = Modifier.widthIn(max = 138.dp).heightIn(min = 48.dp)) {
+                Text(navigationLabel, color = accentColor, style = MaterialTheme.typography.labelMedium)
             }
         }
 

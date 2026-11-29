@@ -323,7 +323,7 @@
     <string name="triage_action_today">Do today</string>
     <string name="triage_action_tomorrow">Do tomorrow</string>
     <string name="triage_action_let_go">Let Go</string>
-    <string name="triage_gesture_hint">↑ Do today · → Do tomorrow · ← Let go</string>
+    <string name="triage_gesture_hint">Swipe up for today, right for tomorrow, left to skip</string>
     <string name="triage_reason_unfiled">Unfiled</string>
     <string name="triage_reason_overdue">Overdue · %1$s</string>
     <string name="triage_action_skip">Skip for now</string>
@@ -563,7 +563,7 @@
 
     <!-- v2.13.0: ATLAS 3D Google Maps Quest NOW Theme -->
     <string name="execute_theme_atlas_title">ATLAS · 3D Quest Map</string>
-    <string name="execute_theme_atlas_desc">Interactive 3D Google Map with compass cone, place beacons, geofence rings, and quick navigation.</string>
+    <string name="execute_theme_atlas_desc">Location tasks, geofences and routes on the map</string>
     <string name="atlas_gps_need_perm">Location off</string>
     <string name="atlas_grant_gps">Enable</string>
     <string name="atlas_brand">ATLAS</string>
@@ -734,4 +734,30 @@
     <string name="calendar_move_plan_body">Move “%1$s” to %2$s.</string>
     <string name="share_inbox_saved">Saved to Inbox</string>
     <string name="share_inbox_open">Open</string>
+    <string name="trash_delete_scope">Permanently delete “%1$s” and its %2$d subtasks?</string>
+    <string name="focus_switch_prompt">End this session and switch timers?</string>
+    <string name="focus_keep">Keep current session</string>
+    <string name="focus_switch">End and switch</string>
+    <string name="review_single">Overdue individual tasks</string>
+    <string name="more_options">More options</string>
+    <string name="detail_options">Task settings</string>
+    <string name="detail_add_content">Add content</string>
+    <string name="deadline">Deadline</string>
+    <string name="now_monolith">NOW · Monolith</string>
+    <string name="list_filter">Filter</string>
+    <string name="list_select">Select tasks</string>
+    <string name="settings_appearance">Appearance &amp; language</string>
+    <string name="settings_interaction">Tasks &amp; controls</string>
+    <string name="settings_places">Notifications &amp; places</string>
+    <string name="settings_data">Data &amp; backup</string>
+    <string name="tree_up">Move up</string>
+    <string name="tree_down">Move down</string>
+    <string name="tree_move">Move into…</string>
+    <string name="map_route_with">Navigate with %1$s</string>
+    <string name="map_display">Map display</string>
+    <string name="map_region_active">%1$s · Mainland auto-switch</string>
+    <string name="map_web_fallback">Opening the destination on the AMap website</string>
+    <string name="map_system_fallback">Opening the destination with an available maps app</string>
+    <string name="widget_undo_completion">Completed · Undo</string>
+    <string name="quick_ai_voice">Extract tasks from speech with AI</string>
 </resources>

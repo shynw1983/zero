@@ -1,5 +1,9 @@
 package com.zero.todo.feature.main
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import com.zero.todo.feature.folder.NavigationDestination
 import android.os.Looper
 import android.os.SystemClock
 import android.view.View
@@ -81,9 +85,37 @@ class VaultDrawerBackTest {
             assertEquals(0, events.fallbackBacks)
         }
 
+    @Test
+    @Config(qualifiers = "ja-w320dp-h720dp-mdpi")
+    fun `folder title fits beside tools on cover screen at large font scale`() =
+        withVault(WindowWidthSizeClass.COMPACT, width = 320, height = 720, fontScale = 1.6f) { view, _, _ ->
+            val title = view.boundsFor("新店舗")
+            assertTrue(title.width >= 70f)
+            assertTrue(title.right < 220f)
+        }
+
+    @Test
+    @Config(qualifiers = "ja-w700dp-h840dp-mdpi")
+    fun `folded out list has a readable title and existing checklist item appears on first screen`() {
+        val task = TaskItem(id = "task", title = "物件情報整理", description = "- [ ] 資料を確認")
+        withVault(WindowWidthSizeClass.MEDIUM, task, width = 700, height = 840) { view, _, _ ->
+            assertTrue(view.boundsFor("新店舗").width >= 48f)
+            val item = view.boundsFor("資料を確認")
+            assertTrue(item.left >= 350f && item.height > 0 && item.bottom < 750f)
+        }
+    }
+
+    private fun ComposeView.boundsFor(label: String) = (getChildAt(0) as ViewRootForTest)
+        .semanticsOwner.getAllSemanticsNodes(mergingEnabled = false)
+        .first { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true }
+        .boundsInRoot
+
     private fun withVault(
         widthClass: WindowWidthSizeClass,
         selectedTask: TaskItem? = null,
+        width: Int = if (widthClass == WindowWidthSizeClass.COMPACT) 400 else 720,
+        height: Int = 950,
+        fontScale: Float = 1f,
         check: (ComposeView, () -> Unit, VaultEvents) -> Unit
     ) {
         ShadowChoreographer.setPaused(true)
@@ -100,27 +132,28 @@ class VaultDrawerBackTest {
             val view = ComposeView(activity).apply {
                 setParentCompositionContext(recomposer)
                 setContent {
-                    ZeroTheme(hapticsEnabled = false) {
-                        ZeroAdaptiveShell(
-                            uiState = events.state.value,
-                            callbacks = ZeroShellCallbacks(onSelectTask = { id ->
-                                events.state.value = events.state.value.copy(
-                                    selectedTaskId = id,
-                                    selectedTask = selectedTask?.takeIf { it.id == id }
-                                )
-                            }),
-                            windowWidthSizeClass = widthClass
-                        )
+                    CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
+                        ZeroTheme(hapticsEnabled = false) {
+                            ZeroAdaptiveShell(
+                                uiState = events.state.value,
+                                callbacks = ZeroShellCallbacks(onSelectTask = { id ->
+                                    events.state.value = events.state.value.copy(
+                                        selectedTaskId = id,
+                                        selectedTask = selectedTask?.takeIf { it.id == id }
+                                    )
+                                }),
+                                windowWidthSizeClass = widthClass
+                            )
+                        }
                     }
                 }
             }
             activity.setContentView(view)
-            val width = if (widthClass == WindowWidthSizeClass.COMPACT) 400 else 720
             view.measure(
                 View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(950, View.MeasureSpec.EXACTLY)
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
             )
-            view.layout(0, 0, width, 950)
+            view.layout(0, 0, width, height)
             advanceFrames()
             check(view, activity.onBackPressedDispatcher::onBackPressed, events)
         } finally {
@@ -158,6 +191,8 @@ class VaultDrawerBackTest {
     private class VaultEvents(task: TaskItem?) {
         val state = mutableStateOf(MainUiState(
             workspaceMode = WorkspaceMode.VAULT,
+            selectedDestination = NavigationDestination.FolderView("store"),
+            folderNameById = mapOf("store" to "新店舗"),
             selectedTaskId = task?.id,
             selectedTask = task
         ))

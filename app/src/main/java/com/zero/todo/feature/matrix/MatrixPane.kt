@@ -1,5 +1,9 @@
 package com.zero.todo.feature.matrix
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -48,6 +52,7 @@ import com.zero.todo.domain.model.TaskPriority
  * Minimalist 2x2 Eisenhower Priority Matrix view aligned with TickTick's Matrix.
  * Organizes all active incomplete tasks across P1 (Urgent), P2 (High), P3 (Medium), P4 (Later).
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun MatrixPane(
     allActiveTasks: List<TaskItem>,
@@ -117,70 +122,104 @@ fun MatrixPane(
             )
         }
 
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                QuadrantCard(
-                    priority = TaskPriority.URGENT,
-                    title = stringResource(R.string.matrix_q1_title),
-                    accent = colors.priorityUrgent,
-                    tasks = p1,
-                    selectedTaskId = selectedTaskId,
-                    onSelectTask = onSelectTask,
-                    onOpenTaskActions = onOpenTaskActions,
-                    onQuickAdd = { onQuickAddWithPriority(TaskPriority.URGENT) },
-                    modifier = Modifier.weight(1f)
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            if (maxWidth < 520.dp) {
+                val groups = listOf(
+                    Triple(TaskPriority.URGENT, R.string.matrix_q1_title, p1),
+                    Triple(TaskPriority.HIGH, R.string.matrix_q2_title, p2),
+                    Triple(TaskPriority.MEDIUM, R.string.matrix_q3_title, p3),
+                    Triple(TaskPriority.NONE, R.string.matrix_q4_title, p4)
                 )
-                QuadrantCard(
-                    priority = TaskPriority.HIGH,
-                    title = stringResource(R.string.matrix_q2_title),
-                    accent = colors.priorityHigh,
-                    tasks = p2,
-                    selectedTaskId = selectedTaskId,
-                    onSelectTask = onSelectTask,
-                    onOpenTaskActions = onOpenTaskActions,
-                    onQuickAdd = { onQuickAddWithPriority(TaskPriority.HIGH) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                QuadrantCard(
-                    priority = TaskPriority.MEDIUM,
-                    title = stringResource(R.string.matrix_q3_title),
-                    accent = colors.priorityMedium,
-                    tasks = p3,
-                    selectedTaskId = selectedTaskId,
-                    onSelectTask = onSelectTask,
-                    onOpenTaskActions = onOpenTaskActions,
-                    onQuickAdd = { onQuickAddWithPriority(TaskPriority.MEDIUM) },
-                    modifier = Modifier.weight(1f)
-                )
-                QuadrantCard(
-                    priority = TaskPriority.NONE,
-                    title = stringResource(R.string.matrix_q4_title),
-                    accent = colors.textMuted,
-                    tasks = p4,
-                    selectedTaskId = selectedTaskId,
-                    onSelectTask = onSelectTask,
-                    onOpenTaskActions = onOpenTaskActions,
-                    onQuickAdd = { onQuickAddWithPriority(TaskPriority.NONE) },
-                    modifier = Modifier.weight(1f)
-                )
+                var collapsed by rememberSaveable { mutableStateOf(listOf<String>()) }
+                LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+                    groups.forEach { (priority, title, tasks) ->
+                        item(key = priority.name) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = {
+                                    collapsed = if (priority.name in collapsed) collapsed - priority.name else collapsed + priority.name
+                                }, modifier = Modifier.weight(1f)) {
+                                    Text(stringResource(title) + " · " + tasks.size, modifier = Modifier.fillMaxWidth())
+                                }
+                                IconButton(onClick = { onQuickAddWithPriority(priority) }) {
+                                    Icon(Icons.Rounded.Add, stringResource(R.string.shortcut_quick_input))
+                                }
+                            }
+                        }
+                        if (priority.name !in collapsed) items(tasks, key = TaskItem::id) { task ->
+                            Text(task.title, modifier = Modifier.fillMaxWidth()
+                                .background(if (selectedTaskId == task.id) colors.accentSubtle else colors.surface)
+                                .combinedClickable(onClick = { onSelectTask(task) },
+                                    onLongClick = onOpenTaskActions?.let { open -> { open(task) } })
+                                .padding(horizontal = 12.dp, vertical = 14.dp), color = colors.textPrimary)
+                        }
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        QuadrantCard(
+                            priority = TaskPriority.URGENT,
+                            title = stringResource(R.string.matrix_q1_title),
+                            accent = colors.priorityUrgent,
+                            tasks = p1,
+                            selectedTaskId = selectedTaskId,
+                            onSelectTask = onSelectTask,
+                            onOpenTaskActions = onOpenTaskActions,
+                            onQuickAdd = { onQuickAddWithPriority(TaskPriority.URGENT) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        QuadrantCard(
+                            priority = TaskPriority.HIGH,
+                            title = stringResource(R.string.matrix_q2_title),
+                            accent = colors.priorityHigh,
+                            tasks = p2,
+                            selectedTaskId = selectedTaskId,
+                            onSelectTask = onSelectTask,
+                            onOpenTaskActions = onOpenTaskActions,
+                            onQuickAdd = { onQuickAddWithPriority(TaskPriority.HIGH) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        QuadrantCard(
+                            priority = TaskPriority.MEDIUM,
+                            title = stringResource(R.string.matrix_q3_title),
+                            accent = colors.priorityMedium,
+                            tasks = p3,
+                            selectedTaskId = selectedTaskId,
+                            onSelectTask = onSelectTask,
+                            onOpenTaskActions = onOpenTaskActions,
+                            onQuickAdd = { onQuickAddWithPriority(TaskPriority.MEDIUM) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        QuadrantCard(
+                            priority = TaskPriority.NONE,
+                            title = stringResource(R.string.matrix_q4_title),
+                            accent = colors.textMuted,
+                            tasks = p4,
+                            selectedTaskId = selectedTaskId,
+                            onSelectTask = onSelectTask,
+                            onOpenTaskActions = onOpenTaskActions,
+                            onQuickAdd = { onQuickAddWithPriority(TaskPriority.NONE) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
             }
         }
     }

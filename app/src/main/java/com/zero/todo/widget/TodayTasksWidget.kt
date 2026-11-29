@@ -1,5 +1,26 @@
 package com.zero.todo.widget
 
+import org.json.JSONArray
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+import androidx.work.WorkManager
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.ExistingWorkPolicy
+import androidx.work.workDataOf
+import java.util.concurrent.TimeUnit
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.glance.currentState
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.glance.appwidget.state.updateAppWidgetState
+import com.zero.todo.data.repository.CompletionReceipt
+import kotlinx.coroutines.delay
+import org.json.JSONObject
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
@@ -50,6 +71,31 @@ import java.time.LocalDate
 
 private val PARAM_TASK_ID = ActionParameters.Key<String>("zero_widget_task_id")
 
+private val UNDO_STATE = stringPreferencesKey("pending_completion")
+private val PARAM_COMPLETION = ActionParameters.Key<String>("completion_receipt")
+private const val UNDO_MILLIS = 10_000L
+
+internal fun CompletionReceipt.encode(): String = JSONObject().apply {
+    put("task", taskId)
+    put("at", completedAt)
+    put("root", spawnedRootId)
+    put("copies", JSONObject(spawnedVersions))
+    put("tags", JSONObject().also { tags -> spawnedTags.forEach { (id, ids) -> tags.put(id, JSONArray(ids.toList())) } })
+}.toString()
+
+internal fun completionReceipt(raw: String?): CompletionReceipt? = raw?.let {
+    runCatching {
+        val json = JSONObject(it)
+        val copies = json.getJSONObject("copies")
+        CompletionReceipt(json.getString("task"), json.getLong("at"), json.optString("root").takeIf(String::isNotEmpty),
+            copies.keys().asSequence().associateWith(copies::getLong),
+            copies.keys().asSequence().associateWith { id ->
+                val ids = json.getJSONObject("tags").getJSONArray(id)
+                (0 until ids.length()).mapTo(hashSetOf(), ids::getString)
+            })
+    }.getOrNull()
+}
+
 /**
  * Configurable minimalist ZERO task list home screen widget built with Jetpack Glance.
  * Supports per-instance Filter Scope, View Mode (List / Compact / Focus Spotlight), and Theme + Accent.
@@ -71,13 +117,6 @@ class TodayTasksWidget : GlanceAppWidget() {
         val allFolders = runCatching { entryPoint.folderDao().getActiveFolders() }.getOrDefault(emptyList())
         val allTags = runCatching { entryPoint.tagDao().getActiveTagsSnapshot() }.getOrDefault(emptyList())
 
-        val filteredTasks = WidgetTaskQueryEngine.filterTasks(
-            allTasks = allTasks,
-            allFolders = allFolders,
-            config = config,
-            today = LocalDate.now(),
-            allTags = allTags
-        )
         val tagPaths = WidgetTaskQueryEngine.buildTagPathMap(allTags)
         val pathMode = entryPoint.userPreferencesRepository().preferences.value.folderPathDisplayMode
         val folderIndex = FolderPathFormatter.buildIndex(allFolders.map { it.toDomain() })
@@ -93,12 +132,32 @@ class TodayTasksWidget : GlanceAppWidget() {
         )
 
         provideContent {
+            val tasksFlow = remember { entryPoint.taskDao().observeAllActiveTasks() }
+            val liveTasks by tasksFlow.collectAsState(initial = allTasks)
+            val rawUndo = currentState<Preferences>()[UNDO_STATE]
+            val receipt = remember(rawUndo) { completionReceipt(rawUndo) }
+            var showUndo by remember(rawUndo) { mutableStateOf(receipt != null && System.currentTimeMillis() < receipt.completedAt + UNDO_MILLIS) }
+            LaunchedEffect(rawUndo) {
+                if (receipt != null) {
+                    delay((receipt.completedAt + UNDO_MILLIS - System.currentTimeMillis()).coerceAtLeast(0L))
+                    showUndo = false
+                    updateAppWidgetState(context, id) { prefs -> if (prefs[UNDO_STATE] == rawUndo) prefs.remove(UNDO_STATE) }
+                }
+            }
+            val filteredTasks = WidgetTaskQueryEngine.filterTasks(
+                allTasks = liveTasks,
+                allFolders = allFolders,
+                config = config,
+                today = LocalDate.now(),
+                allTags = allTags
+            )
             ZeroTasksWidgetContent(
                 context = locContext,
                 appWidgetId = appWidgetId,
                 config = config,
                 palette = palette,
                 headerTitle = headerTitle,
+                undoToken = receipt?.key?.takeIf { showUndo },
                 tasks = filteredTasks
             )
         }
@@ -129,6 +188,7 @@ private fun ZeroTasksWidgetContent(
     config: ZeroWidgetConfig,
     palette: WidgetVisualPalette,
     headerTitle: String,
+    undoToken: String?,
     tasks: List<TaskEntity>
 ) {
     val destinationKey = WidgetTaskQueryEngine.destinationStorageKey(config)
@@ -248,6 +308,12 @@ private fun ZeroTasksWidgetContent(
         ) {}
         Spacer(modifier = GlanceModifier.height(8.dp))
 
+        if (undoToken != null) {
+            Text(text = context.getString(R.string.widget_undo_completion),
+                style = TextStyle(color = ColorProvider(palette.accent), fontSize = 14.sp),
+                modifier = GlanceModifier.fillMaxWidth().clickable(actionRunCallback<UndoWidgetCompletion>(
+                    actionParametersOf(PARAM_COMPLETION to undoToken))).padding(vertical = 10.dp))
+        }
         if (tasks.isEmpty()) {
             val emptyText = if (config.filterScope == WidgetFilterScope.TODAY) {
                 context.getString(R.string.widget_today_empty)
@@ -672,6 +738,21 @@ private fun formatTaskMeta(task: TaskEntity): String? {
     return null
 }
 
+private val CompletionReceipt.key get() = "$taskId:$completedAt"
+
+class ExpireWidgetUndo(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val widgetId = inputData.getInt("widget", AppWidgetManager.INVALID_APPWIDGET_ID)
+        val key = inputData.getString("key") ?: return Result.success()
+        val id = runCatching { GlanceAppWidgetManager(applicationContext).getGlanceIdBy(widgetId) }.getOrNull() ?: return Result.success()
+        updateAppWidgetState(applicationContext, id) { prefs ->
+            if (completionReceipt(prefs[UNDO_STATE])?.key == key) prefs.remove(UNDO_STATE)
+        }
+        TodayTasksWidget().update(applicationContext, id)
+        return Result.success()
+    }
+}
+
 class CompleteTaskWidgetAction : ActionCallback {
     override suspend fun onAction(
         context: Context,
@@ -681,9 +762,35 @@ class CompleteTaskWidgetAction : ActionCallback {
         val taskId = parameters[PARAM_TASK_ID] ?: return
         val entryPoint = ZeroWidgetUpdater.entryPoint(context)
         val scheduler = entryPoint.reminderScheduler()
-        val copies = entryPoint.taskRepository().completeTask(taskId)
+        val (receipt, copies) = entryPoint.taskRepository().completeWithReceipt(taskId) ?: return
+        updateAppWidgetState(context, glanceId) { it[UNDO_STATE] = receipt.encode() }
+        val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(glanceId)
+        val expiry = OneTimeWorkRequestBuilder<ExpireWidgetUndo>().setInitialDelay(UNDO_MILLIS, TimeUnit.MILLISECONDS)
+            .setInputData(workDataOf("widget" to widgetId, "key" to receipt.key)).build()
+        WorkManager.getInstance(context).enqueueUniqueWork("zero-widget-undo-$widgetId", ExistingWorkPolicy.REPLACE, expiry)
         scheduler.cancelTaskReminder(taskId)
-        copies?.forEach(scheduler::syncTaskReminder)
+        copies.forEach(scheduler::syncTaskReminder)
+        ZeroWidgetUpdater.refreshAll(context)
+    }
+}
+
+class UndoWidgetCompletion : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val token = parameters[PARAM_COMPLETION] ?: return
+        var claimed: CompletionReceipt? = null
+        updateAppWidgetState(context, glanceId) { prefs ->
+            val saved = completionReceipt(prefs[UNDO_STATE])
+            if (saved?.key == token) { prefs.remove(UNDO_STATE); claimed = saved }
+        }
+        val receipt = claimed ?: return
+        if (System.currentTimeMillis() >= receipt.completedAt + UNDO_MILLIS) return
+        val services = ZeroWidgetUpdater.entryPoint(context)
+        val repository = services.taskRepository()
+        if (repository.undoCompletion(receipt)) {
+            val scheduler = services.reminderScheduler()
+            receipt.spawnedVersions.keys.forEach(scheduler::cancelTaskReminder)
+            repository.getTaskById(receipt.taskId)?.let(scheduler::syncTaskReminder)
+        }
         ZeroWidgetUpdater.refreshAll(context)
     }
 }

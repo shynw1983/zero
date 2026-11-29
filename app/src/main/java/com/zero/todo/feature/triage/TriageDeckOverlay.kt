@@ -1,5 +1,7 @@
 package com.zero.todo.feature.triage
 
+import androidx.compose.material3.*
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
@@ -129,6 +131,8 @@ fun TriageDeckOverlay(
 
     val latestScheduleToday by rememberUpdatedState(onScheduleToday)
     val latestDeferTomorrow by rememberUpdatedState(onDeferTomorrow)
+    val latestSkip by rememberUpdatedState(onSkip)
+    var more by remember(currentTask?.id) { mutableStateOf(false) }
     val latestDiscard by rememberUpdatedState<(TaskItem) -> Unit> { task ->
         latestDiscardedTaskId = task.id
         onDiscardTask(task)
@@ -291,7 +295,7 @@ fun TriageDeckOverlay(
                     offsetX.value > 110f ->
                         stringResource(R.string.triage_action_tomorrow) to colors.priorityHigh
                     offsetX.value < -110f ->
-                        stringResource(R.string.triage_action_let_go) to colors.priorityUrgent
+                        stringResource(R.string.triage_action_skip) to colors.textSecondary
                     else -> stringResource(R.string.triage_gesture_hint) to colors.textMuted
                 }
 
@@ -346,7 +350,7 @@ fun TriageDeckOverlay(
                                             }
                                             dx < -130f -> {
                                                 haptics.confirm()
-                                                latestDiscard(currentTask)
+                                                latestSkip(currentTask)
                                             }
                                             else -> {
                                                 scope.launch {
@@ -518,14 +522,15 @@ fun TriageDeckOverlay(
                         enabled = !isFiling,
                         modifier = Modifier.heightIn(min = 44.dp)
                     ) { Text(stringResource(R.string.vault_batch_reschedule_single)) }
-                    TextButton(
-                        onClick = {
-                            haptics.reorderTick()
-                            onSkip(currentTask)
-                        },
-                        enabled = !isFiling,
-                        modifier = Modifier.heightIn(min = 44.dp)
-                    ) { Text(stringResource(R.string.triage_action_skip)) }
+                    Box {
+                        TextButton(onClick = { more = true }, enabled = !isFiling) { Text(stringResource(R.string.more_options)) }
+                        DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.action_delete)) }, onClick = {
+                                more = false
+                                latestDiscard(currentTask)
+                            })
+                        }
+                    }
                 }
 
                 Row(
@@ -536,14 +541,11 @@ fun TriageDeckOverlay(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     TriageActionButton(
-                        icon = Icons.Rounded.DeleteOutline,
-                        label = stringResource(R.string.triage_action_let_go),
-                        accent = colors.priorityUrgent,
+                        icon = Icons.Rounded.SkipNext,
+                        label = stringResource(R.string.triage_action_skip),
+                        accent = colors.textSecondary,
                         enabled = !isFiling,
-                        onClick = {
-                            haptics.confirm()
-                            latestDiscard(currentTask)
-                        },
+                        onClick = { latestSkip(currentTask) },
                         modifier = Modifier.weight(1f)
                     )
                     TriageActionButton(

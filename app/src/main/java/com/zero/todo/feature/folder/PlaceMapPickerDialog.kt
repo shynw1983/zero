@@ -1,5 +1,10 @@
 package com.zero.todo.feature.folder
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlin.math.*
 import android.os.Bundle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -67,10 +72,12 @@ internal fun PlaceMapPickerDialog(
     initialPoint: LatLng?,
     userPoint: LatLng?,
     onSetUp: (AtlasMapProvider) -> Unit,
-    onSelect: (LatLng) -> Unit,
+    initialRadius: Int,
+    onSelect: (LatLng, Int) -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = ZeroTheme.colors
+    var radius by rememberSaveable(initialRadius) { mutableIntStateOf(initialRadius) }
     val starter = remember(initialPoint) {
         CameraPosition.fromLatLngZoom(
             initialPoint ?: if (settings.provider == AtlasMapProvider.AMAP) LatLng(35.0, 105.0) else LatLng(20.0, 0.0),
@@ -106,11 +113,11 @@ internal fun PlaceMapPickerDialog(
         ) {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
                 Text(stringResource(R.string.place_pick_on_map), style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                Text(
-                    stringResource(provider.labelRes),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.textSecondary
-                )
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(stringResource(provider.labelRes), style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                    RadiusPicker(radius) { radius = it }
+                }
             }
             Box(
                 modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(min = 180.dp, max = 360.dp)
@@ -181,6 +188,14 @@ internal fun PlaceMapPickerDialog(
                     )
                 }
                 if (camera != null) {
+                    val map = camera
+                    val pixels = remember(map, tick, radius) {
+                        map?.let { radiusInPixels(it, radius) }
+                    }
+                    if (pixels != null) Canvas(Modifier.fillMaxSize()) {
+                        drawCircle(colors.accent.copy(alpha = 0.16f), pixels)
+                        drawCircle(colors.accent, pixels, style = Stroke(1.5.dp.toPx()))
+                    }
                     Icon(
                         Icons.Rounded.AddLocationAlt,
                         contentDescription = null,
@@ -198,7 +213,7 @@ internal fun PlaceMapPickerDialog(
                 }
                 TextButton(
                     enabled = camera != null,
-                    onClick = { camera?.position?.target?.let(onSelect) },
+                    onClick = { camera?.position?.target?.let { onSelect(it, radius) } },
                     modifier = Modifier.heightIn(min = 44.dp)
                 ) {
                     Text(stringResource(R.string.place_use_map_point))
@@ -263,4 +278,17 @@ private fun GooglePlaceMap(
             }
         }
     }
+}
+
+// At zero tilt the projected distance to a point due east gives the fence radius in screen pixels.
+private fun radiusInPixels(camera: AtlasMapCamera, radius: Int): Float? {
+    val project = camera.projection() ?: return null
+    val point = camera.position.target
+    val lat = Math.toRadians(point.latitude)
+    val arc = radius / 6371008.8
+    val edge = LatLng(Math.toDegrees(asin(sin(lat) * cos(arc))),
+        point.longitude + Math.toDegrees(atan2(sin(arc), cos(lat) * cos(arc))))
+    val center = project(point) ?: return null
+    val projectedEdge = project(edge) ?: return null
+    return (projectedEdge - center).getDistance().takeIf { it.isFinite() && it > 0f }
 }

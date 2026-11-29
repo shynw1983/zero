@@ -236,6 +236,19 @@ class FocusTimerController(
     }
 
     fun selectMode(mode: FocusMode) {
+        if (_state.value.mode == mode) return
+        syncWithWallClock()
+        val current = _state.value
+        val previousId = sessionId
+        if (current.isActive && current.phase in setOf(FocusPhase.RUNNING, FocusPhase.PAUSED) &&
+            current.elapsedSeconds > 0 && finishingSessionId != previousId
+        ) {
+            val finishedAt = wallClockMillis()
+            scope.launch {
+                focusRepository.recordSession(current.task?.id, current.elapsedSeconds, current.mode,
+                    completedAt = finishedAt, sessionId = previousId)
+            }
+        }
         stopTicker()
         reminderScheduler.cancelFocusAlert()
         sessionId = UUID.randomUUID().toString()

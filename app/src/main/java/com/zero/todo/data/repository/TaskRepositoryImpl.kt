@@ -244,6 +244,43 @@ class TaskRepositoryImpl @Inject constructor(
             }
         }
 
+    override suspend fun completeWithReceipt(taskId: String): Pair<CompletionReceipt, List<TaskItem>>? =
+        database.withTransaction {
+            val copies = completeTask(taskId) ?: return@withTransaction null
+            val completedAt = requireNotNull(taskDao.getTaskById(taskId)?.completedAt)
+            val tags = copies.associate { copy ->
+                copy.id to taskDao.getTaskWithTags(copy.id)?.tags.orEmpty().mapTo(hashSetOf()) { it.id }
+            }
+            CompletionReceipt(taskId, completedAt, copies.firstOrNull()?.id, copies.associate { it.id to it.updatedAt }, tags) to copies
+        }
+
+    override suspend fun undoCompletion(receipt: CompletionReceipt): Boolean = database.withTransaction {
+        val task = taskDao.getTaskById(receipt.taskId) ?: return@withTransaction false
+        if (task.isDeleted || !task.isCompleted || task.completedAt != receipt.completedAt) return@withTransaction false
+        receipt.spawnedRootId?.let { root ->
+            val ids = taskDao.getDescendantTaskIdsIncludingDeleted(root)
+            if (ids.toSet() != receipt.spawnedVersions.keys ||
+                ids.any { id ->
+                    val current = taskDao.getTaskWithTags(id)
+                    current == null || current.task.updatedAt != receipt.spawnedVersions[id] ||
+                        current.tags.mapTo(hashSetOf()) { it.id } != receipt.spawnedTags[id]
+                }) return@withTransaction false
+            taskDao.permanentlyDeleteTasks(ids)
+        }
+        setTaskCompleted(task.id, false)
+        true
+    }
+
+    override suspend fun trashTreeIds(taskId: String) = taskDao.getDescendantTaskIdsIncludingDeleted(taskId).toSet()
+
+    override suspend fun deleteConfirmedTree(taskId: String, expectedIds: Set<String>): Boolean = database.withTransaction {
+        if (!taskDao.isTrashed(taskId)) return@withTransaction false
+        val ids = taskDao.getDescendantTaskIdsIncludingDeleted(taskId)
+        if (ids.toSet() != expectedIds) return@withTransaction false
+        taskDao.permanentlyDeleteTasks(ids)
+        true
+    }
+
     override suspend fun skipTaskOccurrence(expected: TaskItem, today: LocalDate): TaskOccurrenceChange? =
         database.withTransaction {
             val taskId = expected.id

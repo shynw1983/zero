@@ -140,7 +140,7 @@ import com.zero.todo.feature.matrix.MatrixPane
 import com.zero.todo.feature.execute.ExecuteHostScreen
 import com.zero.todo.feature.execute.ExecuteUiState
 import com.zero.todo.feature.execute.MonolithBlack
-import com.zero.todo.feature.execute.SignalOrange
+import com.zero.todo.feature.execute.AtlasAccent
 import com.zero.todo.feature.settings.BackupUiStatus
 import com.zero.todo.feature.settings.SettingsOverlay
 import com.zero.todo.feature.taskdetail.TaskDetailPane
@@ -178,6 +178,7 @@ data class ZeroShellCallbacks(
     val onPlanTask: (TaskItem, LocalDate?, Int?) -> Unit = { _, _, _ -> },
     val onSetProjectStartMonth: (TaskItem, YearMonth?) -> Unit = { _, _ -> },
     val onStartTaskNow: (TaskItem) -> Unit = {},
+    val onChangeVaultFilter: (String?) -> Unit = {},
     val onSaveVaultFilter: (String) -> Unit = {},
     val onBatchMove: suspend (List<String>, String?) -> Unit = { _, _ -> },
     val onBatchTag: suspend (List<String>, String) -> Unit = { _, _ -> },
@@ -233,7 +234,8 @@ data class ZeroShellCallbacks(
     val onUpdateTaskPlaceTriggerOverride: (task: TaskItem, triggerMode: PlaceTriggerMode?) -> Unit = { _, _ -> },
     val onDeleteTask: (TaskItem) -> Unit = {},
     val onRestoreDeletedTask: (String) -> Unit = {},
-    val onPermanentlyDeleteTask: (String) -> Unit = {},
+    val trashTreeIds: suspend (String) -> Set<String> = { emptySet() },
+    val onPermanentlyDeleteTask: suspend (String, Set<String>) -> Boolean = { _, _ -> false },
     val onEmptyTrash: () -> Unit = {},
     val onQuickInputEdit: ((String) -> String) -> Unit = {},
     val onQuickInputSubmit: () -> Unit = {},
@@ -254,8 +256,9 @@ data class ZeroShellCallbacks(
     val onSetPriorityDisplayStyle: (PriorityDisplayStyle) -> Unit = {},
     val onUpdateNotificationPreferences: (NotificationPreferences) -> Unit = {},
     val onUpdateAiConfig: (AiConfig) -> Unit = {},
-    val onTestAiConnection: () -> Unit = {},
+    val onTestAiConnection: (AiConfig) -> Unit = {},
     val onOpenAiCapture: (initialText: String, autoLaunchCamera: Boolean, autoAnalyze: Boolean) -> Unit = { _, _, _ -> },
+    val onOpenAiImage: (String, String) -> Unit = { _, _ -> },
     val onCloseAiCapture: () -> Unit = {},
     val onAnalyzeAiCapture: (sessionId: Long, text: String, image: AiImagePayload?, audio: AiAudioPayload?) -> Unit = { _, _, _, _ -> },
     val onApplyAiCapturedTasks: (sessionId: Long, drafts: List<AiCapturedTaskDraft>) -> Unit = { _, _ -> },
@@ -271,7 +274,7 @@ data class ZeroShellCallbacks(
         checklistItems: List<String>
     ) -> Unit = { _, _, _, _, _, _ -> },
     val onUpdateWebDavConfig: (WebDavConfig) -> Unit = {},
-    val onTestWebDav: () -> Unit = {},
+    val onTestWebDav: (WebDavConfig) -> Unit = {},
     val onPushWebDav: () -> Unit = {},
     val onPullWebDav: () -> Unit = {},
     val onOpenSettings: () -> Unit = {},
@@ -492,7 +495,7 @@ fun ZeroAdaptiveShell(
                 ZeroTheme(
                     darkTheme = isAtlasMapDark,
                     accent = uiState.activeAccent,
-                    accentOverride = SignalOrange,
+                    accentOverride = AtlasAccent,
                     hapticsEnabled = uiState.hapticsEnabled
                 ) {
                     ExecuteHostScreen(
@@ -527,6 +530,7 @@ fun ZeroAdaptiveShell(
                         onToggleContinuousEntry = callbacks.onToggleContinuousEntry,
                         onVoiceInputRecognized = callbacks.onVoiceInputRecognized,
                         onOpenAiCapture = callbacks.onOpenAiCapture,
+                        onOpenAiImage = callbacks.onOpenAiImage,
                         onOpenAiBreakdown = callbacks.onOpenAiBreakdown,
                         onUndo = callbacks.onUndo,
                         onUndoTimeout = callbacks.onUndoTimeout,
@@ -538,7 +542,7 @@ fun ZeroAdaptiveShell(
                 ZeroTheme(
                     darkTheme = isAtlasMapDark,
                     accent = uiState.activeAccent,
-                    accentOverride = SignalOrange,
+                    accentOverride = AtlasAccent,
                     hapticsEnabled = uiState.hapticsEnabled
                 ) {
                     DualStateModeBar(
@@ -578,7 +582,6 @@ fun ZeroAdaptiveShell(
                         ZeroTheme(
                             darkTheme = true,
                             accent = uiState.activeAccent,
-                            accentOverride = SignalOrange,
                             hapticsEnabled = uiState.hapticsEnabled
                         ) {
                             ExecuteHostScreen(
@@ -613,6 +616,7 @@ fun ZeroAdaptiveShell(
                                 onToggleContinuousEntry = callbacks.onToggleContinuousEntry,
                                 onVoiceInputRecognized = callbacks.onVoiceInputRecognized,
                                 onOpenAiCapture = callbacks.onOpenAiCapture,
+                                onOpenAiImage = callbacks.onOpenAiImage,
                                 onOpenAiBreakdown = callbacks.onOpenAiBreakdown,
                                 onUndo = callbacks.onUndo,
                                 onUndoTimeout = callbacks.onUndoTimeout,
@@ -680,7 +684,6 @@ fun ZeroAdaptiveShell(
             ZeroTheme(
                 darkTheme = isNowStage || uiState.isDarkTheme,
                 accent = uiState.activeAccent,
-                accentOverride = if (isNowStage) SignalOrange else null,
                 hapticsEnabled = uiState.hapticsEnabled
             ) {
                 DualStateModeBar(
@@ -1165,6 +1168,7 @@ private fun CenterWorkspacePane(
                 onVoiceInputRecognized = callbacks.onVoiceInputRecognized,
                 aiConfigured = uiState.aiConfig.isConfigured,
                 onOpenAiCapture = callbacks.onOpenAiCapture,
+                onOpenAiImage = callbacks.onOpenAiImage,
                 onUndo = callbacks.onUndo,
                 onUndoTimeout = callbacks.onUndoTimeout,
                 modifier = modifier
@@ -1189,6 +1193,7 @@ private fun CenterWorkspacePane(
         NavigationDestination.Trash -> {
             TrashPane(
                 deletedTasks = uiState.deletedTasks,
+                trashTreeIds = callbacks.trashTreeIds,
                 showDrawerButton = showDrawerButton,
                 showTreeToggleButton = showTreeToggleButton,
                 onOpenDrawer = onOpenDrawer,
@@ -1233,6 +1238,8 @@ private fun CenterWorkspacePane(
                 folderTree = uiState.folderTree,
                 folderPaths = uiState.folderFullPathById,
                 savedFilter = uiState.savedVaultFilter,
+                activeFilter = uiState.activeVaultFilter,
+                onChangeFilter = callbacks.onChangeVaultFilter,
                 onSaveFilter = callbacks.onSaveVaultFilter,
                 onBatchMove = callbacks.onBatchMove,
                 onBatchTag = callbacks.onBatchTag,
@@ -1286,6 +1293,7 @@ private fun CenterWorkspacePane(
                 onVoiceInputRecognized = callbacks.onVoiceInputRecognized,
                 aiConfigured = uiState.aiConfig.isConfigured,
                 onOpenAiCapture = callbacks.onOpenAiCapture,
+                onOpenAiImage = callbacks.onOpenAiImage,
                 onUndo = callbacks.onUndo,
                 onUndoTimeout = callbacks.onUndoTimeout,
                 modifier = modifier

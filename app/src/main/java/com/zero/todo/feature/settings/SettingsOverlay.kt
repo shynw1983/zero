@@ -1,5 +1,9 @@
 package com.zero.todo.feature.settings
 
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.key
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import android.app.TimePickerDialog
 import android.content.Intent
 import android.net.Uri
@@ -158,9 +162,9 @@ fun SettingsOverlay(
     onSetPriorityDisplayStyle: (PriorityDisplayStyle) -> Unit = {},
     onUpdateNotificationPreferences: (NotificationPreferences) -> Unit = {},
     onUpdateAiConfig: (AiConfig) -> Unit = {},
-    onTestAiConnection: () -> Unit = {},
+    onTestAiConnection: (AiConfig) -> Unit = {},
     onUpdateWebDavConfig: (WebDavConfig) -> Unit,
-    onTestWebDav: () -> Unit,
+    onTestWebDav: (WebDavConfig) -> Unit,
     onPushWebDav: () -> Unit,
     onPullWebDav: () -> Unit,
     onGenerateJsonBackup: suspend () -> String,
@@ -182,7 +186,9 @@ fun SettingsOverlay(
     val scope = rememberCoroutineScope()
 
     var showMapSettings by remember { mutableStateOf(false) }
-    BackHandler(onBack = onDismiss)
+    var page by rememberSaveable { mutableStateOf<Int?>(null) }
+    fun goBack() { if (page == null) onDismiss() else page = null }
+    BackHandler(onBack = ::goBack)
 
     val dateStamp = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)
 
@@ -323,15 +329,15 @@ fun SettingsOverlay(
                             .background(colors.accent)
                     )
                     Text(
-                        text = stringResource(R.string.settings_title),
+                        text = stringResource(page ?: R.string.settings_title),
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.textPrimary
                     )
                 }
-                IconButton(onClick = onDismiss, modifier = Modifier.size(34.dp)) {
+                IconButton(onClick = ::goBack, modifier = Modifier.size(48.dp)) {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = stringResource(R.string.cd_close_settings),
+                        imageVector = if (page == null) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = stringResource(if (page == null) R.string.cd_close_settings else R.string.map_settings_back),
                         tint = colors.textSecondary,
                         modifier = Modifier.size(20.dp)
                     )
@@ -343,346 +349,32 @@ fun SettingsOverlay(
                     .widthIn(max = 640.dp)
                     .fillMaxWidth()
                     .weight(1f)
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(key(page) { rememberScrollState() })
                     .padding(horizontal = 18.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // 0. Language Selector (JA / ZH / KO / EN / System)
-                SettingsSectionCard(title = stringResource(R.string.settings_section_language)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        AppLanguage.entries.forEach { lang ->
-                            val selected = appLanguage == lang
-                            Box(
-                                modifier = Modifier
-                                    .clip(ZeroSmallShape)
-                                    .background(if (selected) colors.accentSubtle else colors.background)
-                                    .hairlineBorder(
-                                        shape = ZeroSmallShape,
-                                        color = if (selected) colors.accent else colors.hairlineBorder
-                                    )
-                                    .clickable {
-                                        haptics.reorderTick()
-                                        onSetAppLanguage(lang)
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(lang.labelRes),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (selected) colors.accent else colors.textPrimary
-                                )
-                            }
-                        }
-                    }
-                }
-
-                SettingsSectionCard(title = stringResource(R.string.atlas_map_settings)) {
-                    SettingsChoiceTile(
-                        title = stringResource(mapSettings.provider.labelRes),
-                        subtitle = stringResource(R.string.map_settings_scope),
-                        selected = false,
-                        onClick = { showMapSettings = true },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                if (page == null) {
+                    val overview = listOf(
+                        R.string.settings_appearance to (stringResource(appLanguage.labelRes) + " · " + stringResource(activeAccent.labelRes)),
+                        R.string.settings_interaction to stringResource(R.string.settings_section_antimisclick),
+                        R.string.settings_places to stringResource(mapSettings.provider.labelRes),
+                        R.string.settings_section_ai to stringResource(if (aiConfig.provider == AiProvider.GEMINI) R.string.ai_provider_gemini else R.string.ai_provider_openai),
+                        R.string.settings_data to (if (webDavConfig.serverUrl.isBlank()) stringResource(R.string.settings_section_backup) else stringResource(R.string.settings_section_webdav))
                     )
-                }
-
-                // 1. Theme Appearance
-                SettingsSectionCard(title = stringResource(R.string.settings_section_theme)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        SettingsChoiceTile(
-                            title = stringResource(R.string.settings_theme_dark),
-                            subtitle = "#09090B",
-                            selected = isDarkTheme,
-                            onClick = {
-                                haptics.reorderTick()
-                                onSetDarkTheme(true)
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                        SettingsChoiceTile(
-                            title = stringResource(R.string.settings_theme_light),
-                            subtitle = "#F7F7F9",
-                            selected = !isDarkTheme,
-                            onClick = {
-                                haptics.reorderTick()
-                                onSetDarkTheme(false)
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
+                    overview.forEach { (section, summary) ->
+                        BackupActionButton(Icons.Rounded.ChevronRight, stringResource(section), summary) { page = section }
                     }
                 }
-
-                // 2. Functional Accent Color (Calm, non-sci-fi 2x2 minimalist palette)
-                SettingsSectionCard(title = stringResource(R.string.settings_section_accent)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ZeroAccent.entries.chunked(2).forEach { rowAccents ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                rowAccents.forEach { accentOption ->
-                                    AccentChoiceTile(
-                                        label = stringResource(accentOption.labelRes),
-                                        hex = accentOption.darkHexLabel,
-                                        accent = accentOption,
-                                        isDarkTheme = isDarkTheme,
-                                        selected = activeAccent == accentOption,
-                                        onClick = {
-                                            haptics.reorderTick()
-                                            onSetAccent(accentOption)
-                                        },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // 2.5 Folder Path Display Mode
-                SettingsSectionCard(title = stringResource(R.string.settings_folder_path_title)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            FolderPathDisplayMode.entries.forEach { mode ->
-                                val selected = folderPathDisplayMode == mode
-                                val labelRes = when (mode) {
-                                    FolderPathDisplayMode.SMART_DISAMBIGUATE -> R.string.settings_folder_path_smart
-                                    FolderPathDisplayMode.ROOT_AND_LEAF -> R.string.settings_folder_path_root_leaf
-                                    FolderPathDisplayMode.FULL_PATH -> R.string.settings_folder_path_full
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(38.dp)
-                                        .clip(ZeroSmallShape)
-                                        .background(if (selected) colors.accentSubtle else colors.background)
-                                        .hairlineBorder(
-                                            shape = ZeroSmallShape,
-                                            color = if (selected) colors.accent else colors.hairlineBorder
-                                        )
-                                        .clickable {
-                                            haptics.reorderTick()
-                                            onSetFolderPathDisplayMode(mode)
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = stringResource(labelRes),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (selected) colors.accent else colors.textPrimary,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                        val descRes = when (folderPathDisplayMode) {
-                            FolderPathDisplayMode.SMART_DISAMBIGUATE -> R.string.settings_folder_path_desc_smart
-                            FolderPathDisplayMode.ROOT_AND_LEAF -> R.string.settings_folder_path_desc_root_leaf
-                            FolderPathDisplayMode.FULL_PATH -> R.string.settings_folder_path_desc_full
-                        }
-                        Text(
-                            text = stringResource(descRes),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textMuted
-                        )
-                    }
-                }
-
-                // 2.6 Priority Display Style (C: Dots [default] / A: Words / B: Marks)
-                SettingsSectionCard(title = stringResource(R.string.settings_priority_style_title)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            PriorityDisplayStyle.entries.forEach { option ->
-                                val selected = priorityDisplayStyle == option
-                                val labelRes = when (option) {
-                                    PriorityDisplayStyle.DOTS -> R.string.settings_priority_style_dots
-                                    PriorityDisplayStyle.WORDS -> R.string.settings_priority_style_words
-                                    PriorityDisplayStyle.MARKS -> R.string.settings_priority_style_marks
-                                }
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 54.dp)
-                                        .clip(ZeroSmallShape)
-                                        .background(if (selected) colors.accentSubtle else colors.background)
-                                        .hairlineBorder(
-                                            shape = ZeroSmallShape,
-                                            color = if (selected) colors.accent else colors.hairlineBorder
-                                        )
-                                        .clickable {
-                                            haptics.reorderTick()
-                                            onSetPriorityDisplayStyle(option)
-                                        }
-                                        .padding(horizontal = 6.dp, vertical = 8.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
-                                ) {
-                                    ZeroPriorityBadge(
-                                        priority = TaskPriority.URGENT,
-                                        color = if (selected) colors.accent else colors.priorityUrgent,
-                                        style = option
-                                    )
-                                    Text(
-                                        text = stringResource(labelRes),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (selected) colors.accent else colors.textPrimary,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                        val styleDescRes = when (priorityDisplayStyle) {
-                            PriorityDisplayStyle.DOTS -> R.string.settings_priority_style_desc_dots
-                            PriorityDisplayStyle.WORDS -> R.string.settings_priority_style_desc_words
-                            PriorityDisplayStyle.MARKS -> R.string.settings_priority_style_desc_marks
-                        }
-                        Text(
-                            text = stringResource(styleDescRes),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textMuted
-                        )
-                    }
-                }
-
-                // 3. Anti-Misclick Mode Switcher
-                SettingsSectionCard(title = stringResource(R.string.settings_section_antimisclick)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AntiMisclickMode.entries.forEach { mode ->
-                            val selected = antiMisclickMode == mode
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(ZeroSmallShape)
-                                    .background(if (selected) colors.accentSubtle else colors.background)
-                                    .hairlineBorder(
-                                        shape = ZeroSmallShape,
-                                        color = if (selected) colors.accent else colors.hairlineBorder
-                                    )
-                                    .clickable {
-                                        haptics.reorderTick()
-                                        onSetAntiMisclickMode(mode)
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = stringResource(mode.titleRes),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = if (selected) colors.accent else colors.textPrimary
-                                    )
-                                    Text(
-                                        text = stringResource(mode.descriptionRes),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colors.textSecondary
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .size(10.dp)
-                                        .clip(CircleShape)
-                                        .background(if (selected) colors.accent else colors.hairlineBorder)
-                                )
-                            }
-                        }
-                        if (antiMisclickMode.allowSwipe) {
-                            Text(
-                                text = stringResource(R.string.settings_swipe_indent_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.textSecondary
-                            )
-                            TaskSwipeDirection.entries.forEach { direction ->
-                                SwipeActionSelector(
-                                    label = stringResource(direction.labelRes),
-                                    action = taskSwipeActions.actionFor(direction),
-                                    onSelect = { onSetTaskSwipeAction(direction, it) }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // 4. Tactile Haptics Toggle
-                SettingsSectionCard(title = stringResource(R.string.settings_section_haptics)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.settings_haptics_title),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = colors.textPrimary
-                            )
-                            Text(
-                                text = stringResource(R.string.settings_haptics_desc),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.textSecondary
-                            )
-                        }
-                        Row(
-                            modifier = Modifier
-                                .clip(ZeroSmallShape)
-                                .background(colors.background)
-                                .hairlineBorder(shape = ZeroSmallShape)
-                                .padding(2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            ToggleChip(
-                                label = stringResource(R.string.settings_toggle_on),
-                                selected = hapticsEnabled
-                            ) {
-                                onSetHapticsEnabled(true)
-                                haptics.confirm()
-                            }
-                            ToggleChip(
-                                label = stringResource(R.string.settings_toggle_off),
-                                selected = !hapticsEnabled
-                            ) {
-                                onSetHapticsEnabled(false)
-                            }
-                        }
-                    }
-                }
-
-                // 4b. Daily Energy Capacity Budget (for Day Capacity Ruler)
-                SettingsSectionCard(title = stringResource(R.string.settings_section_capacity)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = stringResource(R.string.settings_capacity_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textSecondary
-                        )
+                if (page == R.string.settings_appearance) {
+                    SettingsSectionCard(title = stringResource(R.string.settings_section_language)) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            listOf(120, 180, 240, 360, 480).forEach { mins ->
-                                val selected = dailyCapacityMinutes == mins
+                            AppLanguage.entries.forEach { lang ->
+                                val selected = appLanguage == lang
                                 Box(
                                     modifier = Modifier
                                         .clip(ZeroSmallShape)
@@ -693,207 +385,517 @@ fun SettingsOverlay(
                                         )
                                         .clickable {
                                             haptics.reorderTick()
-                                            onSetDailyCapacityMinutes(mins)
+                                            onSetAppLanguage(lang)
                                         }
-                                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                                        .padding(horizontal = 12.dp, vertical = 8.dp)
                                 ) {
                                     Text(
-                                        text = "${mins / 60}h",
-                                        style = tabular.counter,
+                                        text = stringResource(lang.labelRes),
+                                        style = MaterialTheme.typography.labelLarge,
                                         color = if (selected) colors.accent else colors.textPrimary
                                     )
                                 }
                             }
                         }
                     }
-                }
-
-                // 4c. Reminders & Push Notifications Center
-                NotificationsSettingsCard(
-                    preferences = notificationPreferences,
-                    onUpdate = onUpdateNotificationPreferences
-                )
-
-                // 4d. Built-in Multimodal AI Engine (Gemini & OpenAI BYOK)
-                AiEngineSettingsCard(
-                    aiConfig = aiConfig,
-                    testStatus = aiTestStatus,
-                    onUpdateConfig = onUpdateAiConfig,
-                    onTestConnection = onTestAiConnection
-                )
-
-                // 5. Local Data Backup & Export (JSON + Hierarchical Markdown)
-                SettingsSectionCard(title = stringResource(R.string.settings_section_backup)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        BackupActionButton(
-                            icon = Icons.Rounded.Download,
-                            title = stringResource(R.string.settings_export_json_title),
-                            subtitle = stringResource(R.string.settings_export_json_desc),
-                            onClick = { exportJsonLauncher.launch("zero_backup_$dateStamp.json") }
-                        )
-                        BackupActionButton(
-                            icon = Icons.Rounded.Upload,
-                            title = stringResource(R.string.settings_import_json_title),
-                            subtitle = stringResource(R.string.settings_import_json_desc),
-                            onClick = { importJsonLauncher.launch(arrayOf("application/json", "text/plain")) }
-                        )
-                        BackupActionButton(
-                            icon = Icons.Rounded.Description,
-                            title = stringResource(R.string.settings_export_md_title),
-                            subtitle = stringResource(R.string.settings_export_md_desc),
-                            onClick = { exportMarkdownLauncher.launch("zero_tasks_$dateStamp.md") }
-                        )
-
-                        BackupActionButton(
-                            icon = Icons.Rounded.Upload,
-                            title = stringResource(R.string.restore_previous_title),
-                            subtitle = stringResource(R.string.restore_previous_desc),
-                            onClick = onPreviewPreviousBackup
-                        )
-                        if (backupStatus != null && backupStatus !is BackupUiStatus.Preview) {
-                            val statusText = when (backupStatus) {
-                                is BackupUiStatus.Preview, BackupUiStatus.Restoring -> stringResource(R.string.restore_working)
-                                BackupUiStatus.NoRestorePoint -> stringResource(R.string.restore_previous_unavailable)
-                                BackupUiStatus.ExportJsonSuccess -> stringResource(R.string.backup_export_json_ok)
-                                BackupUiStatus.ExportMarkdownSuccess -> stringResource(R.string.backup_export_md_ok)
-                                is BackupUiStatus.ImportSuccess -> stringResource(
-                                    R.string.backup_import_ok,
-                                    backupStatus.summary.foldersCount,
-                                    backupStatus.summary.tasksCount,
-                                    backupStatus.summary.tagsCount
-                                )
-                                BackupUiStatus.InvalidBackup -> stringResource(R.string.backup_invalid)
-                                is BackupUiStatus.Error -> stringResource(R.string.backup_error, backupStatus.detail)
-                            }
-                            Text(
-                                text = statusText,
-                                style = tabular.dateCompact,
-                                color = colors.accent,
-                                modifier = Modifier.padding(top = 4.dp)
-                            )
-                        }
-                    }
-                }
-
-                // 6. Lightweight WebDAV Cross-Device Sync (Phone / Foldable / Tablet)
-                SettingsSectionCard(title = stringResource(R.string.settings_section_webdav)) {
-                    var urlDraft by remember(webDavConfig.serverUrl) { mutableStateOf(webDavConfig.serverUrl) }
-                    var userDraft by remember(webDavConfig.username) { mutableStateOf(webDavConfig.username) }
-                    var passDraft by remember(webDavConfig.password) { mutableStateOf(webDavConfig.password) }
-                    val isBusy = webDavStatus == WebDavUiStatus.Working
-
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = stringResource(R.string.settings_webdav_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textSecondary
-                        )
-                        WebDavInputField(
-                            value = urlDraft,
-                            placeholder = stringResource(R.string.settings_webdav_url_hint),
-                            onValueChange = {
-                                urlDraft = it
-                                onUpdateWebDavConfig(webDavConfig.copy(serverUrl = it))
-                            }
-                        )
+                    SettingsSectionCard(title = stringResource(R.string.settings_section_theme)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            WebDavInputField(
-                                value = userDraft,
-                                placeholder = stringResource(R.string.settings_webdav_user_hint),
-                                onValueChange = {
-                                    userDraft = it
-                                    onUpdateWebDavConfig(webDavConfig.copy(username = it))
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-                            WebDavInputField(
-                                value = passDraft,
-                                placeholder = stringResource(R.string.settings_webdav_pass_hint),
-                                isPassword = true,
-                                onValueChange = {
-                                    passDraft = it
-                                    onUpdateWebDavConfig(webDavConfig.copy(password = it))
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            WebDavActionChip(
-                                icon = Icons.Rounded.Link,
-                                label = stringResource(R.string.settings_webdav_test),
-                                enabled = !isBusy && urlDraft.isNotBlank(),
+                            SettingsChoiceTile(
+                                title = stringResource(R.string.settings_theme_dark),
+                                subtitle = "#09090B",
+                                selected = isDarkTheme,
                                 onClick = {
                                     haptics.reorderTick()
-                                    onTestWebDav()
+                                    onSetDarkTheme(true)
                                 },
                                 modifier = Modifier.weight(1f)
                             )
-                            WebDavActionChip(
-                                icon = Icons.Rounded.CloudUpload,
-                                label = stringResource(R.string.settings_webdav_push),
-                                enabled = !isBusy && urlDraft.isNotBlank(),
+                            SettingsChoiceTile(
+                                title = stringResource(R.string.settings_theme_light),
+                                subtitle = "#F7F7F9",
+                                selected = !isDarkTheme,
                                 onClick = {
-                                    haptics.confirm()
-                                    onPushWebDav()
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-                            WebDavActionChip(
-                                icon = Icons.Rounded.CloudDownload,
-                                label = stringResource(R.string.settings_webdav_pull),
-                                enabled = !isBusy && urlDraft.isNotBlank(),
-                                onClick = {
-                                    haptics.confirm()
-                                    onPullWebDav()
+                                    haptics.reorderTick()
+                                    onSetDarkTheme(false)
                                 },
                                 modifier = Modifier.weight(1f)
                             )
                         }
-
-                        if (webDavStatus != null) {
-                            val davText = when (webDavStatus) {
-                                WebDavUiStatus.Working -> stringResource(R.string.webdav_status_working)
-                                WebDavUiStatus.TestSuccess -> stringResource(R.string.webdav_status_test_ok)
-                                WebDavUiStatus.PushSuccess -> stringResource(R.string.webdav_status_push_ok)
-                                is WebDavUiStatus.PullSuccess -> stringResource(
-                                    R.string.backup_import_ok,
-                                    webDavStatus.summary.foldersCount,
-                                    webDavStatus.summary.tasksCount,
-                                    webDavStatus.summary.tagsCount
-                                )
-                                WebDavUiStatus.InvalidBackup -> stringResource(R.string.backup_invalid)
-                                is WebDavUiStatus.Error -> stringResource(R.string.backup_error, webDavStatus.detail)
+                    }
+                    SettingsSectionCard(title = stringResource(R.string.settings_section_accent)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ZeroAccent.entries.chunked(2).forEach { rowAccents ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    rowAccents.forEach { accentOption ->
+                                        AccentChoiceTile(
+                                            label = stringResource(accentOption.labelRes),
+                                            hex = accentOption.darkHexLabel,
+                                            accent = accentOption,
+                                            isDarkTheme = isDarkTheme,
+                                            selected = activeAccent == accentOption,
+                                            onClick = {
+                                                haptics.reorderTick()
+                                                onSetAccent(accentOption)
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    SettingsSectionCard(title = stringResource(R.string.settings_folder_path_title)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                FolderPathDisplayMode.entries.forEach { mode ->
+                                    val selected = folderPathDisplayMode == mode
+                                    val labelRes = when (mode) {
+                                        FolderPathDisplayMode.SMART_DISAMBIGUATE -> R.string.settings_folder_path_smart
+                                        FolderPathDisplayMode.ROOT_AND_LEAF -> R.string.settings_folder_path_root_leaf
+                                        FolderPathDisplayMode.FULL_PATH -> R.string.settings_folder_path_full
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(38.dp)
+                                            .clip(ZeroSmallShape)
+                                            .background(if (selected) colors.accentSubtle else colors.background)
+                                            .hairlineBorder(
+                                                shape = ZeroSmallShape,
+                                                color = if (selected) colors.accent else colors.hairlineBorder
+                                            )
+                                            .clickable {
+                                                haptics.reorderTick()
+                                                onSetFolderPathDisplayMode(mode)
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = stringResource(labelRes),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (selected) colors.accent else colors.textPrimary,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                            val descRes = when (folderPathDisplayMode) {
+                                FolderPathDisplayMode.SMART_DISAMBIGUATE -> R.string.settings_folder_path_desc_smart
+                                FolderPathDisplayMode.ROOT_AND_LEAF -> R.string.settings_folder_path_desc_root_leaf
+                                FolderPathDisplayMode.FULL_PATH -> R.string.settings_folder_path_desc_full
                             }
                             Text(
-                                text = davText,
-                                style = tabular.dateCompact,
-                                color = when (webDavStatus) {
-                                    WebDavUiStatus.InvalidBackup, is WebDavUiStatus.Error -> colors.priorityUrgent
-                                    else -> colors.accent
+                                text = stringResource(descRes),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textMuted
+                            )
+                        }
+                    }
+                    SettingsSectionCard(title = stringResource(R.string.settings_priority_style_title)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                PriorityDisplayStyle.entries.forEach { option ->
+                                    val selected = priorityDisplayStyle == option
+                                    val labelRes = when (option) {
+                                        PriorityDisplayStyle.DOTS -> R.string.settings_priority_style_dots
+                                        PriorityDisplayStyle.WORDS -> R.string.settings_priority_style_words
+                                        PriorityDisplayStyle.MARKS -> R.string.settings_priority_style_marks
+                                    }
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 54.dp)
+                                            .clip(ZeroSmallShape)
+                                            .background(if (selected) colors.accentSubtle else colors.background)
+                                            .hairlineBorder(
+                                                shape = ZeroSmallShape,
+                                                color = if (selected) colors.accent else colors.hairlineBorder
+                                            )
+                                            .clickable {
+                                                haptics.reorderTick()
+                                                onSetPriorityDisplayStyle(option)
+                                            }
+                                            .padding(horizontal = 6.dp, vertical = 8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
+                                    ) {
+                                        ZeroPriorityBadge(
+                                            priority = TaskPriority.URGENT,
+                                            color = if (selected) colors.accent else colors.priorityUrgent,
+                                            style = option
+                                        )
+                                        Text(
+                                            text = stringResource(labelRes),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (selected) colors.accent else colors.textPrimary,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
+                            }
+                            val styleDescRes = when (priorityDisplayStyle) {
+                                PriorityDisplayStyle.DOTS -> R.string.settings_priority_style_desc_dots
+                                PriorityDisplayStyle.WORDS -> R.string.settings_priority_style_desc_words
+                                PriorityDisplayStyle.MARKS -> R.string.settings_priority_style_desc_marks
+                            }
+                            Text(
+                                text = stringResource(styleDescRes),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textMuted
                             )
                         }
                     }
                 }
-
-                // 7. Hardware Keyboard Shortcuts
-                SettingsSectionCard(title = stringResource(R.string.settings_section_shortcuts)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ShortcutRow("Ctrl / Cmd + N", stringResource(R.string.shortcut_quick_input))
-                        ShortcutRow("Ctrl / Cmd + F", stringResource(R.string.shortcut_search))
-                        ShortcutRow("Esc", stringResource(R.string.shortcut_escape))
-                        ShortcutRow("Ctrl / Cmd + ,", stringResource(R.string.shortcut_settings))
-                        ShortcutRow("Ctrl / Cmd + 1..5", stringResource(R.string.shortcut_smart_views))
+                if (page == R.string.settings_interaction) {
+                    SettingsSectionCard(title = stringResource(R.string.settings_section_antimisclick)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AntiMisclickMode.entries.forEach { mode ->
+                                val selected = antiMisclickMode == mode
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(ZeroSmallShape)
+                                        .background(if (selected) colors.accentSubtle else colors.background)
+                                        .hairlineBorder(
+                                            shape = ZeroSmallShape,
+                                            color = if (selected) colors.accent else colors.hairlineBorder
+                                        )
+                                        .clickable {
+                                            haptics.reorderTick()
+                                            onSetAntiMisclickMode(mode)
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = stringResource(mode.titleRes),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = if (selected) colors.accent else colors.textPrimary
+                                        )
+                                        Text(
+                                            text = stringResource(mode.descriptionRes),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.textSecondary
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(if (selected) colors.accent else colors.hairlineBorder)
+                                    )
+                                }
+                            }
+                            if (antiMisclickMode.allowSwipe) {
+                                Text(
+                                    text = stringResource(R.string.settings_swipe_indent_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textSecondary
+                                )
+                                TaskSwipeDirection.entries.forEach { direction ->
+                                    SwipeActionSelector(
+                                        label = stringResource(direction.labelRes),
+                                        action = taskSwipeActions.actionFor(direction),
+                                        onSelect = { onSetTaskSwipeAction(direction, it) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    SettingsSectionCard(title = stringResource(R.string.settings_section_haptics)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_haptics_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.textPrimary
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_haptics_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textSecondary
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .clip(ZeroSmallShape)
+                                    .background(colors.background)
+                                    .hairlineBorder(shape = ZeroSmallShape)
+                                    .padding(2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                ToggleChip(
+                                    label = stringResource(R.string.settings_toggle_on),
+                                    selected = hapticsEnabled
+                                ) {
+                                    onSetHapticsEnabled(true)
+                                    haptics.confirm()
+                                }
+                                ToggleChip(
+                                    label = stringResource(R.string.settings_toggle_off),
+                                    selected = !hapticsEnabled
+                                ) {
+                                    onSetHapticsEnabled(false)
+                                }
+                            }
+                        }
+                    }
+                    SettingsSectionCard(title = stringResource(R.string.settings_section_capacity)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = stringResource(R.string.settings_capacity_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf(120, 180, 240, 360, 480).forEach { mins ->
+                                    val selected = dailyCapacityMinutes == mins
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(ZeroSmallShape)
+                                            .background(if (selected) colors.accentSubtle else colors.background)
+                                            .hairlineBorder(
+                                                shape = ZeroSmallShape,
+                                                color = if (selected) colors.accent else colors.hairlineBorder
+                                            )
+                                            .clickable {
+                                                haptics.reorderTick()
+                                                onSetDailyCapacityMinutes(mins)
+                                            }
+                                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                                    ) {
+                                        Text(
+                                            text = "${mins / 60}h",
+                                            style = tabular.counter,
+                                            color = if (selected) colors.accent else colors.textPrimary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    SettingsSectionCard(title = stringResource(R.string.settings_section_shortcuts)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ShortcutRow("Ctrl / Cmd + N", stringResource(R.string.shortcut_quick_input))
+                            ShortcutRow("Ctrl / Cmd + F", stringResource(R.string.shortcut_search))
+                            ShortcutRow("Esc", stringResource(R.string.shortcut_escape))
+                            ShortcutRow("Ctrl / Cmd + ,", stringResource(R.string.shortcut_settings))
+                            ShortcutRow("Ctrl / Cmd + 1..5", stringResource(R.string.shortcut_smart_views))
+                        }
                     }
                 }
+                if (page == R.string.settings_places) {
+                    SettingsSectionCard(title = stringResource(R.string.atlas_map_settings)) {
+                        SettingsChoiceTile(
+                            title = stringResource(mapSettings.provider.labelRes),
+                            subtitle = stringResource(R.string.map_settings_scope),
+                            selected = false,
+                            onClick = { showMapSettings = true },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        )
+                    }
+                    NotificationsSettingsCard(
+                        preferences = notificationPreferences,
+                        onUpdate = onUpdateNotificationPreferences
+                    )
+                }
+                if (page == R.string.settings_section_ai) {
+                    AiEngineSettingsCard(
+                        aiConfig = aiConfig,
+                        testStatus = aiTestStatus,
+                        onUpdateConfig = onUpdateAiConfig,
+                        onTestConnection = onTestAiConnection
+                    )
+                }
+                if (page == R.string.settings_data) {
+                    SettingsSectionCard(title = stringResource(R.string.settings_section_backup)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BackupActionButton(
+                                icon = Icons.Rounded.Download,
+                                title = stringResource(R.string.settings_export_json_title),
+                                subtitle = stringResource(R.string.settings_export_json_desc),
+                                onClick = { exportJsonLauncher.launch("zero_backup_$dateStamp.json") }
+                            )
+                            BackupActionButton(
+                                icon = Icons.Rounded.Upload,
+                                title = stringResource(R.string.settings_import_json_title),
+                                subtitle = stringResource(R.string.settings_import_json_desc),
+                                onClick = { importJsonLauncher.launch(arrayOf("application/json", "text/plain")) }
+                            )
+                            BackupActionButton(
+                                icon = Icons.Rounded.Description,
+                                title = stringResource(R.string.settings_export_md_title),
+                                subtitle = stringResource(R.string.settings_export_md_desc),
+                                onClick = { exportMarkdownLauncher.launch("zero_tasks_$dateStamp.md") }
+                            )
 
+                            BackupActionButton(
+                                icon = Icons.Rounded.Upload,
+                                title = stringResource(R.string.restore_previous_title),
+                                subtitle = stringResource(R.string.restore_previous_desc),
+                                onClick = onPreviewPreviousBackup
+                            )
+                            if (backupStatus != null && backupStatus !is BackupUiStatus.Preview) {
+                                val statusText = when (backupStatus) {
+                                    is BackupUiStatus.Preview, BackupUiStatus.Restoring -> stringResource(R.string.restore_working)
+                                    BackupUiStatus.NoRestorePoint -> stringResource(R.string.restore_previous_unavailable)
+                                    BackupUiStatus.ExportJsonSuccess -> stringResource(R.string.backup_export_json_ok)
+                                    BackupUiStatus.ExportMarkdownSuccess -> stringResource(R.string.backup_export_md_ok)
+                                    is BackupUiStatus.ImportSuccess -> stringResource(
+                                        R.string.backup_import_ok,
+                                        backupStatus.summary.foldersCount,
+                                        backupStatus.summary.tasksCount,
+                                        backupStatus.summary.tagsCount
+                                    )
+                                    BackupUiStatus.InvalidBackup -> stringResource(R.string.backup_invalid)
+                                    is BackupUiStatus.Error -> stringResource(R.string.backup_error, backupStatus.detail)
+                                }
+                                Text(
+                                    text = statusText,
+                                    style = tabular.dateCompact,
+                                    color = colors.accent,
+                                    modifier = Modifier.padding(top = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                    SettingsSectionCard(title = stringResource(R.string.settings_section_webdav)) {
+                        var urlDraft by remember(webDavConfig.serverUrl) { mutableStateOf(webDavConfig.serverUrl) }
+                        var userDraft by remember(webDavConfig.username) { mutableStateOf(webDavConfig.username) }
+                        var passDraft by remember(webDavConfig.password) { mutableStateOf(webDavConfig.password) }
+                        val draft = webDavConfig.copy(serverUrl = urlDraft, username = userDraft, password = passDraft)
+                        val isBusy = webDavStatus == WebDavUiStatus.Working
+
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = stringResource(R.string.settings_webdav_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary
+                            )
+                            WebDavInputField(
+                                value = urlDraft,
+                                placeholder = stringResource(R.string.settings_webdav_url_hint),
+                                onValueChange = {
+                                    urlDraft = it
+                                }
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                WebDavInputField(
+                                    value = userDraft,
+                                    placeholder = stringResource(R.string.settings_webdav_user_hint),
+                                    onValueChange = {
+                                        userDraft = it
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                WebDavInputField(
+                                    value = passDraft,
+                                    placeholder = stringResource(R.string.settings_webdav_pass_hint),
+                                    isPassword = true,
+                                    onValueChange = {
+                                        passDraft = it
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            TextButton(onClick = { onUpdateWebDavConfig(draft) }, enabled = draft != webDavConfig && !isBusy) {
+                                Text(stringResource(R.string.action_save))
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                WebDavActionChip(
+                                    icon = Icons.Rounded.Link,
+                                    label = stringResource(R.string.settings_webdav_test),
+                                    enabled = !isBusy && urlDraft.isNotBlank(),
+                                    onClick = {
+                                        haptics.reorderTick()
+                                        onTestWebDav(draft)
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                WebDavActionChip(
+                                    icon = Icons.Rounded.CloudUpload,
+                                    label = stringResource(R.string.settings_webdav_push),
+                                    enabled = !isBusy && draft == webDavConfig && urlDraft.isNotBlank(),
+                                    onClick = {
+                                        haptics.confirm()
+                                        onPushWebDav()
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                WebDavActionChip(
+                                    icon = Icons.Rounded.CloudDownload,
+                                    label = stringResource(R.string.settings_webdav_pull),
+                                    enabled = !isBusy && draft == webDavConfig && urlDraft.isNotBlank(),
+                                    onClick = {
+                                        haptics.confirm()
+                                        onPullWebDav()
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            if (webDavStatus != null) {
+                                val davText = when (webDavStatus) {
+                                    WebDavUiStatus.Working -> stringResource(R.string.webdav_status_working)
+                                    WebDavUiStatus.TestSuccess -> stringResource(R.string.webdav_status_test_ok)
+                                    WebDavUiStatus.PushSuccess -> stringResource(R.string.webdav_status_push_ok)
+                                    is WebDavUiStatus.PullSuccess -> stringResource(
+                                        R.string.backup_import_ok,
+                                        webDavStatus.summary.foldersCount,
+                                        webDavStatus.summary.tasksCount,
+                                        webDavStatus.summary.tagsCount
+                                    )
+                                    WebDavUiStatus.InvalidBackup -> stringResource(R.string.backup_invalid)
+                                    is WebDavUiStatus.Error -> stringResource(R.string.backup_error, webDavStatus.detail)
+                                }
+                                Text(
+                                    text = davText,
+                                    style = tabular.dateCompact,
+                                    color = when (webDavStatus) {
+                                        WebDavUiStatus.InvalidBackup, is WebDavUiStatus.Error -> colors.priorityUrgent
+                                        else -> colors.accent
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
@@ -1662,7 +1664,7 @@ private fun AiEngineSettingsCard(
     aiConfig: AiConfig,
     testStatus: AiTestStatus?,
     onUpdateConfig: (AiConfig) -> Unit,
-    onTestConnection: () -> Unit
+    onTestConnection: (AiConfig) -> Unit
 ) {
     val colors = ZeroTheme.colors
     val tabular = ZeroTheme.tabularTypography
@@ -1677,24 +1679,17 @@ private fun AiEngineSettingsCard(
     var reasoningDraft by remember(aiConfig.reasoningEffort) { mutableStateOf(aiConfig.reasoningEffort) }
     var showKey by remember { mutableStateOf(false) }
 
-    fun pushCurrentDraft(
-        providerOverride: AiProvider = aiConfig.provider,
-        reasoningOverride: AiReasoningEffort = reasoningDraft
-    ) {
-        onUpdateConfig(
-            AiConfig(
-                provider = providerOverride,
-                geminiApiKey = geminiKeyDraft,
-                geminiModel = geminiModelDraft.trim().ifBlank { AiConfig.DEFAULT_GEMINI_MODEL },
-                openAiApiKey = openAiKeyDraft,
-                openAiModel = openAiModelDraft.trim().ifBlank { AiConfig.DEFAULT_OPENAI_MODEL },
-                openAiBaseUrl = openAiBaseUrlDraft.trim().ifBlank { AiConfig.DEFAULT_OPENAI_BASE_URL },
-                customInstructions = customInstructionsDraft.trim(),
-                reasoningEffort = reasoningOverride
-            )
-        )
-    }
-
+    var providerDraft by remember(aiConfig.provider) { mutableStateOf(aiConfig.provider) }
+    val draft = AiConfig(
+        provider = providerDraft,
+        geminiApiKey = geminiKeyDraft.trim(),
+        geminiModel = geminiModelDraft.trim().ifBlank { AiConfig.DEFAULT_GEMINI_MODEL },
+        openAiApiKey = openAiKeyDraft.trim(),
+        openAiModel = openAiModelDraft.trim().ifBlank { AiConfig.DEFAULT_OPENAI_MODEL },
+        openAiBaseUrl = openAiBaseUrlDraft.trim().ifBlank { AiConfig.DEFAULT_OPENAI_BASE_URL },
+        customInstructions = customInstructionsDraft.trim(),
+        reasoningEffort = reasoningDraft
+    )
     SettingsSectionCard(title = stringResource(R.string.settings_section_ai)) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
@@ -1709,7 +1704,7 @@ private fun AiEngineSettingsCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 AiProvider.entries.forEach { provider ->
-                    val selected = aiConfig.provider == provider
+                    val selected = providerDraft == provider
                     val titleRes = when (provider) {
                         AiProvider.GEMINI -> R.string.ai_provider_gemini
                         AiProvider.OPENAI -> R.string.ai_provider_openai
@@ -1726,7 +1721,7 @@ private fun AiEngineSettingsCard(
                             )
                             .clickable {
                                 haptics.reorderTick()
-                                pushCurrentDraft(providerOverride = provider)
+                                providerDraft = provider
                             },
                         contentAlignment = Alignment.Center
                     ) {
@@ -1739,7 +1734,7 @@ private fun AiEngineSettingsCard(
                 }
             }
 
-            if (aiConfig.provider == AiProvider.GEMINI) {
+            if (providerDraft == AiProvider.GEMINI) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1751,7 +1746,6 @@ private fun AiEngineSettingsCard(
                         isPassword = !showKey,
                         onValueChange = {
                             geminiKeyDraft = it
-                            pushCurrentDraft()
                         },
                         modifier = Modifier.weight(1f)
                     )
@@ -1769,7 +1763,6 @@ private fun AiEngineSettingsCard(
                     placeholder = AiConfig.DEFAULT_GEMINI_MODEL,
                     onValueChange = {
                         geminiModelDraft = it
-                        pushCurrentDraft()
                     }
                 )
                 Row(
@@ -1788,7 +1781,6 @@ private fun AiEngineSettingsCard(
                                 )
                                 .clickable {
                                     geminiModelDraft = preset
-                                    pushCurrentDraft()
                                 }
                                 .padding(horizontal = 8.dp, vertical = 5.dp)
                         ) {
@@ -1812,7 +1804,6 @@ private fun AiEngineSettingsCard(
                         isPassword = !showKey,
                         onValueChange = {
                             openAiKeyDraft = it
-                            pushCurrentDraft()
                         },
                         modifier = Modifier.weight(1f)
                     )
@@ -1830,7 +1821,6 @@ private fun AiEngineSettingsCard(
                     placeholder = AiConfig.DEFAULT_OPENAI_MODEL,
                     onValueChange = {
                         openAiModelDraft = it
-                        pushCurrentDraft()
                     }
                 )
                 Row(
@@ -1851,7 +1841,6 @@ private fun AiEngineSettingsCard(
                                 )
                                 .clickable {
                                     openAiModelDraft = preset
-                                    pushCurrentDraft()
                                 }
                                 .padding(horizontal = 8.dp, vertical = 5.dp)
                         ) {
@@ -1868,7 +1857,6 @@ private fun AiEngineSettingsCard(
                     placeholder = AiConfig.DEFAULT_OPENAI_BASE_URL,
                     onValueChange = {
                         openAiBaseUrlDraft = it
-                        pushCurrentDraft()
                     }
                 )
             }
@@ -1903,7 +1891,6 @@ private fun AiEngineSettingsCard(
                                 .clickable {
                                     haptics.reorderTick()
                                     reasoningDraft = effort
-                                    pushCurrentDraft(reasoningOverride = effort)
                                 },
                             contentAlignment = Alignment.Center
                         ) {
@@ -1944,7 +1931,6 @@ private fun AiEngineSettingsCard(
                         value = customInstructionsDraft,
                         onValueChange = {
                             customInstructionsDraft = it
-                            pushCurrentDraft()
                         },
                         textStyle = MaterialTheme.typography.bodySmall.copy(color = colors.textPrimary),
                         cursorBrush = SolidColor(colors.accent),
@@ -1953,6 +1939,9 @@ private fun AiEngineSettingsCard(
                 }
             }
 
+            TextButton(onClick = { onUpdateConfig(draft) }, enabled = draft != aiConfig) {
+                Text(stringResource(R.string.action_save))
+            }
             val isBusy = testStatus == AiTestStatus.Working
             Row(
                 modifier = Modifier
@@ -1960,10 +1949,9 @@ private fun AiEngineSettingsCard(
                     .clip(ZeroSmallShape)
                     .background(colors.background)
                     .hairlineBorder(shape = ZeroSmallShape, color = colors.accent.copy(alpha = 0.55f))
-                    .clickable(enabled = !isBusy && aiConfig.isConfigured) {
+                    .clickable(enabled = !isBusy && draft.isConfigured) {
                         haptics.reorderTick()
-                        pushCurrentDraft()
-                        onTestConnection()
+                        onTestConnection(draft)
                     }
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1972,14 +1960,14 @@ private fun AiEngineSettingsCard(
                 Icon(
                     imageVector = Icons.Rounded.AutoAwesome,
                     contentDescription = null,
-                    tint = if (aiConfig.isConfigured) colors.accent else colors.textMuted,
+                    tint = if (draft.isConfigured) colors.accent else colors.textMuted,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = stringResource(R.string.settings_ai_test_btn),
                     style = MaterialTheme.typography.labelLarge,
-                    color = if (aiConfig.isConfigured) colors.accent else colors.textMuted
+                    color = if (draft.isConfigured) colors.accent else colors.textMuted
                 )
             }
 

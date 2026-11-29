@@ -1,5 +1,7 @@
 package com.zero.todo.feature.calendar
 
+import android.app.TimePickerDialog
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,7 +45,9 @@ internal fun CalendarPlanPicker(
         DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale)
     }
     val dateLabel = ZeroDateFormatter.formatMonthDayWeekday(date, locale)
-    val scheduleLabel = stringResource(R.string.plan_date_and_time, dateLabel, LocalTime.of(hour, 0).format(timeFormat))
+    val context = LocalContext.current
+    var minute by rememberSaveable(date, hour) { mutableStateOf(hour * 60) }
+    val scheduleLabel = stringResource(R.string.plan_date_and_time, dateLabel, LocalTime.of(minute / 60, minute % 60).format(timeFormat))
     var query by rememberSaveable { mutableStateOf("") }
     var confirmTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     val candidates = remember(allTasks, query) {
@@ -53,7 +57,7 @@ internal fun CalendarPlanPicker(
     }
 
     fun place(task: TaskItem) {
-        onSelect(task, date, hour * 60)
+        onSelect(task, date, minute)
         onDismiss()
     }
 
@@ -62,6 +66,10 @@ internal fun CalendarPlanPicker(
         title = { Text(stringResource(R.string.calendar_plan_slot, scheduleLabel)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = {
+                    TimePickerDialog(context, { _, h, m -> minute = h * 60 + m }, minute / 60, minute % 60,
+                        android.text.format.DateFormat.is24HourFormat(context)).show()
+                }) { Text(stringResource(R.string.detail_specific_time) + " · " + LocalTime.of(minute / 60, minute % 60).format(timeFormat)) }
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -77,7 +85,7 @@ internal fun CalendarPlanPicker(
                             TextButton(
                                 onClick = {
                                     if (task.plannedDate != null &&
-                                        (task.plannedDate != date.toString() || task.plannedStartMinute != hour * 60)
+                                        (task.plannedDate != date.toString() || task.plannedStartMinute != minute)
                                     ) {
                                         confirmTaskId = task.id
                                     } else {

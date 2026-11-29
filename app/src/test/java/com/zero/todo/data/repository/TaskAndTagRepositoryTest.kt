@@ -1,5 +1,6 @@
 package com.zero.todo.data.repository
 
+import com.zero.todo.widget.encode
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -49,6 +50,47 @@ class TaskAndTagRepositoryTest {
     @After
     fun tearDown() {
         database.close()
+    }
+
+    @Test
+    fun `trash confirmation covers hidden descendants and rejects stale scope`() = runBlocking {
+        val root = taskRepository.createTask("Project")
+        val child = taskRepository.createTask("Child", parentTaskId = root.id)
+        taskRepository.softDeleteTask(root.id)
+        assertEquals(setOf(root.id, child.id), taskRepository.trashTreeIds(root.id))
+        assertFalse(taskRepository.deleteConfirmedTree(root.id, setOf(root.id)))
+        taskRepository.restoreTask(root.id)
+        assertFalse(taskRepository.deleteConfirmedTree(root.id, setOf(root.id, child.id)))
+        taskRepository.softDeleteTask(root.id)
+        assertTrue(taskRepository.deleteConfirmedTree(root.id, setOf(root.id, child.id)))
+        assertTrue(taskRepository.trashTreeIds(root.id).isEmpty())
+    }
+
+    @Test
+    fun `widget undo reopens a standalone task only once`() = runBlocking {
+        val task = taskRepository.createTask("Read notes")
+        val (receipt, copies) = requireNotNull(taskRepository.completeWithReceipt(task.id))
+        assertTrue(copies.isEmpty())
+        assertTrue(taskRepository.undoCompletion(receipt))
+        assertFalse(taskRepository.undoCompletion(receipt))
+        assertFalse(requireNotNull(taskRepository.getTaskById(task.id)).isCompleted)
+    }
+
+    @Test
+    fun `widget undo restores an occurrence and removes only its unmodified copies`() = runBlocking {
+        val root = taskRepository.createTask("Repeat", recurrenceRule = "FREQ=DAILY")
+        taskRepository.createTask("Subtask", parentTaskId = root.id)
+        val (receipt, copies) = requireNotNull(taskRepository.completeWithReceipt(root.id))
+        assertEquals(receipt, com.zero.todo.widget.completionReceipt(receipt.encode()))
+        assertEquals(2, copies.size)
+        assertTrue(taskRepository.undoCompletion(receipt))
+        assertFalse(taskRepository.undoCompletion(receipt))
+        assertFalse(requireNotNull(taskRepository.getTaskById(root.id)).isCompleted)
+        assertTrue(copies.all { taskRepository.getTaskById(it.id) == null })
+        val (next, newCopies) = requireNotNull(taskRepository.completeWithReceipt(root.id))
+        taskRepository.createTask("User added child", parentTaskId = newCopies.first().id)
+        assertFalse(taskRepository.undoCompletion(next))
+        assertTrue(newCopies.all { taskRepository.getTaskById(it.id) != null })
     }
 
     @Test

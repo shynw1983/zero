@@ -222,7 +222,7 @@ fun MonolithThemeView(
                             modifier = Modifier
                                 .height(48.dp)
                                 .clip(ZeroCapsuleShape)
-                                .background(SignalOrange)
+                                .background(colors.accent)
                                 .clickable {
                                     haptics.confirm()
                                     onOpenTriage()
@@ -233,7 +233,7 @@ fun MonolithThemeView(
                             Text(
                                 text = stringResource(R.string.now_start_triage),
                                 style = MaterialTheme.typography.labelLarge,
-                                color = Color.White
+                                color = colors.onAccent
                             )
                         }
                     }
@@ -376,7 +376,7 @@ fun MonolithThemeView(
                             val caption = buildAnnotatedString {
                                 if (folderBadge != null) {
                                     if (!folderBadge.prefix.isNullOrBlank()) {
-                                        withStyle(SpanStyle(color = colors.textMuted.copy(alpha = 0.60f))) {
+                                        withStyle(SpanStyle(color = colors.textMuted)) {
                                             append(folderBadge.prefix)
                                         }
                                     }
@@ -390,11 +390,11 @@ fun MonolithThemeView(
                                 }
                                 if (effortLabel != null) {
                                     if (folderBadge != null || fallbackFolderName != null) {
-                                        withStyle(SpanStyle(color = colors.textMuted.copy(alpha = 0.80f))) {
+                                        withStyle(SpanStyle(color = colors.textMuted)) {
                                             append(" · ")
                                         }
                                     }
-                                    withStyle(SpanStyle(color = colors.textMuted.copy(alpha = 0.80f))) {
+                                    withStyle(SpanStyle(color = colors.textMuted)) {
                                         append(effortLabel)
                                     }
                                 }
@@ -456,7 +456,7 @@ fun MonolithThemeView(
                         Text(
                             text = activeTask.firstStep,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = SignalOrange.copy(alpha = 0.88f),
+                            color = colors.accent.copy(alpha = 0.88f),
                             textAlign = TextAlign.Center
                         )
                     }
@@ -483,7 +483,7 @@ fun MonolithThemeView(
                                     modifier = Modifier
                                         .fillMaxWidth(state.focusState.progress.coerceIn(0f, 1f))
                                         .height(2.dp)
-                                        .background(SignalOrange)
+                                        .background(colors.accent)
                                 )
                             }
 
@@ -493,7 +493,7 @@ fun MonolithThemeView(
                                         modifier = Modifier
                                             .height(44.dp)
                                             .clip(ZeroCapsuleShape)
-                                            .background(SignalOrange)
+                                            .background(colors.accent)
                                             .clickable {
                                                 haptics.confirm()
                                                 onContinueFocusToPomodoro()
@@ -504,7 +504,7 @@ fun MonolithThemeView(
                                         Text(
                                             text = stringResource(R.string.focus_btn_continue_pomodoro),
                                             style = MaterialTheme.typography.labelLarge,
-                                            color = Color.White
+                                            color = colors.onAccent
                                         )
                                     }
                                     Box(
@@ -521,7 +521,7 @@ fun MonolithThemeView(
                                         Icon(
                                             imageVector = Icons.Rounded.Check,
                                             contentDescription = stringResource(R.string.cd_complete_task),
-                                            tint = SignalOrange
+                                            tint = colors.accent
                                         )
                                     }
                                 }
@@ -554,8 +554,8 @@ fun MonolithThemeView(
                                         modifier = Modifier
                                             .size(48.dp)
                                             .clip(CircleShape)
-                                            .background(SignalOrange.copy(alpha = 0.22f))
-                                            .hairlineBorder(shape = CircleShape, color = SignalOrange)
+                                            .background(colors.accent.copy(alpha = 0.22f))
+                                            .hairlineBorder(shape = CircleShape, color = colors.accent)
                                             .clickable {
                                                 haptics.confirm()
                                                 if (isRunning) onPauseFocus() else onStartOrResumeFocus()
@@ -565,7 +565,7 @@ fun MonolithThemeView(
                                         Icon(
                                             imageVector = if (isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                             contentDescription = null,
-                                            tint = SignalOrange,
+                                            tint = colors.accent,
                                             modifier = Modifier.size(22.dp)
                                         )
                                     }
@@ -574,7 +574,7 @@ fun MonolithThemeView(
                                         modifier = Modifier
                                             .size(44.dp)
                                             .clip(CircleShape)
-                                            .background(SignalOrange)
+                                            .background(colors.accent)
                                             .clickable {
                                                 haptics.taskComplete()
                                                 onCompleteFocusedTask(activeTask)
@@ -584,7 +584,7 @@ fun MonolithThemeView(
                                         Icon(
                                             imageVector = Icons.Rounded.Check,
                                             contentDescription = stringResource(R.string.cd_complete_task),
-                                            tint = Color.White,
+                                            tint = colors.onAccent,
                                             modifier = Modifier.size(19.dp)
                                         )
                                     }
@@ -652,6 +652,7 @@ private fun MonolithBreathingAura(
     flowBoost: Float,
     modifier: Modifier = Modifier
 ) {
+    val colors = ZeroTheme.colors
     val infiniteTransition = rememberInfiniteTransition(label = "monolith_aura_breathe")
     val breathe by infiniteTransition.animateFloat(
         initialValue = 0f,
@@ -673,8 +674,8 @@ private fun MonolithBreathingAura(
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    SignalOrange.copy(alpha = alpha),
-                    SignalOrange.copy(alpha = alpha * 0.35f),
+                    colors.accent.copy(alpha = alpha),
+                    colors.accent.copy(alpha = alpha * 0.35f),
                     Color.Transparent
                 ),
                 center = center,
@@ -758,7 +759,7 @@ private fun MonolithTaskActionSheet(
                     Icon(
                         imageVector = Icons.Rounded.AutoAwesome,
                         contentDescription = stringResource(R.string.detail_ai_breakdown_btn),
-                        tint = SignalOrange,
+                        tint = colors.accent,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -796,10 +797,10 @@ private fun MonolithTaskActionSheet(
                             .weight(1f)
                             .height(44.dp)
                             .clip(ZeroSmallShape)
-                            .background(if (selected) SignalOrange.copy(alpha = 0.16f) else MonolithBlack)
+                            .background(if (selected) colors.accent.copy(alpha = 0.16f) else MonolithBlack)
                             .hairlineBorder(
                                 shape = ZeroSmallShape,
-                                color = if (selected) SignalOrange else Color(0xFF27272A)
+                                color = if (selected) colors.accent else Color(0xFF27272A)
                             )
                             .clickable {
                                 haptics.reorderTick()
@@ -811,7 +812,7 @@ private fun MonolithTaskActionSheet(
                             text = "${stringResource(tier.durationRes)} · ${stringResource(tier.labelRes)}",
                             style = tabular.dateCompact,
                             textAlign = TextAlign.Center,
-                            color = if (selected) SignalOrange else colors.textSecondary
+                            color = if (selected) colors.accent else colors.textSecondary
                         )
                     }
                 }
@@ -834,13 +835,13 @@ private fun MonolithTaskActionSheet(
                     Icon(
                         imageVector = Icons.Rounded.AutoAwesome,
                         contentDescription = null,
-                        tint = SignalOrange,
+                        tint = colors.accent,
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
                         text = stringResource(R.string.now_first_step_label),
                         style = MaterialTheme.typography.labelMedium,
-                        color = SignalOrange
+                        color = colors.accent
                     )
                 }
 
@@ -862,7 +863,7 @@ private fun MonolithTaskActionSheet(
                         Icon(
                             imageVector = Icons.Rounded.Check,
                             contentDescription = null,
-                            tint = SignalOrange,
+                            tint = colors.accent,
                             modifier = Modifier.size(15.dp)
                         )
                         Text(
@@ -900,7 +901,7 @@ private fun MonolithTaskActionSheet(
                             onValueChange = { firstStepDraft = it },
                             singleLine = true,
                             textStyle = MaterialTheme.typography.bodySmall.copy(color = colors.textPrimary),
-                            cursorBrush = SolidColor(SignalOrange),
+                            cursorBrush = SolidColor(colors.accent),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                             keyboardActions = KeyboardActions(
                                 onDone = {
@@ -916,7 +917,7 @@ private fun MonolithTaskActionSheet(
                             modifier = Modifier
                                 .size(32.dp)
                                 .clip(CircleShape)
-                                .background(SignalOrange)
+                                .background(colors.accent)
                                 .clickable {
                                     haptics.confirm()
                                     onUpdateFirstStep(firstStepDraft)
@@ -926,7 +927,7 @@ private fun MonolithTaskActionSheet(
                             Icon(
                                 imageVector = Icons.Rounded.Check,
                                 contentDescription = stringResource(R.string.action_save),
-                                tint = Color.White,
+                                tint = colors.onAccent,
                                 modifier = Modifier.size(15.dp)
                             )
                         }
@@ -974,8 +975,8 @@ private fun MonolithTaskActionSheet(
                     modifier = Modifier
                         .height(48.dp)
                         .clip(ZeroCapsuleShape)
-                        .background(SignalOrange.copy(alpha = 0.14f))
-                        .hairlineBorder(shape = ZeroCapsuleShape, color = SignalOrange.copy(alpha = 0.7f))
+                        .background(colors.accent.copy(alpha = 0.14f))
+                        .hairlineBorder(shape = ZeroCapsuleShape, color = colors.accent.copy(alpha = 0.7f))
                         .clickable {
                             haptics.confirm()
                             onStartTwoMin()
@@ -986,7 +987,7 @@ private fun MonolithTaskActionSheet(
                     Text(
                         text = stringResource(R.string.detail_start_2min),
                         style = MaterialTheme.typography.labelLarge,
-                        color = SignalOrange
+                        color = colors.accent
                     )
                 }
 
@@ -995,7 +996,7 @@ private fun MonolithTaskActionSheet(
                         .weight(1f)
                         .height(48.dp)
                         .clip(ZeroCapsuleShape)
-                        .background(SignalOrange)
+                        .background(colors.accent)
                         .clickable {
                             haptics.taskComplete()
                             onComplete()
@@ -1009,13 +1010,13 @@ private fun MonolithTaskActionSheet(
                         Icon(
                             imageVector = Icons.Rounded.Check,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = colors.onAccent,
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
                             text = stringResource(R.string.cd_complete_task),
                             style = MaterialTheme.typography.labelLarge,
-                            color = Color.White
+                            color = colors.onAccent
                         )
                     }
                 }

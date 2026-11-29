@@ -1,5 +1,7 @@
 package com.zero.todo.feature.folder
 
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.input.key.*
 import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -172,8 +174,10 @@ internal fun SidebarTreeGrip(
     tint: Color,
     optionsLabel: String,
     onOpenMenu: () -> Unit,
+    moveActions: List<CustomAccessibilityAction> = emptyList(),
     onDrop: () -> Unit
 ) {
+    val resources = androidx.compose.ui.platform.LocalContext.current.resources
     val pin = LocalPinnableContainer.current
     val currentLabel by rememberUpdatedState(label)
     val currentPin by rememberUpdatedState(pin)
@@ -184,6 +188,17 @@ internal fun SidebarTreeGrip(
             .width(48.dp)
             .height(44.dp)
             .clip(ZeroSmallShape)
+            .semantics { customActions = moveActions }
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown || !event.isAltPressed) return@onPreviewKeyEvent false
+                val labelRes = when (event.key) {
+                    Key.DirectionUp -> R.string.tree_up
+                    Key.DirectionDown -> R.string.tree_down
+                    Key.DirectionRight -> R.string.tree_move
+                    else -> return@onPreviewKeyEvent false
+                }
+                moveActions.firstOrNull { it.label == resources.getString(labelRes) }?.action?.invoke() == true
+            }
             .onGloballyPositioned { coordinates = it }
             .pointerInput(drag, tree, id) {
                 try {

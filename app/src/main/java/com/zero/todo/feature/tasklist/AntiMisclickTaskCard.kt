@@ -1,5 +1,9 @@
 package com.zero.todo.feature.tasklist
 
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -362,11 +366,22 @@ fun AntiMisclickTaskCard(
                 .then(swipeModifier),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val completeLabel = stringResource(if (task.isCompleted) R.string.cd_reopen_task else R.string.cd_complete_task)
             // ZONE 1: Left 48.dp Complete Action Zone (0.3s short press with radial fill)
             Box(
                 modifier = Modifier
                     .width(ZeroDimens.CompleteHitboxWidth)
                     .height(56.dp)
+                    .semantics {
+                        role = Role.Checkbox
+                        toggleableState = ToggleableState(task.isCompleted)
+                        onClick(label = completeLabel) {
+                            if (scrollingLocked || reorderInProgress) false else {
+                                toggleCompleteCallback(currentTask)
+                                true
+                            }
+                        }
+                    }
                     .pointerInput(task.id) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false)

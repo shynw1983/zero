@@ -1,5 +1,7 @@
 package com.zero.todo.feature.tasklist
 
+import androidx.compose.material3.*
+import androidx.compose.material.icons.rounded.Add
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -111,6 +113,7 @@ fun QuickInputCapsule(
     onVoiceInputRecognized: (String) -> Unit,
     aiConfigured: Boolean = false,
     onOpenAiCapture: (initialText: String, autoLaunchCamera: Boolean, autoAnalyze: Boolean) -> Unit = { _, _, _ -> },
+    onOpenAiImage: (String, String) -> Unit = { _, _ -> },
     currentDate: LocalDate = LocalDate.now(),
     plannedDate: LocalDate? = null,
     onPlanDateChange: (LocalDate?) -> Unit = {},
@@ -132,6 +135,10 @@ fun QuickInputCapsule(
     var showDatePickerDialog by remember { mutableStateOf(false) }
     var voiceStatusNotice by remember { mutableStateOf<String?>(null) }
 
+    var captureMenu by remember { mutableStateOf(false) }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) onOpenAiImage(text, uri.toString())
+    }
     fun setPlanDate(date: LocalDate?) {
         onPlanDateChange(date)
         focusRequester.requestFocus()
@@ -291,39 +298,37 @@ fun QuickInputCapsule(
                     onClick = { focusRequester.requestFocus() },
                     onLongClick = { launchVoiceInput() }
                 )
-                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .padding(horizontal = 6.dp, vertical = 2.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Continuous Entry Mode indicator toggle
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(ZeroSmallShape)
-                        .background(if (continuousEntryEnabled) colors.accentSubtle else colors.surface)
-                        .hairlineBorder(
-                            shape = ZeroSmallShape,
-                            color = if (continuousEntryEnabled) colors.accent else colors.hairlineBorder
-                        )
-                        .clickable {
-                            haptics.reorderTick()
-                            onToggleContinuousEntry()
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AllInclusive,
-                        contentDescription = stringResource(
-                            if (continuousEntryEnabled) R.string.cd_continuous_on else R.string.cd_continuous_off
-                        ),
-                        tint = if (continuousEntryEnabled) colors.accent else colors.textMuted,
-                        modifier = Modifier.size(15.dp)
-                    )
+                Box {
+                    IconButton(onClick = { captureMenu = true }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Rounded.Add, stringResource(R.string.more_options), tint = colors.accent)
+                    }
+                    DropdownMenu(expanded = captureMenu, onDismissRequest = { captureMenu = false }) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.ai_capture_camera_btn)) }, onClick = {
+                            captureMenu = false
+                            onOpenAiCapture(text, true, false)
+                        })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.ai_capture_gallery_btn)) }, onClick = {
+                            captureMenu = false
+                            if (aiConfigured) gallery.launch("image/*") else onOpenAiCapture(text, false, false)
+                        })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.ai_capture_title)) }, onClick = {
+                            captureMenu = false
+                            onOpenAiCapture(text, false, false)
+                        })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.quick_ai_voice)) }, onClick = {
+                            captureMenu = false
+                            launchAiVoiceInput()
+                        })
+                        DropdownMenuItem(text = { Text(stringResource(if (continuousEntryEnabled) R.string.cd_continuous_on else R.string.cd_continuous_off)) },
+                            onClick = { captureMenu = false; onToggleContinuousEntry() })
+                    }
                 }
-
-                Spacer(modifier = Modifier.width(10.dp))
 
                 // Quick Input Field
                 Box(
@@ -360,62 +365,11 @@ fun QuickInputCapsule(
 
                 Spacer(modifier = Modifier.width(6.dp))
 
-                // AI Camera OCR + AI Quick Capture (tap = open dialog, long-press = voice to AI summarize)
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(ZeroCapsuleShape)
-                        .background(colors.surface)
-                        .hairlineBorder(shape = ZeroCapsuleShape)
-                        .clickable {
-                            haptics.reorderTick()
-                            onOpenAiCapture(text, true, false)
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PhotoCamera,
-                        contentDescription = stringResource(R.string.ai_capture_camera_btn),
-                        tint = if (aiConfigured) colors.textSecondary else colors.textMuted,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(6.dp))
-
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(ZeroCapsuleShape)
-                        .background(if (aiConfigured) colors.accentSubtle else colors.surface)
-                        .hairlineBorder(
-                            shape = ZeroCapsuleShape,
-                            color = if (aiConfigured) colors.accent.copy(alpha = 0.55f) else colors.hairlineBorder
-                        )
-                        .combinedClickable(
-                            onClick = {
-                                haptics.reorderTick()
-                                onOpenAiCapture(text, false, false)
-                            },
-                            onLongClick = { launchAiVoiceInput() }
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
-                        contentDescription = stringResource(R.string.ai_capture_title),
-                        tint = if (aiConfigured) colors.accent else colors.textMuted,
-                        modifier = Modifier.size(15.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(6.dp))
-
                 // Voice-to-Task button (tap or long-press) & Send button
                 if (text.isBlank()) {
                     Box(
                         modifier = Modifier
-                            .size(32.dp)
+                            .size(48.dp)
                             .clip(ZeroCapsuleShape)
                             .background(colors.surface)
                             .hairlineBorder(shape = ZeroCapsuleShape)
@@ -435,7 +389,7 @@ fun QuickInputCapsule(
                 } else {
                     Box(
                         modifier = Modifier
-                            .size(32.dp)
+                            .size(48.dp)
                             .clip(ZeroCapsuleShape)
                             .background(colors.accent)
                             .clickable { performSubmit() },

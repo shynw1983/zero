@@ -323,7 +323,7 @@
     <string name="triage_action_today">今日やる</string>
     <string name="triage_action_tomorrow">明日やる</string>
     <string name="triage_action_let_go">手放す</string>
-    <string name="triage_gesture_hint">上で今日やる · 右で明日やる · 左で手放す</string>
+    <string name="triage_gesture_hint">上で今日・右で明日・左で今回はスキップ</string>
     <string name="triage_reason_unfiled">未分類</string>
     <string name="triage_reason_overdue">期限切れ · %1$s</string>
     <string name="triage_action_skip">今回はスキップ</string>
@@ -563,7 +563,7 @@
 
     <!-- v2.13.0: ATLAS 3D Googleマップ・クエストテーマ -->
     <string name="execute_theme_atlas_title">ATLAS · 3D クエストマップ</string>
-    <string name="execute_theme_atlas_desc">Google 3D建築マップ上に現在地・方位コーン・場所タスク・ジオフェンスリングとルートを表示。</string>
+    <string name="execute_theme_atlas_desc">地図上で場所タスク・ジオフェンス・経路を確認</string>
     <string name="atlas_gps_need_perm">位置情報オフ</string>
     <string name="atlas_grant_gps">許可する</string>
     <string name="atlas_brand">ATLAS</string>
@@ -734,4 +734,30 @@
     <string name="calendar_move_plan_body">「%1$s」の予定を %2$s に移動します。</string>
     <string name="share_inbox_saved">受信箱に保存しました</string>
     <string name="share_inbox_open">開く</string>
+    <string name="trash_delete_scope">「%1$s」と配下のサブタスク %2$d 件を完全に削除しますか？</string>
+    <string name="focus_switch_prompt">この集中セッションを終了してタイマーを切り替えますか？</string>
+    <string name="focus_keep">今のセッションを続ける</string>
+    <string name="focus_switch">終了して切り替える</string>
+    <string name="review_single">期限切れの単独タスク</string>
+    <string name="more_options">その他の操作</string>
+    <string name="detail_options">タスク設定</string>
+    <string name="detail_add_content">内容を追加</string>
+    <string name="deadline">期限</string>
+    <string name="now_monolith">NOW · 余白集中</string>
+    <string name="list_filter">絞り込み</string>
+    <string name="list_select">タスクを選択</string>
+    <string name="settings_appearance">外観と言語</string>
+    <string name="settings_interaction">タスクと操作</string>
+    <string name="settings_places">通知と場所</string>
+    <string name="settings_data">データとバックアップ</string>
+    <string name="tree_up">上へ移動</string>
+    <string name="tree_down">下へ移動</string>
+    <string name="tree_move">移動先を選ぶ</string>
+    <string name="map_route_with">%1$sでナビ</string>
+    <string name="map_display">地図表示</string>
+    <string name="map_region_active">%1$s · 中国本土で自動切替</string>
+    <string name="map_web_fallback">高徳地図のウェブ版で目的地を開きます</string>
+    <string name="map_system_fallback">利用可能な地図アプリで目的地を開きます</string>
+    <string name="widget_undo_completion">完了しました · 元に戻す</string>
+    <string name="quick_ai_voice">AI で音声からタスクを抽出</string>
 </resources>

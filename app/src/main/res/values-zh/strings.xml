@@ -323,7 +323,7 @@
     <string name="triage_action_today">今天做</string>
     <string name="triage_action_tomorrow">明天做</string>
     <string name="triage_action_let_go">放弃</string>
-    <string name="triage_gesture_hint">上滑今天做 · 右滑明天做 · 左滑放弃</string>
+    <string name="triage_gesture_hint">上滑今天做 · 右滑明天做 · 左滑本轮跳过</string>
     <string name="triage_reason_unfiled">待归类</string>
     <string name="triage_reason_overdue">已逾期 · %1$s</string>
     <string name="triage_action_skip">本轮跳过</string>
@@ -563,7 +563,7 @@
 
     <!-- v2.13.0: ATLAS 3D 谷歌任务地图主题 -->
     <string name="execute_theme_atlas_title">ATLAS · 3D 任务地图</string>
-    <string name="execute_theme_atlas_desc">谷歌 3D 立体建筑地图，实时显示朝向光锥、多据点任务信标、围栏光圈与一键导航。</string>
+    <string name="execute_theme_atlas_desc">在地图上查看地点任务、地理围栏和路线</string>
     <string name="atlas_gps_need_perm">未开启定位</string>
     <string name="atlas_grant_gps">去开启</string>
     <string name="atlas_brand">ATLAS</string>
@@ -734,4 +734,30 @@
     <string name="calendar_move_plan_body">把「%1$s」安排到 %2$s。</string>
     <string name="share_inbox_saved">已存入收件箱</string>
     <string name="share_inbox_open">打开</string>
+    <string name="trash_delete_scope">永久删除“%1$s”及其 %2$d 个子任务？</string>
+    <string name="focus_switch_prompt">结束当前专注并切换计时模式？</string>
+    <string name="focus_keep">继续当前专注</string>
+    <string name="focus_switch">结束并切换</string>
+    <string name="review_single">逾期的独立任务</string>
+    <string name="more_options">更多选项</string>
+    <string name="detail_options">任务设置</string>
+    <string name="detail_add_content">添加内容</string>
+    <string name="deadline">截止日期</string>
+    <string name="now_monolith">NOW · 留白专注</string>
+    <string name="list_filter">筛选</string>
+    <string name="list_select">多选任务</string>
+    <string name="settings_appearance">外观与语言</string>
+    <string name="settings_interaction">任务与交互</string>
+    <string name="settings_places">通知与地点</string>
+    <string name="settings_data">数据与备份</string>
+    <string name="tree_up">上移</string>
+    <string name="tree_down">下移</string>
+    <string name="tree_move">移入…</string>
+    <string name="map_route_with">%1$s导航</string>
+    <string name="map_display">地图显示</string>
+    <string name="map_region_active">%1$s · 大陆自动切换</string>
+    <string name="map_web_fallback">正在高德网页版打开目的地</string>
+    <string name="map_system_fallback">正在使用系统地图打开目的地</string>
+    <string name="widget_undo_completion">已完成 · 撤销</string>
+    <string name="quick_ai_voice">用 AI 从语音提取任务</string>
 </resources>

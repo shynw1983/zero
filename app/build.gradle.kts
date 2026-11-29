@@ -16,8 +16,8 @@ android {
         applicationId = "com.zero.todo"
         minSdk = 26
         targetSdk = 35
-        versionCode = 67
-        versionName = "2.22.1"
+        versionCode = 68
+        versionName = "2.23.0"
 
         if (providers.gradleProperty("zeroArm64Only").orNull == "true") {
             ndk.abiFilters.add("arm64-v8a")
@@ -118,6 +118,7 @@ dependencies {
 
     // Jetpack Glance (Home Screen Widgets)
     implementation(libs.androidx.glance.appwidget)
+    implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.glance.material3)
 
     // Location & Geofencing (with LocationManager fallback on non-GMS devices)

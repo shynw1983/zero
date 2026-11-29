@@ -1,5 +1,12 @@
 package com.zero.todo.feature.trash
 
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.material3.*
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -48,12 +55,13 @@ import com.zero.todo.domain.model.TaskItem
 @Composable
 fun TrashPane(
     deletedTasks: List<TaskItem>,
+    trashTreeIds: suspend (String) -> Set<String>,
     showDrawerButton: Boolean,
     showTreeToggleButton: Boolean,
     onOpenDrawer: () -> Unit,
     onToggleTreePanel: () -> Unit,
     onRestoreTask: (String) -> Unit,
-    onPermanentlyDeleteTask: (String) -> Unit,
+    onPermanentlyDeleteTask: suspend (String, Set<String>) -> Boolean,
     onEmptyTrash: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -61,6 +69,41 @@ fun TrashPane(
     val tabular = ZeroTheme.tabularTypography
     val haptics = rememberZeroHaptics()
     var showEmptyConfirm by remember { mutableStateOf(false) }
+
+    var menuId by remember { mutableStateOf<String?>(null) }
+    var deleteId by remember { mutableStateOf<String?>(null) }
+    deletedTasks.firstOrNull { it.id == deleteId }?.let { target ->
+        var affected by remember(target.id) { mutableStateOf<Set<String>?>(null) }
+        var saving by remember(target.id) { mutableStateOf(false) }
+        val scope = rememberCoroutineScope()
+        LaunchedEffect(target.id) { affected = trashTreeIds(target.id) }
+        val cancelFocus = remember { FocusRequester() }
+        AlertDialog(
+            onDismissRequest = { if (!saving) deleteId = null },
+            title = { Text(stringResource(R.string.action_delete_forever)) },
+            text = { affected?.let { Text(stringResource(R.string.trash_delete_scope, target.title, (it.size - 1).coerceAtLeast(0))) } },
+            dismissButton = {
+                TextButton(enabled = !saving, onClick = { deleteId = null }, modifier = Modifier.focusRequester(cancelFocus)) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+                LaunchedEffect(target.id) { cancelFocus.requestFocus() }
+            },
+            confirmButton = {
+                TextButton(enabled = !saving && !affected.isNullOrEmpty(), onClick = {
+                    val ids = affected ?: return@TextButton
+                    saving = true
+                    scope.launch {
+                        try {
+                            if (onPermanentlyDeleteTask(target.id, ids)) deleteId = null
+                            else affected = trashTreeIds(target.id)
+                        } finally { saving = false }
+                    }
+                }) {
+                    Text(stringResource(R.string.action_delete_forever), color = colors.priorityUrgent)
+                }
+            }
+        )
+    }
 
     Column(
         modifier = modifier
@@ -205,19 +248,16 @@ fun TrashPane(
                                 )
                             }
                         }
-                        IconButton(
-                            onClick = {
-                                haptics.confirm()
-                                onPermanentlyDeleteTask(task.id)
-                            },
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.DeleteForever,
-                                contentDescription = stringResource(R.string.action_delete_forever),
-                                tint = colors.textMuted,
-                                modifier = Modifier.size(17.dp)
-                            )
+                        Box {
+                            IconButton(onClick = { menuId = task.id }, modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.Rounded.MoreHoriz, stringResource(R.string.more_options))
+                            }
+                            DropdownMenu(expanded = menuId == task.id, onDismissRequest = { menuId = null }) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.action_delete_forever)) }, onClick = {
+                                    menuId = null
+                                    deleteId = task.id
+                                })
+                            }
                         }
                     }
                 }

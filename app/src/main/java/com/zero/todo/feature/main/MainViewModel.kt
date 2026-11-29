@@ -1,5 +1,6 @@
 package com.zero.todo.feature.main
 
+import com.zero.todo.domain.model.applyTaskSort
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -118,6 +119,7 @@ data class MainUiState(
     val todayCompletedCount: Int = 0,
     val weeklyFocusMinutes: Int = 0,
     val savedVaultFilter: String? = null,
+    val activeVaultFilter: String? = null,
     val runwayQueue: List<TaskItem> = emptyList(),
     val focusedRunwayTaskId: String? = null,
     val triageQueue: List<TaskItem> = emptyList(),
@@ -857,38 +859,6 @@ class MainViewModel @Inject constructor(
         )
     }
 
-    private fun applyTaskSort(tasks: List<TaskItem>, sortMode: TaskSortMode): List<TaskItem> {
-        if (sortMode == TaskSortMode.MANUAL) return tasks
-        return when (sortMode) {
-            TaskSortMode.MANUAL -> tasks
-            TaskSortMode.DUE_DATE -> tasks.sortedWith(
-                compareBy<TaskItem>(
-                    { it.isCompleted },
-                    { it.dueDate == null },
-                    { it.dueDate ?: Long.MAX_VALUE },
-                    { it.priority.value },
-                    { it.sortOrder }
-                )
-            )
-            TaskSortMode.PRIORITY -> tasks.sortedWith(
-                compareBy<TaskItem>(
-                    { it.isCompleted },
-                    { it.priority.value },
-                    { it.dueDate == null },
-                    { it.dueDate ?: Long.MAX_VALUE },
-                    { it.sortOrder }
-                )
-            )
-            TaskSortMode.CREATED_DESC -> tasks.sortedWith(
-                compareBy<TaskItem>({ it.isCompleted })
-                    .thenByDescending { it.createdAt }
-            )
-            TaskSortMode.PROJECT_START_MONTH -> tasks.sortedWith(
-                compareByDescending<TaskItem> { it.rootProjectStartMonth }
-            )
-        }
-    }
-
     fun handleWidgetLaunch(destinationKey: String?, taskId: String?, launchQuickInput: Boolean) {
         if (!destinationKey.isNullOrBlank()) {
             selectDestination(NavigationDestination.fromStorageKey(destinationKey))
@@ -1384,8 +1354,7 @@ class MainViewModel @Inject constructor(
         webDavStatusFlow.value = null
     }
 
-    fun testWebDavConnection() {
-        val config = userPreferencesRepository.preferences.value.webDavConfig
+    fun testWebDavConnection(config: WebDavConfig = userPreferencesRepository.preferences.value.webDavConfig) {
         webDavStatusFlow.value = WebDavUiStatus.Working
         viewModelScope.launch {
             webDavSyncManager.testConnection(config)
@@ -1985,11 +1954,12 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    fun permanentlyDeleteTask(taskId: String) {
-        viewModelScope.launch {
-            reminderScheduler.cancelTaskReminder(taskId)
-            taskRepository.permanentlyDeleteTask(taskId)
-        }
+    suspend fun trashTreeIds(taskId: String) = taskRepository.trashTreeIds(taskId)
+
+    suspend fun permanentlyDeleteTask(taskId: String, expectedIds: Set<String>): Boolean {
+        if (!taskRepository.deleteConfirmedTree(taskId, expectedIds)) return false
+        expectedIds.forEach(reminderScheduler::cancelTaskReminder)
+        return true
     }
 
     fun emptyTrash() {
@@ -2195,8 +2165,7 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    fun testAiConnection() {
-        val cfg = userPreferencesRepository.preferences.value.aiConfig
+    fun testAiConnection(cfg: AiConfig = userPreferencesRepository.preferences.value.aiConfig) {
         _aiTestStatus.value = AiTestStatus.Working
         viewModelScope.launch {
             val result = aiEngine.testConnection(cfg)

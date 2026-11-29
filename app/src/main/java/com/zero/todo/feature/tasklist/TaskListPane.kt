@@ -1,5 +1,9 @@
 package com.zero.todo.feature.tasklist
 
+import com.zero.todo.domain.model.applyTaskSort
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material3.*
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -112,6 +116,8 @@ fun TaskListPane(
     tagPathById: Map<String, String> = emptyMap(),
     folderTree: List<com.zero.todo.domain.model.FolderNode> = emptyList(),
     folderPaths: Map<String, String> = emptyMap(),
+    activeFilter: String? = null,
+    onChangeFilter: (String?) -> Unit = {},
     savedFilter: String? = null,
     onSaveFilter: (String) -> Unit = {},
     onBatchMove: suspend (List<String>, String?) -> Unit = { _, _ -> },
@@ -162,6 +168,7 @@ fun TaskListPane(
     onVoiceInputRecognized: (String) -> Unit,
     aiConfigured: Boolean = false,
     onOpenAiCapture: (initialText: String, autoLaunchCamera: Boolean, autoAnalyze: Boolean) -> Unit = { _, _, _ -> },
+    onOpenAiImage: (String, String) -> Unit = { _, _ -> },
     onUndo: (UndoBannerState) -> Unit,
     onUndoTimeout: (Long) -> Unit,
     modifier: Modifier = Modifier
@@ -178,17 +185,28 @@ fun TaskListPane(
     var dragScrollDistance by remember { mutableFloatStateOf(0f) }
     var dragTargets by remember { mutableStateOf<TaskDragTargets?>(null) }
     var draggedItemPin by remember { mutableStateOf<PinnableContainer.PinnedHandle?>(null) }
-    var showCompletedSection by rememberSaveable { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
     var showBatch by rememberSaveable { mutableStateOf(false) }
-    var openSavedFilter by rememberSaveable { mutableStateOf(false) }
+    var showFilter by rememberSaveable { mutableStateOf(false) }
+    var more by remember { mutableStateOf(false) }
+    val filter = remember(activeFilter) { VaultFilter.decode(activeFilter) }
+    var showCompletedSection by rememberSaveable(selectedDestination.toStorageKey(), filter?.status) {
+        mutableStateOf(filter?.status == FilterStatus.COMPLETE)
+    }
+    val schedule = remember(scheduleNowMillis) { TaskSchedule(scheduleNowMillis) }
+    val visibleTasks = remember(tasks, allActiveTasks, filter, allTags, schedule, searchQuery, isSearchOpen, taskSortMode) {
+        if (filter == null) tasks else {
+            val source = if (filter.currentListOnly || (isSearchOpen && searchQuery.isNotBlank())) tasks else applyTaskSort(allActiveTasks, taskSortMode)
+            filter.matching(source, schedule, allTags.mapTo(hashSetOf()) { it.id })
+        }
+    }
     var showWeekReview by rememberSaveable { mutableStateOf(false) }
     var editingProjectMonthId by rememberSaveable(selectedDestination.toStorageKey()) { mutableStateOf<String?>(null) }
     val onEditProjectMonth: ((TaskItem) -> Unit)? = if (selectedDestination.showsProjectStartMonths) {
         { task -> editingProjectMonthId = task.id }
     } else null
     val projectMonthTask = editingProjectMonthId?.let { id ->
-        tasks.firstOrNull { it.id == id && it.rootProjectStartMonth != null }
+        visibleTasks.firstOrNull { it.id == id && it.rootProjectStartMonth != null }
     }
     projectMonthTask?.let { task ->
         TaskProjectMonthDialog(
@@ -201,30 +219,14 @@ fun TaskListPane(
             onDismiss = { editingProjectMonthId = null }
         )
     }
-    if (showBatch) {
-        VaultBatchDialog(
-            scheduleNowMillis = scheduleNowMillis,
-            listTasks = tasks,
-            allTasks = allActiveTasks,
-            tags = allTags,
-            tagPaths = tagPathById,
-            folderTree = folderTree,
-            folderPaths = folderPaths,
-            savedFilter = savedFilter,
-            openSavedFilter = openSavedFilter,
-            onSaveFilter = onSaveFilter,
-            onMove = onBatchMove,
-            onAddTag = onBatchTag,
-            onReschedule = onBatchReschedule,
-            onOpenTask = onSelectTask,
-            onDismiss = { showBatch = false }
-        )
+    if (showFilter) {
+        VaultFilterDialog(filter, allTags, tagPathById, savedFilter, onSaveFilter,
+            onApply = { onChangeFilter(it); showFilter = false }, onDismiss = { showFilter = false })
     }
     if (showWeekReview) {
         WeeklyReviewDialog(
             scheduleNowMillis = scheduleNowMillis,
             allTasks = allActiveTasks,
-            folderPaths = folderPaths,
             focusMinutes = weeklyFocusMinutes,
             onOpenTask = onSelectTask,
             onDismiss = { showWeekReview = false }
@@ -237,11 +239,10 @@ fun TaskListPane(
         }
     }
 
-    val schedule = remember(scheduleNowMillis) { TaskSchedule(scheduleNowMillis) }
-    val showOverdueSplit = selectedDestination == NavigationDestination.Today &&
+    val showOverdueSplit = filter == null && selectedDestination == NavigationDestination.Today &&
         (!isSearchOpen || searchQuery.isBlank())
 
-    val activeTasks = remember(tasks) { tasks.filterNot { it.isCompleted } }
+    val activeTasks = remember(visibleTasks) { visibleTasks.filterNot { it.isCompleted } }
     val overdueTasks = remember(activeTasks, showOverdueSplit, schedule) {
         if (showOverdueSplit) {
             activeTasks.filter(schedule::isOverdue)
@@ -256,11 +257,11 @@ fun TaskListPane(
             activeTasks
         }
     }
-    val completedTasks = remember(tasks) { tasks.filter { it.isCompleted } }
+    val completedTasks = remember(visibleTasks) { visibleTasks.filter { it.isCompleted } }
     val incompleteCount = activeTasks.size
     val allById = remember(allActiveTasks) { allActiveTasks.associateBy { it.id } }
     val filtering = isSearchOpen && searchQuery.isNotBlank()
-    val hierarchical = !filtering && selectedDestination.showsTaskHierarchy
+    val hierarchical = filter == null && !filtering && selectedDestination.showsTaskHierarchy
     val reorderEnabled = hierarchical && taskSortMode == TaskSortMode.MANUAL
 
     val overdueRows = remember(overdueTasks, allById) { buildTaskListRows(overdueTasks, allById, false) }
@@ -327,188 +328,71 @@ fun TaskListPane(
                     .hairlineDividerBottom()
                     .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(38.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (showDrawerButton) {
-                        IconButton(
-                            onClick = onOpenDrawer,
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Menu,
-                                contentDescription = stringResource(R.string.cd_open_drawer),
-                                tint = colors.textPrimary,
-                                modifier = Modifier.size(19.dp)
-                            )
+                BoxWithConstraints {
+                    val wide = maxWidth >= 520.dp
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        if (showDrawerButton || showTreeToggleButton) {
+                            IconButton(onClick = if (showDrawerButton) onOpenDrawer else onToggleTreePanel) {
+                                Icon(Icons.Rounded.Menu, stringResource(R.string.cd_open_drawer))
+                            }
                         }
-                        Spacer(modifier = Modifier.width(4.dp))
-                    } else if (showTreeToggleButton) {
-                        IconButton(
-                            onClick = onToggleTreePanel,
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ViewSidebar,
-                                contentDescription = stringResource(R.string.cd_toggle_tree_panel),
-                                tint = colors.textSecondary,
-                                modifier = Modifier.size(19.dp)
-                            )
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(title, modifier = Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleLarge,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(incompleteCount.toString().padStart(2, '0'), style = tabular.counter, color = colors.textSecondary)
                         }
-                        Spacer(modifier = Modifier.width(4.dp))
-                    }
-
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = colors.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    // Group 1: Framed 36.dp Pill Pair (Subfolder Filter + Sort)
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (selectedDestination is NavigationDestination.FolderView) {
-                            IncludeSubfoldersPill(
-                                includeSubfolders = includeSubfolders,
-                                onToggle = onToggleIncludeSubfolders
-                            )
+                        if (wide) {
+                            TextButton(onClick = { showFilter = true }) { Text(stringResource(R.string.list_filter)) }
+                            IconButton(onClick = onOpenFocusMode) { Icon(Icons.Rounded.Timer, stringResource(R.string.cd_enter_focus)) }
                         }
-
+                        IconButton(onClick = { onToggleSearch(!isSearchOpen) }) {
+                            Icon(if (isSearchOpen) Icons.Rounded.Close else Icons.Rounded.Search, stringResource(R.string.cd_search_tasks))
+                        }
                         Box {
-                            val automaticSort = taskSortMode != TaskSortMode.MANUAL
-                            val sortColor = if (automaticSort) colors.accent else colors.textSecondary
-                            Row(
-                                modifier = Modifier
-                                    .height(36.dp)
-                                    .clip(ZeroSmallShape)
-                                    .background(if (automaticSort) colors.accentSubtle else colors.surface)
-                                    .hairlineBorder(
-                                        shape = ZeroSmallShape,
-                                        color = if (automaticSort) colors.accent else colors.hairlineBorder
-                                    )
-                                    .clickable { showSortMenu = true }
-                                    .padding(horizontal = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.Sort,
-                                    contentDescription = stringResource(R.string.cd_task_sort),
-                                    tint = sortColor,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = stringResource(taskSortMode.labelRes),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = sortColor,
-                                    maxLines = 1
-                                )
+                            IconButton(onClick = { more = true }) { Icon(Icons.Rounded.MoreHoriz, stringResource(R.string.more_options)) }
+                            DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                                if (!wide) DropdownMenuItem(text = { Text(stringResource(R.string.list_filter)) },
+                                    onClick = { more = false; showFilter = true })
+                                if (savedFilter != null) DropdownMenuItem(text = { Text(stringResource(R.string.vault_saved_filter_short)) },
+                                    onClick = { more = false; onChangeFilter(savedFilter) })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.list_select)) },
+                                    onClick = { more = false; showBatch = true })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.cd_task_sort) + " · " + stringResource(taskSortMode.labelRes)) },
+                                    onClick = { more = false; showSortMenu = true })
+                                if (selectedDestination is NavigationDestination.FolderView) {
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.filter_include_subfolders)) },
+                                        trailingIcon = { if (includeSubfolders) Icon(Icons.Rounded.Check, null) },
+                                        onClick = { more = false; onToggleIncludeSubfolders() })
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.cd_create_subfolder)) },
+                                        onClick = { more = false; onRequestCreateSubfolder() })
+                                }
+                                if (!wide) DropdownMenuItem(text = { Text(stringResource(R.string.cd_enter_focus)) },
+                                    onClick = { more = false; onOpenFocusMode() })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.weekly_review_title)) },
+                                    onClick = { more = false; showWeekReview = true })
                             }
                             DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
-                                TaskSortMode.entries.filter { mode ->
-                                    selectedDestination.taskSortMode(mode) == mode
-                                }.forEach { mode ->
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(mode.labelRes)) },
-                                        trailingIcon = {
-                                            if (mode == taskSortMode) Icon(Icons.Rounded.Check, contentDescription = null)
-                                        },
-                                        onClick = {
-                                            showSortMenu = false
-                                            haptics.reorderTick()
-                                            onSetSortMode(mode)
-                                        }
-                                    )
+                                TaskSortMode.entries.filter { selectedDestination.taskSortMode(it) == it }.forEach { mode ->
+                                    DropdownMenuItem(text = { Text(stringResource(mode.labelRes)) },
+                                        trailingIcon = { if (taskSortMode == mode) Icon(Icons.Rounded.Check, null) },
+                                        onClick = { showSortMenu = false; onSetSortMode(mode) })
                                 }
                             }
                         }
                     }
-
-                    Spacer(modifier = Modifier.width(6.dp))
-
-                    // Group 2: Uniform 36.dp Icon Actions (Subfolder + Search + Focus Timer)
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (selectedDestination is NavigationDestination.FolderView) {
-                            IconButton(
-                                onClick = onRequestCreateSubfolder,
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.CreateNewFolder,
-                                    contentDescription = stringResource(R.string.cd_create_subfolder),
-                                    tint = colors.textSecondary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-
-                        IconButton(
-                            onClick = { onToggleSearch(!isSearchOpen) },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (isSearchOpen) Icons.Rounded.Close else Icons.Rounded.Search,
-                                contentDescription = stringResource(R.string.cd_search_tasks),
-                                tint = if (isSearchOpen) colors.accent else colors.textSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-
-                        IconButton(
-                            onClick = onOpenFocusMode,
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Timer,
-                                contentDescription = stringResource(R.string.cd_enter_focus),
-                                tint = colors.accent,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = incompleteCount.toString().padStart(2, '0'),
-                        style = tabular.counter,
-                        color = colors.accent
-                    )
                 }
-
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    TextButton(onClick = {
-                        openSavedFilter = false
-                        showBatch = true
-                    }) {
-                        Text(stringResource(R.string.vault_batch_title))
-                    }
-                    if (savedFilter != null) {
-                        TextButton(onClick = {
-                            openSavedFilter = true
-                            showBatch = true
-                        }) {
-                            Text(stringResource(R.string.vault_saved_filter_short))
+                if (filter != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val terms = listOf(stringResource(if (filter.currentListOnly) R.string.vault_filter_current else R.string.nav_all_tasks),
+                            stringResource(filter.status.label), stringResource(filter.date.label)) +
+                            allTags.filter { it.id in filter.tagIds }.map { tagPathById[it.id] ?: it.name }
+                        TextButton(onClick = { showFilter = true }, modifier = Modifier.weight(1f)) {
+                            Text(terms.joinToString(" · "), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
-                    }
-                    TextButton(onClick = { showWeekReview = true }) {
-                        Text(stringResource(R.string.weekly_review_title))
+                        IconButton(onClick = { onChangeFilter(null) }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
                     }
                 }
-
                 // Inline Global Search Bar
                 AnimatedVisibility(visible = isSearchOpen) {
                     Row(
@@ -591,7 +475,10 @@ fun TaskListPane(
             }
 
             // Task List
-            if (tasks.isEmpty()) {
+            if (showBatch) {
+                VaultSelectionPane(scheduleNowMillis, visibleTasks, allTags, tagPathById, folderTree, folderPaths,
+                    onBatchMove, onBatchTag, onBatchReschedule, onDismiss = { showBatch = false })
+            } else if (visibleTasks.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -610,7 +497,7 @@ fun TaskListPane(
                         )
                         Text(
                             text = stringResource(
-                                if (isSearchOpen && searchQuery.isNotBlank()) R.string.search_empty_hint
+                                if (filter != null) R.string.vault_filter_no_results else if (isSearchOpen && searchQuery.isNotBlank()) R.string.search_empty_hint
                                 else R.string.empty_tasks_hint
                             ),
                             style = MaterialTheme.typography.bodySmall,
@@ -963,7 +850,7 @@ fun TaskListPane(
         }
 
         // Bottom Floating Undo Capsule + Persistent Quick Input Capsule
-        Column(
+        if (!showBatch) Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
@@ -990,6 +877,7 @@ fun TaskListPane(
                 onVoiceInputRecognized = onVoiceInputRecognized,
                 aiConfigured = aiConfigured,
                 onOpenAiCapture = onOpenAiCapture,
+                onOpenAiImage = onOpenAiImage,
                 currentDate = currentDate
             )
         }

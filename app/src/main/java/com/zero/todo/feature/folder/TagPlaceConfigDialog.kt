@@ -1,5 +1,6 @@
 package com.zero.todo.feature.folder
 
+import androidx.compose.material3.*
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -116,9 +117,17 @@ private sealed interface PlaceEditorTarget {
     ) : PlaceEditorTarget
 }
 
-private fun nextRadiusPreset(current: Int): Int {
-    val idx = RADIUS_PRESETS.indexOf(current)
-    return if (idx == -1) RADIUS_PRESETS.first() else RADIUS_PRESETS[(idx + 1) % RADIUS_PRESETS.size]
+@Composable
+internal fun RadiusPicker(radius: Int, onSelect: (Int) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { expanded = true }) { Text(stringResource(R.string.place_radius_value, radiusLabel(radius))) }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            RADIUS_PRESETS.forEach { meters ->
+                DropdownMenuItem(text = { Text(radiusLabel(meters)) }, onClick = { expanded = false; onSelect(meters) })
+            }
+        }
+    }
 }
 
 @Composable
@@ -164,6 +173,7 @@ fun TagPlaceConfigDialog(
     var statusNotice by remember(tag.id) { mutableStateOf<String?>(null) }
     var editorTarget by remember(tag.id) { mutableStateOf<PlaceEditorTarget?>(null) }
     var currentPoint by remember { mutableStateOf<LatLng?>(null) }
+    var mapTarget by remember(tag.id) { mutableStateOf<PlaceEditorTarget?>(null) }
     var showMapPicker by remember(tag.id) { mutableStateOf(false) }
     var locatingMapPicker by remember { mutableStateOf(false) }
     var providerToConfigure by remember { mutableStateOf<AtlasMapProvider?>(null) }
@@ -629,10 +639,7 @@ fun TagPlaceConfigDialog(
                                 haptics.reorderTick()
                                 onUpdatePlace(place.copy(isEnabled = !place.isEnabled))
                             },
-                            onCycleRadius = {
-                                haptics.reorderTick()
-                                onUpdatePlace(place.copy(radiusMeters = nextRadiusPreset(place.radiusMeters)))
-                            },
+                            onRadius = { meters -> onUpdatePlace(place.copy(radiusMeters = meters)) },
                             onEdit = {
                                 haptics.reorderTick()
                                 editorTarget = PlaceEditorTarget.Existing(place)
@@ -698,23 +705,7 @@ fun TagPlaceConfigDialog(
                                 )
                             }
 
-                            Box(
-                                modifier = Modifier
-                                    .clip(ZeroSmallShape)
-                                    .background(colors.background)
-                                    .hairlineBorder(shape = ZeroSmallShape)
-                                    .clickable {
-                                        haptics.reorderTick()
-                                        selectedRadius = nextRadiusPreset(selectedRadius)
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 9.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.place_radius_value, radiusLabel(selectedRadius)),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colors.accent
-                                )
-                            }
+                            RadiusPicker(selectedRadius) { selectedRadius = it }
                         }
 
                         // 1-Tap Use Current Location
@@ -942,7 +933,18 @@ fun TagPlaceConfigDialog(
     }
 
     if (showMapPicker) {
-        val existing = searchResults.firstOrNull()?.let { LatLng(it.latitude, it.longitude) }
+        val target = mapTarget
+        val editingPoint = when (target) {
+            is PlaceEditorTarget.Existing -> LatLng(target.place.latitude, target.place.longitude)
+            is PlaceEditorTarget.PendingNew -> LatLng(target.latitude, target.longitude)
+            null -> null
+        }
+        val initialRadius = when (target) {
+            is PlaceEditorTarget.Existing -> target.place.radiusMeters
+            is PlaceEditorTarget.PendingNew -> target.radiusMeters
+            null -> selectedRadius
+        }
+        val existing = editingPoint ?: searchResults.firstOrNull()?.let { LatLng(it.latitude, it.longitude) }
             ?: currentPoint ?: tag.places.firstOrNull()?.let { LatLng(it.latitude, it.longitude) }
         PlaceMapPickerDialog(
             settings = mapSettings,
@@ -951,18 +953,23 @@ fun TagPlaceConfigDialog(
             initialPoint = existing,
             userPoint = currentPoint,
             onSetUp = { providerToConfigure = it },
-            onSelect = { point ->
+            initialRadius = initialRadius,
+            onSelect = { point, radius ->
                 showMapPicker = false
+                mapTarget = null
                 val coordinate = formatPlaceCoordinates(point)
-                editorTarget = PlaceEditorTarget.PendingNew(
-                    customLabelDraft.trim().ifBlank { coordinate },
-                    coordinate,
-                    point.latitude,
-                    point.longitude,
-                    selectedRadius
-                )
+                editorTarget = when (target) {
+                    is PlaceEditorTarget.Existing -> PlaceEditorTarget.Existing(target.place.copy(
+                        latitude = point.latitude, longitude = point.longitude, radiusMeters = radius,
+                        address = if (point == editingPoint) target.place.address else coordinate
+                    ))
+                    is PlaceEditorTarget.PendingNew -> target.copy(latitude = point.latitude, longitude = point.longitude,
+                        radiusMeters = radius, address = if (point == editingPoint) target.address else coordinate)
+                    null -> PlaceEditorTarget.PendingNew(customLabelDraft.trim().ifBlank { coordinate }, coordinate,
+                        point.latitude, point.longitude, radius)
+                }
             },
-            onDismiss = { showMapPicker = false }
+            onDismiss = { showMapPicker = false; editorTarget = mapTarget; mapTarget = null }
         )
     }
 
@@ -983,6 +990,14 @@ fun TagPlaceConfigDialog(
         PlaceNameEditorDialog(
             target = target,
             onDismiss = { editorTarget = null },
+            onPickMap = { label, radius ->
+                mapTarget = when (target) {
+                    is PlaceEditorTarget.Existing -> PlaceEditorTarget.Existing(target.place.copy(label = label, radiusMeters = radius))
+                    is PlaceEditorTarget.PendingNew -> target.copy(defaultLabel = label, radiusMeters = radius)
+                }
+                editorTarget = null
+                showMapPicker = true
+            },
             onSave = { finalLabel, finalRadius ->
                 when (target) {
                     is PlaceEditorTarget.Existing -> {
@@ -1010,6 +1025,7 @@ fun TagPlaceConfigDialog(
 private fun PlaceNameEditorDialog(
     target: PlaceEditorTarget,
     onDismiss: () -> Unit,
+    onPickMap: (String, Int) -> Unit,
     onSave: (label: String, radiusMeters: Int) -> Unit
 ) {
     val colors = ZeroTheme.colors
@@ -1106,6 +1122,7 @@ private fun PlaceNameEditorDialog(
                 )
             }
 
+            TextButton(onClick = { onPickMap(trimmed, radiusMeters) }) { Text(stringResource(R.string.place_pick_on_map)) }
             RADIUS_PRESETS.chunked(4).forEach { presets ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1184,7 +1201,7 @@ private fun PlaceNameEditorDialog(
 private fun SavedPlaceRow(
     place: TagPlace,
     onToggleEnabled: () -> Unit,
-    onCycleRadius: () -> Unit,
+    onRadius: (Int) -> Unit,
     onEdit: () -> Unit,
     onTestAlert: () -> Unit,
     onDelete: () -> Unit
@@ -1233,20 +1250,7 @@ private fun SavedPlaceRow(
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .heightIn(min = 44.dp)
-                    .clip(ZeroSmallShape)
-                    .clickable(onClick = onCycleRadius)
-                    .padding(horizontal = 8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = stringResource(R.string.place_radius_value, radiusLabel(place.radiusMeters)),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.textSecondary
-                )
-            }
+            RadiusPicker(place.radiusMeters, onRadius)
             if (!place.isEnabled) {
                 Text(
                     text = stringResource(R.string.place_disabled_badge),

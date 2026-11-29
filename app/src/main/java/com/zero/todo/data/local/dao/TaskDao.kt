@@ -216,6 +216,9 @@ interface TaskDao {
     )
     suspend fun getUpcomingReminderTasks(nowMillis: Long): List<TaskEntity>
 
+    @Query("SELECT EXISTS(SELECT 1 FROM tasks WHERE id = :taskId AND isDeleted = 1)")
+    suspend fun isTrashed(taskId: String): Boolean
+
     @Transaction
     @Query("SELECT * FROM tasks WHERE id = :taskId AND isDeleted = 0 LIMIT 1")
     fun observeTaskWithTags(taskId: String): Flow<TaskWithTags?>

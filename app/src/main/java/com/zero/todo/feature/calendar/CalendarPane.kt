@@ -142,6 +142,7 @@ fun CalendarPane(
     onVoiceInputRecognized: (String) -> Unit,
     aiConfigured: Boolean = false,
     onOpenAiCapture: (initialText: String, autoLaunchCamera: Boolean, autoAnalyze: Boolean) -> Unit = { _, _, _ -> },
+    onOpenAiImage: (String, String) -> Unit = { _, _ -> },
     onUndo: (UndoBannerState) -> Unit,
     onUndoTimeout: (Long) -> Unit,
     modifier: Modifier = Modifier
@@ -373,6 +374,7 @@ fun CalendarPane(
                 onVoiceInputRecognized = onVoiceInputRecognized,
                 aiConfigured = aiConfigured,
                 onOpenAiCapture = onOpenAiCapture,
+                onOpenAiImage = onOpenAiImage,
                 currentDate = today
             )
         }
@@ -671,6 +673,7 @@ private fun DayTimelineSection(
 ) {
     val colors = ZeroTheme.colors
     val tabular = ZeroTheme.tabularTypography
+    val context = androidx.compose.ui.platform.LocalContext.current
     val listState = rememberLazyListState()
     var chosenHour by rememberSaveable(selectedDate) { mutableStateOf<Int?>(null) }
     var editingTaskId by rememberSaveable(selectedDate) { mutableStateOf<String?>(null) }
@@ -710,7 +713,7 @@ private fun DayTimelineSection(
                     add(task to R.string.calendar_plan_marker)
                 }
             }
-        }
+        }.groupBy({ it.first }, { it.second })
     }
     val allDayEvents = remember(googleCalendar.events) { googleCalendar.events.filter { it.isAllDay } }
     val timedEntriesByHour = remember(tasks, googleCalendar.events, selectedDate, zoneId) {
@@ -788,7 +791,7 @@ private fun DayTimelineSection(
                         val badge = task.folderId?.let { folderBadgeById[it] }
                         Column {
                             Text(
-                                stringResource(marker),
+                                marker.joinToString(" · ") { context.getString(it) },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.textSecondary
                             )
@@ -856,6 +859,9 @@ private fun DayTimelineSection(
                             modifier = Modifier.size(18.dp)
                         )
                     } else {
+                        IconButton(onClick = { chosenHour = hour }, modifier = Modifier.size(44.dp)) {
+                            Icon(Icons.Rounded.Add, stringResource(R.string.calendar_plan_empty_hour), tint = colors.accent)
+                        }
                         hourEntries.forEach { entry ->
                             when (entry) {
                                 is TimedAgendaEntry.Event -> GoogleCalendarEventCard(entry.event, selectedDate, zoneId)

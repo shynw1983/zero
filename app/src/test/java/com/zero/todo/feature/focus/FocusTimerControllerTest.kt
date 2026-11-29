@@ -43,6 +43,37 @@ class FocusTimerControllerTest {
     }
 
     @Test
+    fun `switching a paused countdown retains the time already spent`() = runBlocking {
+        val task = taskRepository.createTask("Plan")
+        var now = 100_000L
+        val controller = FocusTimerController(scope = this, focusRepository = focusRepository, wallClockMillis = { now })
+        controller.openFocus(task, FocusMode.POMODORO, autoStart = true)
+        now += 45_000L
+        controller.pause()
+        controller.selectMode(FocusMode.STOPWATCH)
+        assertEquals(FocusPhase.READY, controller.state.value.phase)
+        val sessions = withTimeout(5_000L) { focusRepository.observeSessionsForTask(task.id).first { it.isNotEmpty() } }
+        assertEquals(45, sessions.single().durationSeconds)
+        assertEquals(FocusMode.POMODORO, sessions.single().mode)
+        controller.exitFocus()
+    }
+
+    @Test
+    fun `reselecting a running or paused mode preserves the session`() = runBlocking {
+        val controller = FocusTimerController(scope = this, focusRepository = focusRepository, tickIntervalMs = 20L)
+        controller.openFocus(task = null, initialMode = FocusMode.POMODORO, autoStart = true)
+        withTimeout(5_000L) { controller.state.first { it.elapsedSeconds > 0 } }
+        controller.selectMode(FocusMode.POMODORO)
+        assertEquals(FocusPhase.RUNNING, controller.state.value.phase)
+        assertTrue(controller.state.value.elapsedSeconds > 0)
+        controller.pause()
+        val paused = controller.state.value
+        controller.selectMode(FocusMode.POMODORO)
+        assertEquals(paused, controller.state.value)
+        controller.exitFocus()
+    }
+
+    @Test
     fun `2-Minute Starter finishes with gentle prompt, persists session, and seamlessly transitions to Pomodoro`() = runBlocking {
         val task = taskRepository.createTask("Overcome procrastination")
         val controller = FocusTimerController(

@@ -1,5 +1,9 @@
 package com.zero.todo.feature.focus
 
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -80,6 +84,19 @@ fun SingleTaskFocusOverlay(
     val tabular = ZeroTheme.tabularTypography
     val haptics = rememberZeroHaptics()
 
+    var pendingMode by rememberSaveable { mutableStateOf<FocusMode?>(null) }
+    fun selectMode(mode: FocusMode) {
+        if (mode == state.mode) return
+        if (state.phase == FocusPhase.RUNNING || state.phase == FocusPhase.PAUSED) pendingMode = mode
+        else onSelectMode(mode)
+    }
+    pendingMode?.let { mode ->
+        AlertDialog(onDismissRequest = { pendingMode = null },
+            text = { Text(stringResource(R.string.focus_switch_prompt)) },
+            dismissButton = { TextButton(onClick = { pendingMode = null }) { Text(stringResource(R.string.focus_keep)) } },
+            confirmButton = { TextButton(onClick = { pendingMode = null; onSelectMode(mode) }) { Text(stringResource(R.string.focus_switch)) } }
+        )
+    }
     BackHandler(enabled = state.isActive) {
         onExit()
     }
@@ -182,7 +199,7 @@ fun SingleTaskFocusOverlay(
                         selected = state.mode == FocusMode.TWO_MIN_STARTER,
                         onClick = {
                             haptics.reorderTick()
-                            onSelectMode(FocusMode.TWO_MIN_STARTER)
+                            selectMode(FocusMode.TWO_MIN_STARTER)
                         }
                     )
                     FocusModeTab(
@@ -190,7 +207,7 @@ fun SingleTaskFocusOverlay(
                         selected = state.mode == FocusMode.POMODORO,
                         onClick = {
                             haptics.reorderTick()
-                            onSelectMode(FocusMode.POMODORO)
+                            selectMode(FocusMode.POMODORO)
                         }
                     )
                     FocusModeTab(
@@ -198,7 +215,7 @@ fun SingleTaskFocusOverlay(
                         selected = state.mode == FocusMode.STOPWATCH,
                         onClick = {
                             haptics.reorderTick()
-                            onSelectMode(FocusMode.STOPWATCH)
+                            selectMode(FocusMode.STOPWATCH)
                         }
                     )
                 }

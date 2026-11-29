@@ -41,9 +41,10 @@ internal fun navigationIntents(
 private fun viewIntent(uri: Uri, pkg: String? = null): Intent =
     Intent(Intent.ACTION_VIEW, uri).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
-internal fun launchMapNavigation(context: Context, intents: List<Intent>): Boolean = intents.any {
+internal fun launchMapNavigation(context: Context, intents: List<Intent>, onFallback: () -> Unit = {}): Boolean = intents.withIndex().any { (index, intent) ->
     try {
-        context.startActivity(it)
+        context.startActivity(intent)
+        if (index > 0) onFallback()
         true
     } catch (_: ActivityNotFoundException) {
         false

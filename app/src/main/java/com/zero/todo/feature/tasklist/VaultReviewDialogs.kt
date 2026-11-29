@@ -1,5 +1,10 @@
 package com.zero.todo.feature.tasklist
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.activity.compose.BackHandler
 import android.app.DatePickerDialog
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
@@ -49,13 +54,13 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
 
-private enum class FilterStatus(@StringRes val label: Int) {
+internal enum class FilterStatus(@StringRes val label: Int) {
     ALL(R.string.vault_filter_any_status),
     OPEN(R.string.vault_filter_open),
     COMPLETE(R.string.section_completed_tasks)
 }
 
-private enum class FilterDate(@StringRes val label: Int) {
+internal enum class FilterDate(@StringRes val label: Int) {
     ALL(R.string.vault_filter_any_date),
     TODAY(R.string.nav_today),
     WEEK(R.string.nav_next_7_days),
@@ -63,7 +68,7 @@ private enum class FilterDate(@StringRes val label: Int) {
     NO_DATE(R.string.vault_filter_no_date)
 }
 
-private data class VaultFilter(
+internal data class VaultFilter(
     val status: FilterStatus = FilterStatus.OPEN,
     val date: FilterDate = FilterDate.ALL,
     val tagIds: Set<String> = emptySet(),
@@ -92,68 +97,121 @@ private data class VaultFilter(
     }
 }
 
+internal fun VaultFilter.matching(source: List<TaskItem>, schedule: TaskSchedule, existingTagIds: Set<String>): List<TaskItem> {
+    val today = schedule.today
+    val requiredTags = tagIds.intersect(existingTagIds)
+    return source.filter { task ->
+        val statusMatches = when (status) {
+            FilterStatus.ALL -> true
+            FilterStatus.OPEN -> !task.isCompleted
+            FilterStatus.COMPLETE -> task.isCompleted
+        }
+        val due = task.dueDate
+        val plan = task.plannedDate
+        val dateMatches = when (date) {
+            FilterDate.ALL -> true
+            FilterDate.TODAY -> schedule.belongsToToday(task)
+            FilterDate.WEEK -> schedule.isDatedBetween(task, today, today.plusDays(7))
+            FilterDate.OVERDUE -> schedule.isOverdue(task)
+            FilterDate.NO_DATE -> due == null && plan == null
+        }
+        statusMatches && dateMatches && requiredTags.all { tagId -> task.tags.any { it.id == tagId } }
+    }.distinctBy(TaskItem::id)
+}
+
 @Composable
-fun VaultBatchDialog(
-    scheduleNowMillis: Long,
-    listTasks: List<TaskItem>,
-    allTasks: List<TaskItem>,
-    tags: List<TagItem>,
-    tagPaths: Map<String, String>,
-    folderTree: List<FolderNode>,
-    folderPaths: Map<String, String>,
-    savedFilter: String?,
-    openSavedFilter: Boolean = false,
-    onSaveFilter: (String) -> Unit,
-    onMove: suspend (List<String>, String?) -> Unit,
-    onAddTag: suspend (List<String>, String) -> Unit,
-    onReschedule: suspend (List<String>, LocalDate) -> Unit,
-    onOpenTask: (TaskItem) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var filter by remember { mutableStateOf(
-        VaultFilter.decode(savedFilter).takeIf { openSavedFilter } ?: VaultFilter()
-    ) }
-    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+internal fun VaultFilterDialog(initial: VaultFilter?, tags: List<TagItem>, tagPaths: Map<String, String>,
+    savedFilter: String?, onSaveFilter: (String) -> Unit, onApply: (String) -> Unit, onDismiss: () -> Unit) {
+    var filter by remember { mutableStateOf(initial ?: VaultFilter()) }
     var showTags by remember { mutableStateOf(false) }
+    val existingTagIds = tags.mapTo(hashSetOf()) { it.id }
+    fun update(value: VaultFilter) { filter = value }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.list_filter)) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(
+                        selected = filter.currentListOnly,
+                        onClick = { update(filter.copy(currentListOnly = true)) },
+                        label = { Text(stringResource(R.string.vault_filter_current)) }
+                    )
+                    FilterChip(
+                        selected = !filter.currentListOnly,
+                        onClick = { update(filter.copy(currentListOnly = false)) },
+                        label = { Text(stringResource(R.string.nav_all_tasks)) }
+                    )
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterStatus.entries.forEach { status ->
+                        FilterChip(
+                            selected = status == filter.status,
+                            onClick = { update(filter.copy(status = status)) },
+                            label = { Text(stringResource(status.label)) }
+                        )
+                    }
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterDate.entries.forEach { date ->
+                        FilterChip(
+                            selected = date == filter.date,
+                            onClick = { update(filter.copy(date = date)) },
+                            label = { Text(stringResource(date.label)) }
+                        )
+                    }
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.foundation.layout.Box {
+                        TextButton(onClick = { showTags = true }, enabled = tags.isNotEmpty()) {
+                            Text(stringResource(R.string.vault_filter_tags, filter.tagIds.intersect(existingTagIds).size))
+                        }
+                        DropdownMenu(expanded = showTags, onDismissRequest = { showTags = false }) {
+                            tags.forEach { tag ->
+                                DropdownMenuItem(
+                                    text = { Text(tagPaths[tag.id] ?: tag.name) },
+                                    leadingIcon = { Checkbox(checked = tag.id in filter.tagIds, onCheckedChange = null) },
+                                    onClick = {
+                                        val updated = if (tag.id in filter.tagIds) filter.tagIds - tag.id else filter.tagIds + tag.id
+                                        update(filter.copy(tagIds = updated))
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    TextButton(onClick = { onSaveFilter(filter.encode()) }) {
+                        Text(stringResource(R.string.vault_filter_save))
+                    }
+                    TextButton(onClick = { VaultFilter.decode(savedFilter)?.let(::update) }, enabled = savedFilter != null) {
+                        Text(stringResource(R.string.vault_filter_load))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onApply(filter.encode()) }) { Text(stringResource(R.string.action_apply)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } }
+    )
+}
+
+@Composable
+internal fun VaultSelectionPane(
+    scheduleNowMillis: Long, visible: List<TaskItem>, tags: List<TagItem>, tagPaths: Map<String, String>,
+    folderTree: List<FolderNode>, folderPaths: Map<String, String>,
+    onMove: suspend (List<String>, String?) -> Unit, onAddTag: suspend (List<String>, String) -> Unit,
+    onReschedule: suspend (List<String>, LocalDate) -> Unit, onDismiss: () -> Unit
+) {
+    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showActions by remember { mutableStateOf(false) }
     var chooseMoveTarget by remember { mutableStateOf(false) }
     var chooseTagToAdd by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val schedule = remember(scheduleNowMillis) { TaskSchedule(scheduleNowMillis) }
-    val today = schedule.today
+    val today = remember(scheduleNowMillis) { TaskSchedule(scheduleNowMillis).today }
     val scope = rememberCoroutineScope()
     var processing by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<Int?>(null) }
-    val existingTagIds = tags.mapTo(hashSetOf()) { it.id }
-    val visible = remember(listTasks, allTasks, filter, schedule, tags) {
-        val source = if (filter.currentListOnly) listTasks else allTasks
-        val requiredTags = filter.tagIds.intersect(existingTagIds)
-        source.filter { task ->
-            val statusMatches = when (filter.status) {
-                FilterStatus.ALL -> true
-                FilterStatus.OPEN -> !task.isCompleted
-                FilterStatus.COMPLETE -> task.isCompleted
-            }
-            val due = task.dueDate
-            val plan = task.plannedDate
-            val dateMatches = when (filter.date) {
-                FilterDate.ALL -> true
-                FilterDate.TODAY -> schedule.belongsToToday(task)
-                FilterDate.WEEK -> schedule.isDatedBetween(task, today, today.plusDays(7))
-                FilterDate.OVERDUE -> schedule.isOverdue(task)
-                FilterDate.NO_DATE -> due == null && plan == null
-            }
-            statusMatches && dateMatches && requiredTags.all { tagId -> task.tags.any { it.id == tagId } }
-        }.distinctBy(TaskItem::id)
-    }
+    BackHandler { if (!processing) onDismiss() }
     val selectedIds = visible.mapNotNull { it.id.takeIf(selected::contains) }
     val visibleIds = remember(visible) { visible.mapTo(HashSet(), TaskItem::id) }
     LaunchedEffect(visibleIds) {
         selected = selected.intersect(visibleIds)
-    }
-
-    fun setFilter(updated: VaultFilter) {
-        if (!processing) filter = updated
     }
 
     fun perform(@StringRes success: Int, action: suspend () -> Unit) {
@@ -174,116 +232,54 @@ fun VaultBatchDialog(
         }
     }
 
-    AlertDialog(
-        onDismissRequest = { if (!processing) onDismiss() },
-        title = { Text(stringResource(R.string.vault_batch_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(
-                        selected = filter.currentListOnly,
-                        onClick = { setFilter(filter.copy(currentListOnly = true)) },
-                        label = { Text(stringResource(R.string.vault_filter_current)) }
-                    )
-                    FilterChip(
-                        selected = !filter.currentListOnly,
-                        onClick = { setFilter(filter.copy(currentListOnly = false)) },
-                        label = { Text(stringResource(R.string.nav_all_tasks)) }
-                    )
-                }
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterStatus.entries.forEach { status ->
-                        FilterChip(
-                            selected = status == filter.status,
-                            onClick = { setFilter(filter.copy(status = status)) },
-                            label = { Text(stringResource(status.label)) }
+    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onDismiss, enabled = !processing) { Text(stringResource(R.string.action_close)) }
+            TextButton(
+                onClick = {
+                    selected = if (selectedIds.size == visible.size) emptySet() else visible.mapTo(hashSetOf()) { it.id }
+                },
+                enabled = visible.isNotEmpty() && !processing
+            ) {
+                Text(stringResource(
+                    if (visible.isNotEmpty() && selectedIds.size == visible.size) {
+                        R.string.vault_batch_clear_selection
+                    } else {
+                        R.string.vault_batch_select_all
+                    }
+                ))
+            }
+        }
+        val status = if (processing) R.string.vault_batch_working else feedback
+        if (status != null) {
+            Text(stringResource(status), style = MaterialTheme.typography.labelMedium)
+        }
+        if (visible.isEmpty()) {
+            Text(stringResource(R.string.vault_filter_no_results))
+        } else {
+            LazyColumn(Modifier.weight(1f)) {
+                items(visible, key = TaskItem::id) { task ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val checked = task.id in selected
+                        Checkbox(checked = checked, enabled = !processing, onCheckedChange = {
+                            selected = if (it) selected + task.id else selected - task.id
+                        })
+                        Text(
+                            task.title,
+                            modifier = Modifier.weight(1f).clickable(enabled = !processing) {
+                                selected = if (checked) selected - task.id else selected + task.id
+                            },
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
-                    }
-                }
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterDate.entries.forEach { date ->
-                        FilterChip(
-                            selected = date == filter.date,
-                            onClick = { setFilter(filter.copy(date = date)) },
-                            label = { Text(stringResource(date.label)) }
-                        )
-                    }
-                }
-                Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.foundation.layout.Box {
-                        TextButton(onClick = { showTags = true }, enabled = tags.isNotEmpty()) {
-                            Text(stringResource(R.string.vault_filter_tags, filter.tagIds.intersect(existingTagIds).size))
-                        }
-                        DropdownMenu(expanded = showTags, onDismissRequest = { showTags = false }) {
-                            tags.forEach { tag ->
-                                DropdownMenuItem(
-                                    text = { Text(tagPaths[tag.id] ?: tag.name) },
-                                    leadingIcon = { Checkbox(checked = tag.id in filter.tagIds, onCheckedChange = null) },
-                                    onClick = {
-                                        val updated = if (tag.id in filter.tagIds) filter.tagIds - tag.id else filter.tagIds + tag.id
-                                        setFilter(filter.copy(tagIds = updated))
-                                    }
-                                )
-                            }
-                        }
-                    }
-                    TextButton(onClick = { onSaveFilter(filter.encode()) }) {
-                        Text(stringResource(R.string.vault_filter_save))
-                    }
-                    TextButton(onClick = { VaultFilter.decode(savedFilter)?.let(::setFilter) }, enabled = savedFilter != null) {
-                        Text(stringResource(R.string.vault_filter_load))
-                    }
-                }
-                TextButton(
-                    onClick = {
-                        selected = if (selectedIds.size == visible.size) emptySet() else visible.mapTo(hashSetOf()) { it.id }
-                    },
-                    enabled = visible.isNotEmpty() && !processing
-                ) {
-                    Text(stringResource(
-                        if (visible.isNotEmpty() && selectedIds.size == visible.size) {
-                            R.string.vault_batch_clear_selection
-                        } else {
-                            R.string.vault_batch_select_all
-                        }
-                    ))
-                }
-                val status = if (processing) R.string.vault_batch_working else feedback
-                if (status != null) {
-                    Text(stringResource(status), style = MaterialTheme.typography.labelMedium)
-                }
-                if (visible.isEmpty()) {
-                    Text(stringResource(R.string.vault_filter_no_results))
-                } else {
-                    LazyColumn(Modifier.heightIn(max = 240.dp)) {
-                        items(visible, key = TaskItem::id) { task ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Checkbox(
-                                    checked = task.id in selected,
-                                    enabled = !processing,
-                                    onCheckedChange = { checked ->
-                                        selected = if (checked) selected + task.id else selected - task.id
-                                    }
-                                )
-                                Text(
-                                    task.title,
-                                    modifier = Modifier.weight(1f).clickable(enabled = !processing) {
-                                        onOpenTask(task)
-                                        onDismiss()
-                                    },
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
                     }
                 }
             }
-        },
-        confirmButton = {
+        }
+        if (selectedIds.isNotEmpty()) {
             androidx.compose.foundation.layout.Box {
                 TextButton(onClick = { showActions = true }, enabled = selectedIds.isNotEmpty() && !processing) {
                     Text(stringResource(R.string.vault_batch_actions, selectedIds.size))
@@ -319,11 +315,8 @@ fun VaultBatchDialog(
                     )
                 }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !processing) { Text(stringResource(R.string.action_close)) }
         }
-    )
+    }
     if (chooseMoveTarget) {
         FolderPickerDialog(
             folderTree = folderTree,
@@ -363,7 +356,6 @@ fun VaultBatchDialog(
 fun WeeklyReviewDialog(
     scheduleNowMillis: Long,
     allTasks: List<TaskItem>,
-    folderPaths: Map<String, String>,
     focusMinutes: Int,
     onOpenTask: (TaskItem) -> Unit,
     onDismiss: () -> Unit
@@ -376,9 +368,21 @@ fun WeeklyReviewDialog(
     val completed = allTasks.filter { it.isCompleted && (it.completedAt ?: 0) in start until end }
         .sortedByDescending { it.completedAt }
     val deferred = allTasks.filter { !it.isCompleted && it.deferCount >= 2 }.sortedByDescending { it.deferCount }
-    val overdueProjects = allTasks.filter(schedule::isOverdue)
-        .mapNotNull { it.folderId }.groupingBy { it }.eachCount().entries
-        .sortedByDescending { it.value }
+    val byId = allTasks.associateBy(TaskItem::id)
+    val parentIds = allTasks.mapNotNullTo(hashSetOf()) { it.parentTaskId }
+    val overdue = allTasks.filter(schedule::isOverdue)
+    val grouped = overdue.groupBy { task ->
+        var root = task
+        val visited = mutableSetOf(task.id)
+        while (true) {
+            val parent = byId[root.parentTaskId] ?: break
+            if (!visited.add(parent.id)) break
+            root = parent
+        }
+        root.takeIf { it.id in parentIds || it.rootProjectStartMonth != null }
+    }
+    val projects = grouped.entries.filter { it.key != null }.sortedByDescending { it.value.size }
+    val singles = grouped[null].orEmpty()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -408,10 +412,16 @@ fun WeeklyReviewDialog(
                 item {
                     Text(stringResource(R.string.weekly_review_projects), style = MaterialTheme.typography.titleSmall)
                 }
-                if (overdueProjects.isEmpty()) item { Text(stringResource(R.string.weekly_review_none)) }
-                items(overdueProjects, key = { "project_" + it.key }) { (id, count) ->
-                    val folder = folderPaths[id]
-                    if (folder != null) Text(stringResource(R.string.weekly_review_project_item, folder, count))
+                if (projects.isEmpty()) item { Text(stringResource(R.string.weekly_review_none)) }
+                items(projects, key = { "project_" + it.key!!.id }) { (project, tasks) ->
+                    val root = requireNotNull(project)
+                    TextButton(onClick = { onOpenTask(root); onDismiss() }) {
+                        Text(stringResource(R.string.weekly_review_project_item, root.title, tasks.size))
+                    }
+                }
+                if (singles.isNotEmpty()) item { Text(stringResource(R.string.review_single), style = MaterialTheme.typography.titleSmall) }
+                items(singles, key = { "single_" + it.id }) { task ->
+                    TextButton(onClick = { onOpenTask(task); onDismiss() }) { Text(task.title) }
                 }
             }
         },

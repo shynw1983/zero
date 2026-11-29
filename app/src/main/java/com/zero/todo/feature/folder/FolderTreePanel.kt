@@ -1,5 +1,9 @@
 package com.zero.todo.feature.folder
 
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -119,6 +123,64 @@ fun FolderTreePanel(
         visibleTagNodes.map { node ->
             SidebarTreeRow(node.tag.id, node.tag.parentId.takeIf { node.depth > 0 }, node.depth)
         }
+    }
+    var moveTarget by remember { mutableStateOf<Pair<SidebarTree, String>?>(null) }
+    val destinations = remember(folderTree, tagTree) {
+        val folders = mutableListOf<TreeDestination>()
+        fun addFolders(nodes: List<FolderNode>, prefix: String) {
+            for (node in nodes) {
+                val path = prefix + node.folder.name
+                folders += TreeDestination(node.folder.id, node.folder.parentId, path)
+                addFolders(node.children, "$path / ")
+            }
+        }
+        addFolders(folderTree, "")
+        val tags = mutableListOf<TreeDestination>()
+        fun addTags(nodes: List<TagNode>) {
+            for (node in nodes) {
+                tags += TreeDestination(node.tag.id, node.tag.parentId, node.fullPath)
+                addTags(node.children)
+            }
+        }
+        addTags(tagTree)
+        mapOf(SidebarTree.FOLDERS to folders, SidebarTree.TAGS to tags)
+    }
+    val up = stringResource(R.string.tree_up)
+    val down = stringResource(R.string.tree_down)
+    val move = stringResource(R.string.tree_move)
+    fun moves(tree: SidebarTree, id: String, parent: String?): List<CustomAccessibilityAction> {
+        val place = if (tree == SidebarTree.FOLDERS) onPlaceFolder else onPlaceTag
+        val siblings = destinations.getValue(tree).filter { it.parent == parent }
+        val i = siblings.indexOfFirst { it.id == id }
+        return buildList {
+            if (i > 0) add(CustomAccessibilityAction(up) { place(id, parent, siblings.getOrNull(i - 2)?.id, siblings[i - 1].id); true })
+            if (i >= 0 && i < siblings.lastIndex) add(CustomAccessibilityAction(down) {
+                place(id, parent, siblings[i + 1].id, siblings.getOrNull(i + 2)?.id); true
+            })
+            add(CustomAccessibilityAction(move) { moveTarget = tree to id; true })
+        }
+    }
+    moveTarget?.let { (tree, id) ->
+        val all = destinations.getValue(tree)
+        // Parents precede descendants in both flattened trees.
+        val excluded = mutableSetOf(id)
+        val choices = all.filter { row ->
+            if (row.parent in excluded) excluded.add(row.id)
+            row.id !in excluded
+        }
+        val place = if (tree == SidebarTree.FOLDERS) onPlaceFolder else onPlaceTag
+        fun moveTo(parent: String?) {
+            place(id, parent, all.lastOrNull { it.parent == parent && it.id != id }?.id, null)
+            moveTarget = null
+        }
+        AlertDialog(onDismissRequest = { moveTarget = null }, title = { Text(move) }, text = {
+            LazyColumn {
+                item { TextButton(onClick = { moveTo(null) }) { Text(stringResource(R.string.sidebar_move_to_top_level)) } }
+                items(choices, key = { it.id }) { dest ->
+                    TextButton(onClick = { moveTo(dest.id) }) { Text(dest.path) }
+                }
+            }
+        }, confirmButton = { TextButton(onClick = { moveTarget = null }) { Text(stringResource(R.string.action_cancel)) } })
     }
     val listState = rememberLazyListState()
     val drag = rememberSidebarTreeDrag(listState)
@@ -416,6 +478,7 @@ fun FolderTreePanel(
                                 tint = if (isSelected) colors.textPrimary else colors.textMuted,
                                 optionsLabel = stringResource(R.string.cd_folder_options),
                                 onOpenMenu = { onRequestFolderMenu(node.folder) },
+                                moveActions = moves(tree, id, node.folder.parentId),
                                 onDrop = { drop(tree, id) }
                             )
                         }
@@ -511,6 +574,7 @@ fun FolderTreePanel(
                                 tint = if (isSelected) colors.textPrimary else colors.textMuted,
                                 optionsLabel = stringResource(R.string.cd_tag_options),
                                 onOpenMenu = { onRequestTagMenu(node.tag) },
+                                moveActions = moves(tree, id, node.tag.parentId),
                                 onDrop = { drop(tree, id) }
                             )
                         }
@@ -920,3 +984,5 @@ private fun FolderTreeRow(
         grip()
     }
 }
+
+private data class TreeDestination(val id: String, val parent: String?, val path: String)

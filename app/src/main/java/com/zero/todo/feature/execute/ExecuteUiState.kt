@@ -16,7 +16,7 @@ import com.zero.todo.feature.tasklist.UndoBannerState
 import kotlinx.coroutines.flow.StateFlow
 import java.time.LocalDate
 
-val SignalOrange = Color(0xFFFF4D00)
+val AtlasAccent = Color(0xFFE54300)
 val MonolithBlack = Color(0xFF09090B)
 val ExecuteMaxContentWidth = 600.dp
 

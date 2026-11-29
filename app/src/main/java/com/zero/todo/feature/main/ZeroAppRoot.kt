@@ -1,5 +1,6 @@
 package com.zero.todo.feature.main
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.app.Activity
 import com.zero.todo.R
 import androidx.compose.ui.res.stringResource
@@ -186,8 +187,10 @@ fun ZeroAppRoot(
         "en"
     }
 
-    val callbacks = remember(viewModel, baseContext, activeLanguageTag) {
+    val activeFilter = rememberSaveable(uiState.selectedDestination.toStorageKey()) { mutableStateOf<String?>(null) }
+    val callbacks = remember(viewModel, baseContext, activeLanguageTag, activeFilter) {
         ZeroShellCallbacks(
+            onChangeVaultFilter = { activeFilter.value = it },
             onSetWorkspaceMode = viewModel::setWorkspaceMode,
             onSetExecuteTheme = viewModel::setExecuteTheme,
             onSetAtlasMapSettings = viewModel::setAtlasMapSettings,
@@ -265,6 +268,7 @@ fun ZeroAppRoot(
             onUpdateTaskPlaceTriggerOverride = viewModel::updateTaskPlaceTriggerOverride,
             onDeleteTask = viewModel::deleteTask,
             onRestoreDeletedTask = viewModel::restoreDeletedTask,
+            trashTreeIds = viewModel::trashTreeIds,
             onPermanentlyDeleteTask = viewModel::permanentlyDeleteTask,
             onEmptyTrash = viewModel::emptyTrash,
             onQuickInputEdit = viewModel::editQuickInputText,
@@ -308,6 +312,7 @@ fun ZeroAppRoot(
             onUpdateAiConfig = viewModel::updateAiConfig,
             onTestAiConnection = viewModel::testAiConnection,
             onOpenAiCapture = viewModel::openAiCapture,
+            onOpenAiImage = viewModel::openAiCaptureFromShare,
             onCloseAiCapture = viewModel::closeAiCapture,
             onAnalyzeAiCapture = { sessionId, text, image, audio ->
                 viewModel.analyzeAiCapture(sessionId, text, image, audio, activeLanguageTag)
@@ -443,7 +448,7 @@ fun ZeroAppRoot(
                     ) {
                         composable(ZeroRoutes.MAIN) {
                             ZeroAdaptiveShell(
-                                uiState = uiState,
+                                uiState = uiState.copy(activeVaultFilter = activeFilter.value),
                                 callbacks = callbacks,
                                 executeUiState = executeUiState,
                                 taskParentPicker = taskParentPicker,

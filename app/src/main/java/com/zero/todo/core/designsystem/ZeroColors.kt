@@ -81,7 +81,7 @@ object ZeroPaletteTokens {
     val DarkHairlineBorder = Color(0xFF27272A)
     val DarkTextPrimary = Color(0xFFF4F4F5)
     val DarkTextSecondary = Color(0xFFA1A1AA)
-    val DarkTextMuted = Color(0xFF63636B)
+    val DarkTextMuted = Color(0xFF94949E)
 
     // Light Mode
     val LightBackground = Color(0xFFF7F7F9) // Cool Paper
@@ -89,8 +89,8 @@ object ZeroPaletteTokens {
     val LightSurfaceElevated = Color(0xFFF0F0F3)
     val LightHairlineBorder = Color(0xFFE4E4E7)
     val LightTextPrimary = Color(0xFF09090B)
-    val LightTextSecondary = Color(0xFF71717A)
-    val LightTextMuted = Color(0xFFA1A1AA)
+    val LightTextSecondary = Color(0xFF62626D)
+    val LightTextMuted = Color(0xFF686872)
 
     // Restrained, editorial priority tones (zero neon glare)
     val PriorityUrgentDark = Color(0xFFD66A6A)

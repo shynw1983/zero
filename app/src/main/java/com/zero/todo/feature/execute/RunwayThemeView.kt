@@ -172,7 +172,7 @@ fun RunwayThemeView(
                             modifier = Modifier
                                 .height(46.dp)
                                 .clip(ZeroCapsuleShape)
-                                .background(SignalOrange)
+                                .background(colors.accent)
                                 .clickable {
                                     haptics.confirm()
                                     onOpenTriage()
@@ -183,7 +183,7 @@ fun RunwayThemeView(
                             Text(
                                 text = stringResource(R.string.now_start_triage),
                                 style = MaterialTheme.typography.labelLarge,
-                                color = Color.White
+                                color = colors.onAccent
                             )
                         }
                     }
@@ -375,11 +375,11 @@ fun RunwayThemeView(
                     lineTo(railX - 1.dp.toPx(), cy + 5.dp.toPx())
                     close()
                 }
-                drawPath(path = pointer, color = SignalOrange)
+                drawPath(path = pointer, color = colors.accent)
 
                 val rightTickX = size.width - 5.dp.toPx()
                 drawLine(
-                    color = SignalOrange,
+                    color = colors.accent,
                     start = Offset(rightTickX, cy - 9.dp.toPx()),
                     end = Offset(rightTickX, cy + 9.dp.toPx()),
                     strokeWidth = 2.dp.toPx()
@@ -451,6 +451,7 @@ private fun CapacityFooterSummaryRow(
 
 @Composable
 private fun CapacityLimitRail(label: String) {
+    val colors = ZeroTheme.colors
     val tabular = ZeroTheme.tabularTypography
     Row(
         modifier = Modifier
@@ -462,14 +463,14 @@ private fun CapacityLimitRail(label: String) {
         Box(
             modifier = Modifier
                 .clip(ZeroCapsuleShape)
-                .background(SignalOrange.copy(alpha = 0.16f))
-                .hairlineBorder(shape = ZeroCapsuleShape, color = SignalOrange)
+                .background(colors.accent.copy(alpha = 0.16f))
+                .hairlineBorder(shape = ZeroCapsuleShape, color = colors.accent)
                 .padding(horizontal = 8.dp, vertical = 2.dp)
         ) {
             Text(
                 text = label,
                 style = tabular.dateCompact,
-                color = SignalOrange
+                color = colors.accent
             )
         }
         Canvas(
@@ -478,7 +479,7 @@ private fun CapacityLimitRail(label: String) {
                 .height(2.dp)
         ) {
             drawLine(
-                color = SignalOrange,
+                color = colors.accent,
                 start = Offset(0f, size.height / 2f),
                 end = Offset(size.width, size.height / 2f),
                 strokeWidth = 1.5.dp.toPx(),
@@ -552,7 +553,7 @@ private fun RunwayTimelineBlockRow(
                 val railX = size.width - 4.dp.toPx()
                 // Major tick at start of slot
                 drawLine(
-                    color = if (isActive) SignalOrange else Color(0xFF52525B),
+                    color = if (isActive) colors.accent else Color(0xFF52525B),
                     start = Offset(railX - 7.dp.toPx(), 14.dp.toPx()),
                     end = Offset(railX, 14.dp.toPx()),
                     strokeWidth = if (isActive) 1.5.dp.toPx() else 1.dp.toPx()
@@ -570,7 +571,7 @@ private fun RunwayTimelineBlockRow(
             Text(
                 text = formatAxisMinutes(slot.startMinutes),
                 style = tabular.dateCompact,
-                color = if (isActive) SignalOrange else colors.textMuted,
+                color = if (isActive) colors.accent else colors.textMuted,
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(top = 6.dp)
@@ -587,7 +588,7 @@ private fun RunwayTimelineBlockRow(
                 .background(if (isActive) Color(0xFF17171D) else Color(0xFF111115))
                 .then(
                     if (isActive) {
-                        Modifier.border(width = 1.dp, color = SignalOrange, shape = blockShape)
+                        Modifier.border(width = 1.dp, color = colors.accent, shape = blockShape)
                     } else {
                         Modifier.hairlineBorder(shape = blockShape, color = Color(0xFF27272A))
                     }
@@ -681,7 +682,7 @@ private fun RunwayTimelineBlockRow(
                     modifier = Modifier
                         .clip(ZeroCapsuleShape)
                         .background(
-                            if (isActive) SignalOrange.copy(alpha = 0.14f)
+                            if (isActive) colors.accent.copy(alpha = 0.14f)
                             else Color.White.copy(alpha = 0.06f)
                         )
                         .padding(horizontal = 8.dp, vertical = 3.dp)
@@ -695,12 +696,12 @@ private fun RunwayTimelineBlockRow(
                                 modifier = Modifier
                                     .size(5.dp)
                                     .clip(CircleShape)
-                                    .background(SignalOrange)
+                                    .background(colors.accent)
                             )
                             Text(
                                 text = "${stringResource(R.string.mode_now)} · ${formatAxisMinutes(slot.durationMinutes)}",
                                 style = tabular.dateCompact,
-                                color = SignalOrange
+                                color = colors.accent
                             )
                         }
                     } else {
@@ -731,7 +732,7 @@ private fun RunwayTimelineBlockRow(
                             Text(
                                 text = focusState.formattedTimer,
                                 style = tabular.timerMedium,
-                                color = SignalOrange,
+                                color = colors.accent,
                                 modifier = Modifier.weight(1f)
                             )
                             if (focusState.phase == FocusPhase.TWO_MIN_FINISHED_PROMPT) {
@@ -739,7 +740,7 @@ private fun RunwayTimelineBlockRow(
                                     modifier = Modifier
                                         .height(40.dp)
                                         .clip(ZeroCapsuleShape)
-                                        .background(SignalOrange)
+                                        .background(colors.accent)
                                         .clickable {
                                             haptics.confirm()
                                             onContinueFocusToPomodoro()
@@ -750,7 +751,7 @@ private fun RunwayTimelineBlockRow(
                                     Text(
                                         text = stringResource(R.string.focus_btn_continue_pomodoro),
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = Color.White,
+                                        color = colors.onAccent,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -760,8 +761,8 @@ private fun RunwayTimelineBlockRow(
                                     modifier = Modifier
                                         .size(40.dp)
                                         .clip(CircleShape)
-                                        .background(SignalOrange.copy(alpha = 0.16f))
-                                        .hairlineBorder(shape = CircleShape, color = SignalOrange)
+                                        .background(colors.accent.copy(alpha = 0.16f))
+                                        .hairlineBorder(shape = CircleShape, color = colors.accent)
                                         .clickable {
                                             haptics.confirm()
                                             if (isRunning) onPauseFocus() else onStartOrResumeFocus()
@@ -771,7 +772,7 @@ private fun RunwayTimelineBlockRow(
                                     Icon(
                                         imageVector = if (isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                         contentDescription = null,
-                                        tint = SignalOrange,
+                                        tint = colors.accent,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -780,7 +781,7 @@ private fun RunwayTimelineBlockRow(
                                 modifier = Modifier
                                     .size(40.dp)
                                     .clip(CircleShape)
-                                    .background(SignalOrange)
+                                    .background(colors.accent)
                                     .clickable {
                                         haptics.taskComplete()
                                         onCompleteFocusedTask()
@@ -790,7 +791,7 @@ private fun RunwayTimelineBlockRow(
                                 Icon(
                                     imageVector = Icons.Rounded.Check,
                                     contentDescription = stringResource(R.string.cd_complete_task),
-                                    tint = Color.White,
+                                    tint = colors.onAccent,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -824,7 +825,7 @@ private fun RunwayTimelineBlockRow(
                                     .height(42.dp)
                                     .clip(ZeroCapsuleShape)
                                     .background(Color.White.copy(alpha = 0.05f))
-                                    .hairlineBorder(shape = ZeroCapsuleShape, color = SignalOrange.copy(alpha = 0.55f))
+                                    .hairlineBorder(shape = ZeroCapsuleShape, color = colors.accent.copy(alpha = 0.55f))
                                     .clickable {
                                         haptics.confirm()
                                         onStartTwoMin()
@@ -839,13 +840,13 @@ private fun RunwayTimelineBlockRow(
                                     Icon(
                                         imageVector = Icons.Rounded.PlayArrow,
                                         contentDescription = null,
-                                        tint = SignalOrange,
+                                        tint = colors.accent,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
                                         text = stringResource(R.string.detail_start_2min),
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = SignalOrange
+                                        color = colors.accent
                                     )
                                 }
                             }
@@ -888,7 +889,7 @@ private fun RunwayTimelineBlockRow(
                                     .height(42.dp)
                                     .clip(ZeroCapsuleShape)
                                     .background(MonolithBlack)
-                                    .hairlineBorder(shape = ZeroCapsuleShape, color = SignalOrange)
+                                    .hairlineBorder(shape = ZeroCapsuleShape, color = colors.accent)
                                     .pointerInput(slot.task.id) {
                                         awaitEachGesture {
                                             awaitFirstDown(requireUnconsumed = false)
@@ -923,7 +924,7 @@ private fun RunwayTimelineBlockRow(
                                             .align(Alignment.CenterStart)
                                             .fillMaxWidth(holdProgress.value)
                                             .fillMaxHeight()
-                                            .background(SignalOrange)
+                                            .background(colors.accent)
                                     )
                                 }
                                 Row(
@@ -933,13 +934,13 @@ private fun RunwayTimelineBlockRow(
                                     Icon(
                                         imageVector = Icons.Rounded.Check,
                                         contentDescription = null,
-                                        tint = if (holdProgress.value > 0.55f) Color.White else SignalOrange,
+                                        tint = if (holdProgress.value > 0.55f) colors.onAccent else colors.accent,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
                                         text = stringResource(R.string.now_hold_complete),
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = if (holdProgress.value > 0.55f) Color.White else colors.textPrimary,
+                                        color = if (holdProgress.value > 0.55f) colors.onAccent else colors.textPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
