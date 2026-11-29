@@ -9,7 +9,7 @@
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.23.0`（`versionCode = 68`）。发布提交使用 `git rev-parse 'v2.23.0^{commit}'` 查询，当前分支 HEAD 使用 `git rev-parse --short HEAD` 查询。
+* **当前发布版本**：`v2.23.1`（`versionCode = 69`）。发布提交使用 `git rev-parse 'v2.23.1^{commit}'` 查询，当前分支 HEAD 使用 `git rev-parse --short HEAD` 查询。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -18,7 +18,7 @@
     --no-daemon --max-workers=4 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m"
   ```
   * v2.19.0 完整构建约 14 分钟，含 Mapbox SDK、R8 和资源压缩。发布构建使用 `--no-daemon` 和 4G 堆。
-  * 测试结果汇总：解析 `app/build/test-results/testDebugUnitTest/TEST-*.xml`（v2.23.0，`TESTS=193 ERRORS=0 FAILURES=0 SKIPPED=0`）。
+  * 测试结果汇总：解析 `app/build/test-results/testDebugUnitTest/TEST-*.xml`（v2.23.1，`TESTS=195 ERRORS=0 FAILURES=0 SKIPPED=0`）。
   * Android SDK：`/Users/wushengyin/Library/Android/sdk`。
 
 ## 2. 核心目录与关键文件（无需扫盘，直接定位）
@@ -88,8 +88,8 @@
 * [x] **v2.23.1 ATLAS 任务选择器**：单任务和多任务使用同一行高，与长按完成对齐。多任务在行内提供上一项、页码和下一项。
 
 ## 4. 当前进度与待解决问题
-* **当前进度**：v2.23.1 / code 69 已通过两项日语 320dp 地点卡布局回归，实测默认与 160% 字号下单任务、多任务和完成按钮同高 44dp。正在进行全量测试与发布。Room 8、备份 v7。
-* **发布记录**：应用标签 `v2.23.0` 对应 `6f02766`；ARM64 73,212,894 字节，通用版 165,007,725 字节。两包沿用上一版签名，已验证 16 KB 对齐、地图资源及相同的应用代码。App Labs 提交 `ae3abd8` 的 Vercel 检查成功，生产目录、两包 SHA-256 和两个公网下载均已核对。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.23.0) · [App Labs](https://app-hub-eight-flax.vercel.app)
+* **当前进度**：v2.23.1 / code 69 已通过两项日语 320dp 地点卡布局回归，实测默认与 160% 字号下单任务、多任务和完成按钮同高 44dp。195 项测试全部通过，已发布到 GitHub 和 App Labs。Room 8、备份 v7。
+* **发布记录**：应用标签 `v2.23.1` 对应 `8d11604`；ARM64 73,212,894 字节，通用版 165,007,725 字节。两包沿用上一版签名，已验证 16 KB 对齐、地图资源及相同的应用代码。App Labs 提交 `ca6cd50` 的 Vercel 检查成功，生产目录、两包 SHA-256 和两个公网下载均已核对。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.23.1) · [App Labs](https://app-hub-eight-flax.vercel.app)
 * **当前涉及的核心文件**：
   * `feature/execute/AtlasThemeView.kt`（底部地点卡任务切换行）；回归用例 `feature/execute/AtlasTaskSelectorLayoutTest.kt`。
   * 本轮界面：`feature/tasklist/{TaskListPane,VaultReviewDialogs,QuickInputCapsule}.kt`、`feature/taskdetail/TaskDetailPane.kt`、`feature/calendar/CalendarPlanPicker.kt`、`feature/matrix/MatrixPane.kt`、`feature/settings/SettingsOverlay.kt`。
@@ -176,7 +176,7 @@
 本轮 ZERO 功能或修复完成并通过验证后，按既有流程在同一轮发布。途中用户转向新任务时，优先按新指示处理。
 
 1. 先在 ATLAS 切换单任务及多任务地点，验收任务行、翻页和长按完成。再在日语折叠屏上分别验收外屏抽屉与展开双栏的系统返回手势、文件夹和标签拖动、轻振及长按菜单。
-2. 原地升级到 v2.23.0，在日语折叠屏尝试筛选后批量改期、清单首屏、桌面撤销、TalkBack 换层级，核对修改围栏半径和实际导航客户端。
+2. 原地升级到 v2.23.1，在日语折叠屏尝试筛选后批量改期、清单首屏、桌面撤销、TalkBack 换层级，核对修改围栏半径和实际导航客户端。
 3. 在折叠屏上验收 ATLAS 的 Mapbox 卫星影像和样式切换，覆盖日夜模式、改语言、断网后重试及保持镜头。再验收 Google 夜间配色、冷启动首帧、定位晚到时居中、光晕和地点通知。
 4. 发布新版本时按流程：`app/build.gradle.kts` 递增 `versionCode`/`versionName` → 运行测试与 `assembleRelease` → 复制通用 APK 到 `/tmp/ZERO-v<VER>-release.apk` → 用 `-PzeroArm64Only=true` 另构建 `/tmp/ZERO-v<VER>-arm64.apk` → 校验两包与各自的 `shasum -a 256` → 推送 `main` → `gh release create v<VER> ... -R shynw1983/zero` 同时上传两包 → 在 `/tmp/app-hub-push` 更新 `data/apps.json`（`latestVersion`、`updatedAt`、`fileSize`、`fileName`、`downloadUrl`、`sha256`、`downloads` 的通用与 ARM64 项、`releases` 头部插入中文更新说明）→ 推送并验证 HTTP 200。
 5. 每次发布或改动数据库/架构后，同步更新本文件与 `AGENTS.md` 的版本号、数据库版本及关键文件说明。
