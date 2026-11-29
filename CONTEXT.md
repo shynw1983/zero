@@ -9,7 +9,7 @@
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.23.3`（`versionCode = 71`）。发布提交使用 `git rev-parse 'v2.23.3^{commit}'` 查询，当前分支 HEAD 使用 `git rev-parse --short HEAD` 查询。
+* **当前发布版本**：`v2.23.4`（`versionCode = 72`）。发布提交使用 `git rev-parse 'v2.23.4^{commit}'` 查询，当前分支 HEAD 使用 `git rev-parse --short HEAD` 查询。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -18,7 +18,7 @@
     --no-daemon --max-workers=4 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m"
   ```
   * v2.19.0 完整构建约 14 分钟，含 Mapbox SDK、R8 和资源压缩。发布构建使用 `--no-daemon` 和 4G 堆。
-  * 测试结果汇总：解析 `app/build/test-results/testDebugUnitTest/TEST-*.xml`（v2.23.3，`TESTS=197 ERRORS=0 FAILURES=0 SKIPPED=0`）。
+  * 测试结果汇总：解析 `app/build/test-results/testDebugUnitTest/TEST-*.xml`（v2.23.4，`TESTS=198 ERRORS=0 FAILURES=0 SKIPPED=0`）。
   * Android SDK：`/Users/wushengyin/Library/Android/sdk`。
 
 ## 2. 核心目录与关键文件（无需扫盘，直接定位）
@@ -98,10 +98,10 @@
 
 **2026-11-29 交接。** 前端审查的 17 项改动已随 v2.23.0 发布，v2.23.1 统一了 ATLAS 任务选择器高度，v2.23.2 恢复了任务详情的直接编辑，v2.23.3 将优先级和时间安排移到顶部，v2.23.4 统一了详情的对齐、间距和录入行。待折叠屏真机验收。本机保留[原始设计审查](outputs/design-review-v2.22.1/ZERO-前端设计审查.html)和[五组新旧界面对照](outputs/design-review-v2.23.0/ZERO-界面对照.html)。
 
-* **当前进度**：v2.23.4 / code 72 已完成任务详情布局、浏览器移植和前后截图，正在验证发布包。上一版 v2.23.3 / code 71 已发布。197 项 Android 测试、21 项 Web 测试及 GitHub CI 通过。日语 360dp 双栏详情已核对标题和优先级同行、日期排在备注上方。正式网页版通过 Chromium 桌面、手机和 WebKit 手机视口的优先级、耗时、日期、提醒编辑与保存及离线重载验证。Room 8、备份 v7。[Web / iOS PWA](https://zero2do.vercel.app)
+* **当前进度**：v2.23.4 / code 72 已发布。198 项 Android 测试、21 项 Web 测试及 GitHub CI 通过。日语 360dp 详情、260dp 大字号时间栏和各分区对齐已覆盖。正式站通过 Chromium 桌面、手机与 WebKit 手机视口的编辑、保存及离线重载。Room 8，备份 v7。[Web / iOS PWA](https://zero2do.vercel.app)
 * **Web 首发记录**：`ae896b5` 已部署到 https://zero2do.vercel.app ，正式首页与本地构建一致，Vercel 已绑定 `shynw1983/zero:main`。19 项 Web 规则回归、195 项 Android 测试通过；GitHub CI 与生产浏览器验收覆盖 Chromium 桌面/手机和 WebKit 手机视口的新增、存储、计划、专注、长按、撤销与断网重载。新版本就绪后顶栏可应用更新。
 * **Web 安卓界面移植**：`8104444` 已发布到同一域名。21 项规则回归通过，正式站点经 Chromium 与 WebKit 验证三种主题、八套配色、七种宽度及录入、计划、专注、撤销、离线恢复。本地对照报告位于 `outputs/web-android-ui/index.html`。主题回归等待选择器关闭后读取舞台，并检查在配色保存期间连按返回能退出设置。偏好写入按序执行，后台完成的保存尊重当前页面。
-* **发布记录**：应用标签 `v2.23.3` 对应 `436c60c`，ARM64 73,237,646 字节，通用版 165,032,477 字节。两包沿用上一版签名，已验证 16 KB 对齐、地图资源及相同的应用代码。App Labs 提交 `6a6c4ce` 已部署，生产目录、两包 SHA-256 和两个公网下载均已核对。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.23.3) · [App Labs](https://app-hub-eight-flax.vercel.app)
+* **发布记录**：应用标签 `v2.23.4` 对应 `3d5a17d`，ARM64 73,237,854 字节，通用版 165,032,685 字节。两包签名与上一版相同，16 KB 对齐、地图资源和应用代码一致性已核对。App Labs 提交 `5e2cbe5` 已部署，生产目录、两包 SHA-256 和两个公网下载均已核实。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.23.4) · [App Labs](https://app-hub-eight-flax.vercel.app)
 * **当前涉及的核心文件**：
   * 任务详情的分区、输入行、等宽时间栏和清单见 `feature/taskdetail/{TaskDetailPane,TaskPlanDialog,TaskChecklistSection}.kt`。网页见 `web/src/{views,app}.mjs`、`app.css`。布局和编辑回归见 `VaultDrawerBackTest.kt`、`TaskPlanRowTest.kt`、`web/tests/browser-smoke.cjs`。
   * Web / iOS：`web/android_theme.py`、`web/src/{app,views,execution,atlas-view,settings-view,overlays,quick-input,task-gestures,model,store,integrations,maps}.mjs`、`web/tests/theme-parity.cjs`、`app.css`、`sw.js`、`map-frame.html`；发布基线 `web/android-baseline`、`web/build.py`、`web/platform.md`、`web/tests/`、`vercel.json`、`.github/workflows/webapp.yml`。Vercel 项目 `zero2do` 随同仓库 `main` 部署到 https://zero2do.vercel.app 。
