@@ -151,10 +151,24 @@ async function scenario(browser, engine, mobile) {
     assert.ok(await control(detail, 'child', id).isVisible());
     await detail.locator('[name=description]').fill('Notes from the store');
     const plan = '2031-10-03';
-    await detail.locator('.property.plan summary').click();
+    const priority = detail.locator('[name=priority]');
+    const titleBounds = await detail.locator('[name=title]').boundingBox();
+    const priorityBounds = await priority.boundingBox();
+    assert.ok(priorityBounds.x >= titleBounds.x + titleBounds.width - 1 && priorityBounds.height >= 44);
+    await priority.selectOption('2');
+    await detail.locator('[name=estimatedMinutes]').selectOption('25');
+    const deadline = detail.locator('[data-edit-date=deadline]');
+    await deadline.click();
+    await detail.locator('[name=due]').fill('2031-10-07');
+    await detail.locator('[data-date-editor=deadline] [name=reminder]').selectOption('15');
+    await detail.locator('[data-edit-date=plan]').click();
+    assert.equal(await detail.locator('[data-reminder-home] [name=reminder]').inputValue(), '15');
+    const order = await detail.evaluate(form => [...form.querySelectorAll('[name=description],[name=firstStep],[name=newCheck],[data-action=child]')]
+      .map(el => el.name || el.dataset.action));
+    assert.deepEqual(order, ['description', 'firstStep', 'newCheck', 'child']);
     await detail.locator('[name=plannedDate]').fill(plan);
     await submit(detail);
-    await storedTask(page, title, { plannedDate: plan, description: 'Notes from the store' });
+    await storedTask(page, title, { plannedDate: plan, priority: 2, estimatedMinutes: 25, description: 'Notes from the store' });
     if (mobile) await control(page, 'closeDetail').click();
 
     const complete = control(page, 'complete', id);

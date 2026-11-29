@@ -81,6 +81,8 @@
     <string name="detail_start_2min">2-Min</string>
     <string name="cd_back_to_list">Back to list</string>
     <string name="cd_delete_task">Delete task</string>
+    <string name="detail_estimate">Estimate</string>
+    <string name="detail_note_hint">Add a note or link</string>
     <string name="detail_priority">Priority</string>
     <string name="detail_no_due_date">No due date</string>
     <string name="detail_date_only">Date Only</string>

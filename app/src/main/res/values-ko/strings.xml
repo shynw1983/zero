@@ -81,6 +81,8 @@
     <string name="detail_start_2min">2분 시작</string>
     <string name="cd_back_to_list">목록으로</string>
     <string name="cd_delete_task">할 일 삭제</string>
+    <string name="detail_estimate">예상 소요 시간</string>
+    <string name="detail_note_hint">메모 또는 링크 추가</string>
     <string name="detail_priority">우선순위</string>
     <string name="detail_no_due_date">마감일 없음</string>
     <string name="detail_date_only">날짜만</string>

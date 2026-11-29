@@ -81,6 +81,8 @@
     <string name="detail_start_2min">2分だけ</string>
     <string name="cd_back_to_list">一覧へ戻る</string>
     <string name="cd_delete_task">タスクを削除</string>
+    <string name="detail_estimate">所要時間</string>
+    <string name="detail_note_hint">メモやリンクを追加</string>
     <string name="detail_priority">優先度</string>
     <string name="detail_no_due_date">期限なし</string>
     <string name="detail_date_only">日付のみ</string>

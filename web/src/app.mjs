@@ -8,7 +8,7 @@ import {executionView,executionTaskActions,mountExecution,updateExecutionClock} 
 import {mountAndroidOverlay,updateOverlayClock} from './overlays.mjs';
 import {atlasView,atlasGroups,atlasRoute} from './atlas-view.mjs';
 import {settingsView,settingsTitle} from './settings-view.mjs';
-import {sidebar,vault,detail,listTasks,weeklyView} from './views.mjs';
+import {sidebar,vault,detail,detailDateValue,listTasks,weeklyView} from './views.mjs';
 import {captureDialog,groupDialog,placeDialog,filterDialog,triageDialog,focusDialog,backupPreview,batchDialog,aiDialog,draftsDialog,form,submit} from './dialogs.mjs';
 import {webdavTest,webdavPush,webdavPull,aiExtract,aiBreakdown,aiTest,locate} from './integrations.mjs';
 const root=document.querySelector('#root'), modal=document.querySelector('#modal'), toast=document.querySelector('#toast');
@@ -359,7 +359,7 @@ async function action(key,id,el) {
     case 'quickplan':u.quickPlan=u.quickPlan===id?'':id;render();root.querySelector('form[data-form=quick] [name=title]')?.focus();break;
     case 'expandgroup':{const [type,gid]=splitGroup(id);await change(s=>{const group=s.backup[type==='folder'?'folders':'tags'].find(r=>r.id===gid);group.isExpanded=group.isExpanded===false;group.updatedAt=Date.now();});break;}
     case 'task':if(['review','rowoptions'].includes(modalKey))closeModal();openTask(id);break;
-    case 'folderpick':{const field=el.closest('form')?.elements.folderId;if(field){field.closest('details').open=true;field.focus();}break;}
+    case 'folderpick':{const field=el.closest('form')?.elements.folderId;if(field)field.focus();break;}
     case 'monoactions':dialog('monoactions',tr('cd_task_actions'),executionTaskActions(bracketState(id)),id);break;
     case 'execselect':u.executionFocus=id;render();break;
     case 'execstarter':{
@@ -622,6 +622,17 @@ async function savePendingDetail(){
   return true;
 }
 document.addEventListener('click',guarded(async e=>{
+  const dateButton=e.target.closest('[data-edit-date]');
+  if(dateButton){
+    const form=dateButton.closest('form');
+    const open=dateButton.getAttribute('aria-expanded')!=='true';
+    for(const btn of form.querySelectorAll('[data-edit-date]')) btn.setAttribute('aria-expanded',String(open && btn===dateButton));
+    for(const editor of form.querySelectorAll('[data-date-editor]')) editor.hidden=!(open && editor.dataset.dateEditor===dateButton.dataset.editDate);
+    const reminder=form.elements.reminder.closest('label');
+    const deadline=form.querySelector('[data-date-editor="deadline"]');
+    (deadline.hidden?form.querySelector('[data-reminder-home]'):deadline).append(reminder);
+    return;
+  }
   const el=e.target.closest('[data-action]');if(!el)return;
   if(el.dataset.action==='complete' && e.detail!==0)return;
   if(!['undo','delete','purge'].includes(el.dataset.action)&&!await savePendingDetail())return;
@@ -634,6 +645,15 @@ document.addEventListener('submit',guarded(async e=>{
 }));
 document.addEventListener('change',guarded(async e=>{
   const el=e.target;
+  const detailForm=el.closest('form[data-form=detail]');
+  if(detailForm && ['plannedDate','plannedTime','due','dueTime'].includes(el.name)){
+    const plan=el.name.startsWith('planned'), fields=detailForm.elements;
+    detailForm.querySelector(`[data-edit-date="${plan?'plan':'deadline'}"] small`).textContent=
+      detailDateValue((plan?fields.plannedDate:fields.due).value,(plan?fields.plannedTime:fields.dueTime).value,plan);
+  } else if(detailForm && el.name==='priority'){
+    el.parentElement.dataset.priority=el.value;
+    el.previousElementSibling.textContent=el.value==='4'?tr('detail_priority'):el.selectedOptions[0].text;
+  }
   if(el.name==='quickDate'){u.quickPlan=el.value;render();return;}
   if(el.name==='import' && el.files?.[0]){
     const gen=epoch,file=el.files[0];

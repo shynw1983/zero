@@ -81,6 +81,8 @@
     <string name="detail_start_2min">先做2分</string>
     <string name="cd_back_to_list">返回列表</string>
     <string name="cd_delete_task">删除任务</string>
+    <string name="detail_estimate">预计耗时</string>
+    <string name="detail_note_hint">添加备注或链接</string>
     <string name="detail_priority">优先级</string>
     <string name="detail_no_due_date">未设置截止日期</string>
     <string name="detail_date_only">仅日期</string>

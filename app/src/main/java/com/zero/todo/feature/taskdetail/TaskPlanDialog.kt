@@ -60,7 +60,6 @@ internal fun TaskPlanRow(
     startMinute: Int?,
     onClick: () -> Unit
 ) {
-    val colors = ZeroTheme.colors
     val locale = LocalConfiguration.current.locales[0]
     val dateLabel = plannedDate?.let { formatPlanDate(it, locale) }
     val time = startMinute.toPlanTime()
@@ -69,17 +68,25 @@ internal fun TaskPlanRow(
         time == null -> dateLabel
         else -> stringResource(R.string.plan_date_and_time, dateLabel, time.format(planTimeFormatter(locale)))
     }
-    TaskDetailValueRow(
-        icon = Icons.Rounded.CalendarMonth,
-        label = stringResource(R.string.plan_task_title),
-        value = summary,
-        active = dateLabel != null,
-        onClick = onClick,
+    TaskSummaryField(stringResource(R.string.plan_task_title), summary, plannedDate != null, onClick)
+}
+
+@Composable
+internal fun TaskSummaryField(label: String, value: String, active: Boolean, onClick: () -> Unit) {
+    val colors = ZeroTheme.colors
+    Column(
         modifier = Modifier
-            .clip(ZeroCardShape)
+            .heightIn(min = 48.dp)
+            .clip(ZeroSmallShape)
             .background(colors.surface)
-            .hairlineBorder(shape = ZeroCardShape)
-    )
+            .hairlineBorder(shape = ZeroSmallShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(label, color = colors.textSecondary, style = MaterialTheme.typography.labelSmall)
+        Text(value, color = if (active) colors.accent else colors.textMuted, style = ZeroTheme.tabularTypography.dateCompact)
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

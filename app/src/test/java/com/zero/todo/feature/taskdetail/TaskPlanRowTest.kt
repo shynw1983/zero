@@ -196,7 +196,7 @@ class TaskPlanRowTest {
             assertTrue(summaryBounds.left >= titleBounds.right || summaryBounds.top >= titleBounds.bottom)
             if (fontScale == 1f) {
                 assertTrue("Plan button ${button.boundsInRoot}, title $titleBounds, value $summaryBounds", button.boundsInRoot.height <= 54f)
-                assertTrue("Title $titleBounds and value $summaryBounds should share a line", summaryBounds.top < titleBounds.bottom)
+                assertTrue("The summary value sits below its label", summaryBounds.top >= titleBounds.bottom)
             }
             val textLayouts = mutableListOf<TextLayoutResult>()
             assertTrue(summaryNode.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(textLayouts) == true)

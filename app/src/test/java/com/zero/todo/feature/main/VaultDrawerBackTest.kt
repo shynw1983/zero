@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.window.core.layout.WindowWidthSizeClass
 import com.zero.todo.R
 import com.zero.todo.core.designsystem.ZeroTheme
+import com.zero.todo.domain.model.TaskPriority
 import com.zero.todo.domain.model.TaskItem
 import com.zero.todo.domain.model.WorkspaceMode
 import kotlinx.coroutines.CoroutineScope
@@ -118,9 +119,51 @@ class VaultDrawerBackTest {
                 .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
                 .map { it.text }
             for (id in listOf(R.string.now_first_step_label, R.string.detail_subtasks, R.string.detail_checklist_title,
-                R.string.detail_markdown_notes, R.string.detail_priority, R.string.detail_effort, R.string.detail_recurrence)) {
+                R.string.detail_markdown_notes, R.string.detail_priority, R.string.detail_estimate, R.string.detail_recurrence)) {
                 val expected = view.context.getString(id)
                 assertTrue("Missing detail field: $expected", expected in labels)
+            }
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "ja-w360dp-h800dp-mdpi")
+    fun `long task title keeps priority and dates accessible above its notes`() {
+        val today = java.time.LocalDate.now()
+        val task = TaskItem(
+            id = "store-docs",
+            title = "清水店の開店資料を整理する",
+            folderId = "store",
+            description = "内見の前に物件資料を確認する。\n- [ ] 図面を確認\n- [ ] 見積書を照合",
+            firstStep = "物件の図面を開く",
+            priority = TaskPriority.HIGH,
+            plannedDate = today.toString(),
+            dueDate = today.plusDays(3).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(),
+            isAllDay = true,
+            estimatedMinutes = 25
+        )
+        withVault(WindowWidthSizeClass.COMPACT, task, width = 360, height = 800) { view, _, _ ->
+            val nodes = view.semanticsNodes()
+            val title = nodes.single { it.config.getOrNull(SemanticsProperties.EditableText)?.text == task.title }.boundsInRoot
+            val priority = nodes.single { node ->
+                node.config.getOrNull(SemanticsProperties.ContentDescription)?.any {
+                    it.contains(view.context.getString(R.string.priority_label_high))
+                } == true
+            }.boundsInRoot
+            assertTrue("Title $title / priority $priority", title.right <= priority.left && title.bottom > priority.top)
+            assertTrue(priority.width >= 44f && priority.height >= 44f)
+            val notes = view.boundsFor(view.context.getString(R.string.detail_markdown_notes))
+            for (label in listOf(R.string.plan_task_title, R.string.deadline, R.string.detail_estimate)) {
+                val field = view.boundsFor(view.context.getString(label))
+                assertTrue("Schedule $field / notes $notes", field.top >= title.bottom && field.bottom <= notes.top)
+            }
+            val firstStep = view.boundsFor(view.context.getString(R.string.now_first_step_label))
+            assertTrue(firstStep.top >= notes.bottom)
+            System.getenv("ZERO_DETAIL_PREVIEW_PNG")?.let { path ->
+                val bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+                view.draw(android.graphics.Canvas(bitmap))
+                java.io.File(path).outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
             }
         }
     }

@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.LocationOn
@@ -76,6 +78,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -93,6 +96,7 @@ import com.zero.todo.core.notification.ZeroNotificationHelper
 import com.zero.todo.core.designsystem.ZeroCardShape
 import com.zero.todo.core.designsystem.ZeroDimens
 import com.zero.todo.core.designsystem.ZeroMotion
+import com.zero.todo.core.designsystem.priorityTextLabel
 import com.zero.todo.core.designsystem.ZeroPriorityBadge
 import com.zero.todo.core.designsystem.ZeroSmallShape
 import com.zero.todo.core.designsystem.ZeroTheme
@@ -105,6 +109,7 @@ import com.zero.todo.domain.model.EffortTier
 import com.zero.todo.domain.model.FocusMode
 import com.zero.todo.domain.model.FolderBadgeDisplay
 import com.zero.todo.domain.model.FolderNode
+import com.zero.todo.domain.model.PriorityDisplayStyle
 import com.zero.todo.domain.model.PlaceTriggerMode
 import com.zero.todo.domain.model.TagItem
 import com.zero.todo.domain.model.TagTreeBuilder
@@ -579,129 +584,59 @@ fun TaskDetailPane(
                     )
                 }
             }
-            // Editable Title
-            BasicTextField(
-                value = titleDraft,
-                onValueChange = { updated ->
-                    titleDraft = updated
-                    if (updated.isNotBlank()) {
-                        onUpdateTitleAndDescription(task, updated, descriptionDraft)
-                    }
-                },
-                textStyle = MaterialTheme.typography.headlineSmall.copy(
-                    color = if (task.isCompleted) colors.textMuted else colors.textPrimary,
-                    textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None
-                ),
-                cursorBrush = SolidColor(colors.accent),
-                modifier = Modifier.fillMaxWidth()
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BasicTextField(
+                    value = titleDraft,
+                    onValueChange = { updated ->
+                        titleDraft = updated
+                        if (updated.isNotBlank()) {
+                            onUpdateTitleAndDescription(task, updated, descriptionDraft)
+                        }
+                    },
+                    textStyle = MaterialTheme.typography.headlineSmall.copy(
+                        color = if (task.isCompleted) colors.textMuted else colors.textPrimary,
+                        textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None
+                    ),
+                    cursorBrush = SolidColor(colors.accent),
+                    modifier = Modifier.weight(1f)
+                )
+                TaskPriorityMenu(task.priority) { level ->
+                    haptics.reorderTick()
+                    onUpdatePriority(task, level)
+                }
+            }
 
             var editingDeadline by rememberSaveable(task.id) { mutableStateOf(false) }
             val checks = remember(descriptionDraft) { markdownChecklistItems(descriptionDraft) }
-            // Lightweight "First Tiny Step" Icebreaker Field
-            var firstStepDraft by rememberSaveable(task.id, task.firstStep) {
-                mutableStateOf(task.firstStep.orEmpty())
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(ZeroCardShape)
-                    .background(colors.surface)
-                    .hairlineBorder(shape = ZeroCardShape)
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.now_first_step_label),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.textMuted
-                    )
-                    Row(
-                        modifier = Modifier
-                            .height(28.dp)
-                            .clip(ZeroSmallShape)
-                            .background(colors.accentSubtle)
-                            .hairlineBorder(shape = ZeroSmallShape, color = colors.accent.copy(alpha = 0.55f))
-                            .clickable {
-                                haptics.reorderTick()
-                                onOpenAiBreakdown(task)
-                            }
-                            .padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            tint = colors.accent,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.detail_ai_breakdown_btn),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.accent
-                        )
+                TaskPlanRow(
+                    plannedDate = plannedDate,
+                    startMinute = task.plannedStartMinute,
+                    onClick = {
+                        haptics.reorderTick()
+                        showPlanDialog = true
                     }
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 40.dp)
-                        .clip(ZeroSmallShape)
-                        .background(colors.background)
-                        .hairlineBorder(shape = ZeroSmallShape)
-                        .padding(horizontal = 10.dp, vertical = 10.dp),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    if (firstStepDraft.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.now_first_step_placeholder),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textMuted
-                        )
-                    }
-                    BasicTextField(
-                        value = firstStepDraft,
-                        onValueChange = { updated ->
-                            firstStepDraft = updated.take(36)
-                            onUpdateFirstStep(task, firstStepDraft.trim().ifBlank { null })
-                        },
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodySmall.copy(color = colors.textPrimary),
-                        cursorBrush = SolidColor(colors.accent),
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                )
+                TaskSummaryField(
+                    label = stringResource(R.string.deadline),
+                    value = task.dueDate?.let { ZeroDateFormatter.formatDueDateWithContext(it, task.isAllDay, locale = activeLocale) }
+                        ?: stringResource(R.string.detail_no_due_date),
+                    active = task.dueDate != null,
+                    onClick = { editingDeadline = !editingDeadline }
+                )
+                TaskEffortMenu(task.estimatedMinutes) { minutes ->
+                    haptics.reorderTick()
+                    onUpdateEffort(task, minutes)
                 }
             }
 
-            TaskPlanRow(
-                plannedDate = plannedDate,
-                startMinute = task.plannedStartMinute,
-                onClick = {
-                    haptics.reorderTick()
-                    showPlanDialog = true
-                }
-            )
-
-            task.rootProjectStartMonth?.let { month ->
-                TaskProjectMonthRow(month) {
-                    haptics.reorderTick()
-                    showProjectMonthDialog = true
-                }
-            }
-
-            TaskDetailValueRow(
-                icon = Icons.Rounded.Schedule, label = stringResource(R.string.deadline),
-                value = task.dueDate?.let { ZeroDateFormatter.formatDueDateWithContext(it, task.isAllDay, locale = activeLocale) }
-                    ?: stringResource(R.string.detail_no_due_date),
-                active = task.dueDate != null,
-                onClick = { editingDeadline = !editingDeadline }
-            )
             if (editingDeadline) {
                 // Due Date Section: Date-Only Lightweight Mode vs Specific Time
                 Column(
@@ -934,7 +869,191 @@ fun TaskDetailPane(
                     }
 
                 }
+                TaskDeadlineReminder(task, defaultAllDayReminderMinutes, zoneId) { applyReminderWithPermission(task, it) }
             }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .hairlineDividerTop()
+                    .padding(top = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.detail_markdown_notes),
+                        style = tabular.dateCompact,
+                        color = colors.textMuted
+                    )
+                    if (descriptionDraft.isNotBlank() || markdownPreviewMode) {
+                        Row(
+                            modifier = Modifier
+                                .clip(ZeroSmallShape)
+                                .background(colors.surface)
+                                .hairlineBorder(shape = ZeroSmallShape)
+                                .padding(2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            ModeSegmentChip(
+                                label = stringResource(R.string.detail_mode_edit),
+                                selected = !markdownPreviewMode,
+                                onClick = { markdownPreviewMode = false },
+                                minHeight = 44.dp
+                            )
+                            ModeSegmentChip(
+                                label = stringResource(R.string.detail_mode_preview),
+                                selected = markdownPreviewMode,
+                                onClick = { markdownPreviewMode = true },
+                                minHeight = 44.dp
+                            )
+                        }
+                    }
+                }
+
+                if (!markdownPreviewMode) {
+                    MarkdownNoteLinkRows(
+                        links = remember(descriptionDraft) { markdownNoteLinks(descriptionDraft) },
+                        onOpenLink = ::openNoteLink
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(ZeroCardShape)
+                        .background(colors.surface)
+                        .hairlineBorder(shape = ZeroCardShape)
+                        .padding(12.dp)
+                ) {
+                    if (markdownPreviewMode) {
+                        ZeroMarkdownPreview(markdown = descriptionDraft, onOpenLink = ::openNoteLink)
+                    } else {
+                        if (descriptionDraft.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.detail_note_hint),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.textMuted
+                            )
+                        }
+                        BasicTextField(
+                            value = descriptionDraft,
+                            onValueChange = ::updateDescription,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
+                            cursorBrush = SolidColor(colors.accent),
+                            minLines = 1,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+
+            val sharedImage = remember(attachmentJpeg) {
+                attachmentJpeg?.let { bytes ->
+                    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                }
+            }
+            if (sharedImage != null) {
+                Image(
+                    bitmap = sharedImage,
+                    contentDescription = stringResource(R.string.share_inbox_image_title),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).clip(ZeroCardShape),
+                    contentScale = ContentScale.Fit
+                )
+            }
+
+            // Lightweight "First Tiny Step" Icebreaker Field
+            var firstStepDraft by rememberSaveable(task.id, task.firstStep) {
+                mutableStateOf(task.firstStep.orEmpty())
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(ZeroCardShape)
+                    .background(colors.surface)
+                    .hairlineBorder(shape = ZeroCardShape)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.now_first_step_label),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textMuted
+                    )
+                    Row(
+                        modifier = Modifier
+                            .height(28.dp)
+                            .clip(ZeroSmallShape)
+                            .background(colors.accentSubtle)
+                            .hairlineBorder(shape = ZeroSmallShape, color = colors.accent.copy(alpha = 0.55f))
+                            .clickable {
+                                haptics.reorderTick()
+                                onOpenAiBreakdown(task)
+                            }
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = colors.accent,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.detail_ai_breakdown_btn),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.accent
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 40.dp)
+                        .clip(ZeroSmallShape)
+                        .background(colors.background)
+                        .hairlineBorder(shape = ZeroSmallShape)
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (firstStepDraft.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.now_first_step_placeholder),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textMuted
+                        )
+                    }
+                    BasicTextField(
+                        value = firstStepDraft,
+                        onValueChange = { updated ->
+                            firstStepDraft = updated.take(36)
+                            onUpdateFirstStep(task, firstStepDraft.trim().ifBlank { null })
+                        },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodySmall.copy(color = colors.textPrimary),
+                        cursorBrush = SolidColor(colors.accent),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            TaskChecklistSection(
+                taskId = task.id,
+                items = checks,
+                onAdd = { label -> editChecklist { appendMarkdownChecklistItem(it, label) } },
+                onToggle = { line -> editChecklist { toggleMarkdownChecklistItem(it, line) } },
+                onRename = { line, label -> editChecklist { renameMarkdownChecklistItem(it, line, label) } },
+                onRemove = { line -> editChecklist { removeMarkdownChecklistItem(it, line) } },
+                onOpenLink = ::openNoteLink
+            )
 
             // Related tasks open the same detail editor at every depth.
             Column(
@@ -1075,329 +1194,10 @@ fun TaskDetailPane(
                 }
             }
 
-            TaskChecklistSection(
-                taskId = task.id,
-                items = checks,
-                onAdd = { label -> editChecklist { appendMarkdownChecklistItem(it, label) } },
-                onToggle = { line -> editChecklist { toggleMarkdownChecklistItem(it, line) } },
-                onRename = { line, label -> editChecklist { renameMarkdownChecklistItem(it, line, label) } },
-                onRemove = { line -> editChecklist { removeMarkdownChecklistItem(it, line) } },
-                onOpenLink = ::openNoteLink
-            )
-
-            val sharedImage = remember(attachmentJpeg) {
-                attachmentJpeg?.let { bytes ->
-                    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-                }
-            }
-            if (sharedImage != null) {
-                Image(
-                    bitmap = sharedImage,
-                    contentDescription = stringResource(R.string.share_inbox_image_title),
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).clip(ZeroCardShape),
-                    contentScale = ContentScale.Fit
-                )
+            if (!editingDeadline) {
+                TaskDeadlineReminder(task, defaultAllDayReminderMinutes, zoneId) { applyReminderWithPermission(task, it) }
             }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .hairlineDividerTop()
-                    .padding(top = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.detail_markdown_notes),
-                        style = tabular.dateCompact,
-                        color = colors.textMuted
-                    )
-                    Row(
-                        modifier = Modifier
-                            .clip(ZeroSmallShape)
-                            .background(colors.surface)
-                            .hairlineBorder(shape = ZeroSmallShape)
-                            .padding(2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        ModeSegmentChip(
-                            label = stringResource(R.string.detail_mode_edit),
-                            selected = !markdownPreviewMode,
-                            onClick = { markdownPreviewMode = false },
-                            minHeight = 44.dp
-                        )
-                        ModeSegmentChip(
-                            label = stringResource(R.string.detail_mode_preview),
-                            selected = markdownPreviewMode,
-                            onClick = { markdownPreviewMode = true },
-                            minHeight = 44.dp
-                        )
-                    }
-                }
-
-                if (!markdownPreviewMode) {
-                    MarkdownNoteLinkRows(
-                        links = remember(descriptionDraft) { markdownNoteLinks(descriptionDraft) },
-                        onOpenLink = ::openNoteLink
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(ZeroCardShape)
-                        .background(colors.surface)
-                        .hairlineBorder(shape = ZeroCardShape)
-                        .padding(12.dp)
-                ) {
-                    if (markdownPreviewMode) {
-                        ZeroMarkdownPreview(markdown = descriptionDraft, onOpenLink = ::openNoteLink)
-                    } else {
-                        if (descriptionDraft.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.detail_markdown_placeholder),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.textMuted
-                            )
-                        }
-                        BasicTextField(
-                            value = descriptionDraft,
-                            onValueChange = ::updateDescription,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
-                            cursorBrush = SolidColor(colors.accent),
-                            minLines = 3,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
-            }
-
-            // Priority Selector (comfortable 40dp touch height)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.detail_priority),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.textMuted,
-                    modifier = Modifier.width(54.dp)
-                )
-                TaskPriority.entries.forEach { level ->
-                    val selected = task.priority == level
-                    val accent = when (level) {
-                        TaskPriority.URGENT -> colors.priorityUrgent
-                        TaskPriority.HIGH -> colors.priorityHigh
-                        TaskPriority.MEDIUM -> colors.priorityMedium
-                        TaskPriority.NONE -> colors.textSecondary
-                    }
-                    Box(
-                        modifier = Modifier
-                            .heightIn(min = 38.dp)
-                            .clip(ZeroSmallShape)
-                            .background(if (selected) accent.copy(alpha = 0.16f) else colors.surface)
-                            .hairlineBorder(
-                                shape = ZeroSmallShape,
-                                color = if (selected) accent else colors.hairlineBorder
-                            )
-                            .clickable {
-                                haptics.reorderTick()
-                                onUpdatePriority(task, level)
-                            }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        ZeroPriorityBadge(
-                            priority = level,
-                            color = if (selected) accent else colors.textMuted,
-                            showWhenNone = true,
-                            isSelector = true
-                        )
-                    }
-                }
-            }
-
-            // Effort Tier Selector for Day Capacity Ruler (5m / 25m / 1h / 2h)
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.detail_effort),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.textMuted,
-                    modifier = Modifier.width(54.dp)
-                )
-                EffortTier.entries.forEach { tier ->
-                    val selected = task.estimatedMinutes == tier.minutes
-                    Box(
-                        modifier = Modifier
-                            .heightIn(min = 44.dp)
-                            .clip(ZeroSmallShape)
-                            .background(if (selected) colors.accentSubtle else colors.surface)
-                            .hairlineBorder(
-                                shape = ZeroSmallShape,
-                                color = if (selected) colors.accent else colors.hairlineBorder
-                            )
-                            .clickable {
-                                haptics.reorderTick()
-                                onUpdateEffort(task, if (selected) null else tier.minutes)
-                            }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "${stringResource(tier.durationRes)} · ${stringResource(tier.labelRes)}",
-                            style = tabular.dateCompact,
-                            color = if (selected) colors.accent else colors.textSecondary
-                        )
-                    }
-                }
-            }
-
-            if (task.dueDate != null) {
-                val defaultReminderTime = LocalTime.of(
-                    (defaultAllDayReminderMinutes / 60).coerceIn(0, 23),
-                    (defaultAllDayReminderMinutes % 60).coerceIn(0, 59)
-                )
-                val baseDate = currentDueDateTime?.toLocalDate() ?: currentDate
-                val baseTrigger = if (task.isAllDay) {
-                    LocalDateTime.of(baseDate, defaultReminderTime).atZone(zoneId).toInstant().toEpochMilli()
-                } else {
-                    task.dueDate
-                }
-                val activeOffset = task.reminderAt?.let { baseTrigger - it }
-                val reminderTimeText = task.reminderAt?.let { millis ->
-                    Instant.ofEpochMilli(millis)
-                        .atZone(zoneId)
-                        .toLocalDateTime()
-                        .format(DateTimeFormatter.ofPattern("MM/dd HH:mm"))
-                }
-                val presetOffsets = listOf(0L, 5L * 60_000L, 15L * 60_000L, 60L * 60_000L, 24L * 60L * 60_000L)
-                val isCustomSelected = task.reminderAt != null && activeOffset !in presetOffsets
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .hairlineDividerTop()
-                        .padding(top = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.NotificationsActive,
-                                contentDescription = null,
-                                tint = if (task.reminderAt != null) colors.accent else colors.textMuted,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = stringResource(R.string.detail_reminder),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.textSecondary
-                            )
-                        }
-                        if (reminderTimeText != null) {
-                            Text(
-                                text = reminderTimeText,
-                                style = tabular.dateCompact,
-                                color = colors.accent
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        QuickChip(
-                            label = stringResource(R.string.reminder_off),
-                            selected = task.reminderAt == null
-                        ) {
-                            haptics.reorderTick()
-                            applyReminderWithPermission(task, null)
-                        }
-                        QuickChip(
-                            label = stringResource(R.string.reminder_on_time),
-                            selected = activeOffset == 0L
-                        ) {
-                            haptics.reorderTick()
-                            applyReminderWithPermission(task, baseTrigger)
-                        }
-                        QuickChip(
-                            label = stringResource(R.string.reminder_5m_before),
-                            selected = activeOffset == 5L * 60_000L
-                        ) {
-                            haptics.reorderTick()
-                            applyReminderWithPermission(task, baseTrigger - 5L * 60_000L)
-                        }
-                        QuickChip(
-                            label = stringResource(R.string.reminder_15m_before),
-                            selected = activeOffset == 15L * 60_000L
-                        ) {
-                            haptics.reorderTick()
-                            applyReminderWithPermission(task, baseTrigger - 15L * 60_000L)
-                        }
-                        QuickChip(
-                            label = stringResource(R.string.reminder_1h_before),
-                            selected = activeOffset == 60L * 60_000L
-                        ) {
-                            haptics.reorderTick()
-                            applyReminderWithPermission(task, baseTrigger - 60L * 60_000L)
-                        }
-                        QuickChip(
-                            label = stringResource(R.string.reminder_1d_before),
-                            selected = activeOffset == 24L * 60L * 60_000L
-                        ) {
-                            haptics.reorderTick()
-                            applyReminderWithPermission(task, baseTrigger - 24L * 60L * 60_000L)
-                        }
-                        val customLabel = if (isCustomSelected) {
-                            Instant.ofEpochMilli(task.reminderAt)
-                                .atZone(zoneId)
-                                .toLocalTime()
-                                .format(timeFmt)
-                        } else {
-                            stringResource(R.string.reminder_custom_time)
-                        }
-                        QuickChip(
-                            label = customLabel,
-                            selected = isCustomSelected,
-                            useTabular = isCustomSelected
-                        ) {
-                            val initTime = task.reminderAt?.let {
-                                Instant.ofEpochMilli(it).atZone(zoneId).toLocalTime()
-                            } ?: defaultReminderTime
-                            android.app.TimePickerDialog(
-                                context,
-                                { _, hour, minute ->
-                                    val pickedMillis = LocalDateTime.of(baseDate, LocalTime.of(hour, minute))
-                                        .atZone(zoneId)
-                                        .toInstant()
-                                        .toEpochMilli()
-                                    haptics.confirm()
-                                    applyReminderWithPermission(task, pickedMillis)
-                                },
-                                initTime.hour,
-                                initTime.minute,
-                                true
-                            ).show()
-                        }
-                    }
-                }
-            }
             // Recurrence Rule (RRULE) Section
             Column(
                 modifier = Modifier
@@ -1523,6 +1323,13 @@ fun TaskDetailPane(
                             color = if (parsedCustom != null) colors.accent else colors.textMuted
                         )
                     }
+                }
+            }
+
+            task.rootProjectStartMonth?.let { month ->
+                TaskProjectMonthRow(month) {
+                    haptics.reorderTick()
+                    showProjectMonthDialog = true
                 }
             }
 
@@ -1916,5 +1723,227 @@ private fun QuickChip(
             style = if (useTabular) tabular.dateCompact else MaterialTheme.typography.labelSmall,
             color = if (selected) colors.accent else colors.textSecondary
         )
+    }
+}
+
+@Composable
+private fun TaskDeadlineReminder(
+    task: TaskItem,
+    defaultAllDayReminderMinutes: Int,
+    zoneId: ZoneId,
+    onSetReminder: (Long?) -> Unit
+) {
+    val colors = ZeroTheme.colors
+    val tabular = ZeroTheme.tabularTypography
+    val haptics = rememberZeroHaptics()
+    val context = LocalContext.current
+    if (task.dueDate != null) {
+        val defaultReminderTime = LocalTime.of(
+            (defaultAllDayReminderMinutes / 60).coerceIn(0, 23),
+            (defaultAllDayReminderMinutes % 60).coerceIn(0, 59)
+        )
+        val baseDate = Instant.ofEpochMilli(task.dueDate).atZone(zoneId).toLocalDate()
+        val baseTrigger = if (task.isAllDay) {
+            LocalDateTime.of(baseDate, defaultReminderTime).atZone(zoneId).toInstant().toEpochMilli()
+        } else {
+            task.dueDate
+        }
+        val activeOffset = task.reminderAt?.let { baseTrigger - it }
+        val reminderTimeText = task.reminderAt?.let { millis ->
+            Instant.ofEpochMilli(millis)
+                .atZone(zoneId)
+                .toLocalDateTime()
+                .format(DateTimeFormatter.ofPattern("MM/dd HH:mm"))
+        }
+        val presetOffsets = listOf(0L, 5L * 60_000L, 15L * 60_000L, 60L * 60_000L, 24L * 60L * 60_000L)
+        val isCustomSelected = task.reminderAt != null && activeOffset !in presetOffsets
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .hairlineDividerTop()
+                .padding(top = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.NotificationsActive,
+                        contentDescription = null,
+                        tint = if (task.reminderAt != null) colors.accent else colors.textMuted,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.detail_reminder),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textSecondary
+                    )
+                }
+                if (reminderTimeText != null) {
+                    Text(
+                        text = reminderTimeText,
+                        style = tabular.dateCompact,
+                        color = colors.accent
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                QuickChip(
+                    label = stringResource(R.string.reminder_off),
+                    selected = task.reminderAt == null
+                ) {
+                    haptics.reorderTick()
+                    onSetReminder(null)
+                }
+                QuickChip(
+                    label = stringResource(R.string.reminder_on_time),
+                    selected = activeOffset == 0L
+                ) {
+                    haptics.reorderTick()
+                    onSetReminder(baseTrigger)
+                }
+                QuickChip(
+                    label = stringResource(R.string.reminder_5m_before),
+                    selected = activeOffset == 5L * 60_000L
+                ) {
+                    haptics.reorderTick()
+                    onSetReminder(baseTrigger - 5L * 60_000L)
+                }
+                QuickChip(
+                    label = stringResource(R.string.reminder_15m_before),
+                    selected = activeOffset == 15L * 60_000L
+                ) {
+                    haptics.reorderTick()
+                    onSetReminder(baseTrigger - 15L * 60_000L)
+                }
+                QuickChip(
+                    label = stringResource(R.string.reminder_1h_before),
+                    selected = activeOffset == 60L * 60_000L
+                ) {
+                    haptics.reorderTick()
+                    onSetReminder(baseTrigger - 60L * 60_000L)
+                }
+                QuickChip(
+                    label = stringResource(R.string.reminder_1d_before),
+                    selected = activeOffset == 24L * 60L * 60_000L
+                ) {
+                    haptics.reorderTick()
+                    onSetReminder(baseTrigger - 24L * 60L * 60_000L)
+                }
+                val customLabel = if (isCustomSelected) {
+                    Instant.ofEpochMilli(task.reminderAt)
+                        .atZone(zoneId)
+                        .toLocalTime()
+                        .format(DateTimeFormatter.ofPattern("HH:mm"))
+                } else {
+                    stringResource(R.string.reminder_custom_time)
+                }
+                QuickChip(
+                    label = customLabel,
+                    selected = isCustomSelected,
+                    useTabular = isCustomSelected
+                ) {
+                    val initTime = task.reminderAt?.let {
+                        Instant.ofEpochMilli(it).atZone(zoneId).toLocalTime()
+                    } ?: defaultReminderTime
+                    android.app.TimePickerDialog(
+                        context,
+                        { _, hour, minute ->
+                            val pickedMillis = LocalDateTime.of(baseDate, LocalTime.of(hour, minute))
+                                .atZone(zoneId)
+                                .toInstant()
+                                .toEpochMilli()
+                            haptics.confirm()
+                            onSetReminder(pickedMillis)
+                        },
+                        initTime.hour,
+                        initTime.minute,
+                        true
+                    ).show()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskPriorityMenu(priority: TaskPriority, onSelect: (TaskPriority) -> Unit) {
+    val colors = ZeroTheme.colors
+    var open by remember { mutableStateOf(false) }
+    val label = stringResource(R.string.detail_priority)
+    val value = priorityTextLabel(priority, PriorityDisplayStyle.WORDS)
+    val tint = when (priority) {
+        TaskPriority.URGENT -> colors.priorityUrgent
+        TaskPriority.HIGH -> colors.priorityHigh
+        TaskPriority.MEDIUM -> colors.priorityMedium
+        TaskPriority.NONE -> colors.textSecondary
+    }
+    Box {
+        Row(
+            modifier = Modifier
+                .widthIn(min = 48.dp, max = 120.dp)
+                .heightIn(min = 48.dp)
+                .clip(ZeroSmallShape)
+                .background(colors.surface)
+                .hairlineBorder(shape = ZeroSmallShape)
+                .clickable(role = Role.Button) { open = true }
+                .semantics { contentDescription = "$label, $value" }
+                .padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Rounded.Flag, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
+            if (priority == TaskPriority.NONE) {
+                Text(label, color = tint, style = MaterialTheme.typography.labelMedium)
+            } else {
+                ZeroPriorityBadge(priority, color = tint, isSelector = true)
+            }
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            TaskPriority.entries.forEach { level ->
+                DropdownMenuItem(
+                    text = { Text(priorityTextLabel(level, PriorityDisplayStyle.WORDS)) },
+                    trailingIcon = { if (level == priority) Icon(Icons.Rounded.Check, null) },
+                    onClick = { open = false; onSelect(level) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskEffortMenu(minutes: Int?, onSelect: (Int?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val value = minutes?.let { stringResource(R.string.web_min, it) } ?: stringResource(R.string.plan_unset)
+    Box {
+        TaskSummaryField(stringResource(R.string.detail_estimate), value, minutes != null) { open = true }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            EffortTier.entries.forEach { tier ->
+                DropdownMenuItem(
+                    text = { Text("${stringResource(tier.durationRes)} · ${stringResource(tier.labelRes)}") },
+                    trailingIcon = { if (minutes == tier.minutes) Icon(Icons.Rounded.Check, null) },
+                    onClick = { open = false; onSelect(tier.minutes) }
+                )
+            }
+            if (minutes != null) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.action_clear)) }, onClick = {
+                    open = false
+                    onSelect(null)
+                })
+            }
+        }
     }
 }

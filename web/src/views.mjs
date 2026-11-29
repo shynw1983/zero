@@ -160,6 +160,11 @@ export function vault(state,u) {
 }
 export {titleOf};
 
+export function detailDateValue(date, time, isPlan) {
+  if(!date) return tr(isPlan?'plan_unset':'detail_no_due_date');
+  return [fmtDate(date+'T12:00',{month:'numeric',day:'numeric',weekday:'short'}),time].filter(Boolean).join(' ');
+}
+
 export function detail(db,t,u) {
   if(!t) return `<div class="nochoice"><h3>${tr('detail_no_selection_title')}</h3><p>${tr('detail_no_selection_hint')}</p></div>`;
   if(t.isDeleted) return `<h2>${esc(t.title)}</h2><div class="wrap">${btn('restore',tr('action_restore'),{id:t.id})}${btn('purge',tr('action_delete_forever'),{id:t.id})}</div>`;
@@ -172,31 +177,45 @@ export function detail(db,t,u) {
   const urls=(t.description??'').match(/https?:\/\/[^\s<>()[\]]+/g)??[];
   const folder=db.folders.find(f=>f.id===t.folderId),parent=db.tasks.find(r=>r.id===t.parentTaskId);
   const selectFolder=formLabel(tr('web_folder'),select('folderId',[['',tr('nav_inbox')],...pathsFor(db.folders)],t.folderId));
-  const detailLine=(kind,label,value,art,body)=>`<details class="property ${kind}"><summary>${icon(art)}<span>${esc(label)}</span><small>${esc(value)}</small>${icon('arrow')}</summary><div class="propertybody">${body}</div></details>`;
-  const planValue=t.plannedDate?fmtDate(t.plannedDate+'T12:00',{weekday:'short',month:'numeric',day:'numeric'})+' '+clockTime(t.plannedStartMinute):tr('plan_unset');
+  const dateButton=(kind,label,value)=>`<button type="button" class="summaryfield" data-edit-date="${kind}" aria-expanded="false"><span>${esc(label)}</span><small>${esc(value)}</small></button>`;
+  const reminder=formLabel(tr('detail_reminder'),select('reminder',[['keep',tr('web_keep_reminder')],['off',tr('reminder_off')],['0',tr('reminder_on_time')],['15',tr('reminder_15m_before')],['60',tr('reminder_1h_before')]],'keep'));
+  const estimates=[['',tr('plan_unset')],...Array.from(new Set([5,25,60,120,t.estimatedMinutes].filter(Boolean))).map(n=>[n,tr('web_min',n)])];
   return `<form data-form="detail" data-id="${esc(t.id)}" class="detailform"><header class="detailbar">
   ${btn('closeDetail',tr('cd_back_to_list'),{art:'prev',only:true,cls:'detailback'})}
   ${btn('folderpick',folder?.name??tr('nav_inbox'),{art:'folder',id:t.id,cls:'folderchip'})}<div class="spacer"></div>
   ${btn('execstarter',tr('detail_start_2min'),{art:'play',id:t.id,cls:'tinted'})}${btn('complete',tr(t.isCompleted?'action_completed':'action_done'),{id:t.id})}${btn('rowoptions',tr('cd_task_actions'),{art:'more',id:t.id,only:true})}</header>
   <div class="detailbody">
   ${parent?btn('task',tr('task_parent_link',parent.title),{id:parent.id,cls:'parentlink'}):''}
-  ${input('title',t.title,'text',`class="detailtitle" aria-label="${esc(tr('web_title'))}" required maxlength="4096"`)}
-  ${formLabel(tr('now_first_step_label'),input('firstStep',t.firstStep))}
-  ${detailLine('plan',''+tr('plan_task_title'),planValue,'cal',`<div class="pair">${formLabel(tr('plan_date_label'),input('plannedDate',t.plannedDate,'date'))}${formLabel(tr('plan_start_time_label'),input('plannedTime',clockTime(t.plannedStartMinute),'time'))}</div>`)}
-  ${detailLine('deadline',tr('deadline'),date?fmtDate(t.dueDate)+' '+time:tr('detail_no_due_date'),'clock',`<div class="pair">${formLabel(tr('detail_date_only'),input('due',date,'date'))}${formLabel(tr('web_time'),input('dueTime',time,'time'))}</div>`)}
-  <section class="contentblock"><h3>${tr('detail_subtasks')} <small>${subs.filter(s=>s.isCompleted).length} / ${subs.length}</small></h3>${subs.map(s=>taskRow(s,db,u)).join('')}${btn('child',tr('cd_add_nested_subtask'),{art:'plus',id:t.id})}</section>
-  <section class="contentblock"><h3>${tr('detail_checklist_title')} <small>${checks.filter(c=>c.done).length} / ${checks.length}</small></h3>${checks.map(c=>`<label class="checkline"><input type="checkbox" data-check="${c.index}" data-id="${esc(t.id)}" ${c.done?'checked':''}><span>${esc(c.label)}</span></label>`).join('')}${formLabel(tr('detail_add_checklist_item'),input('newCheck'))}</section>
+  <div class="detailheading">
+    ${input('title',t.title,'text',`class="detailtitle" aria-label="${esc(tr('web_title'))}" required maxlength="4096"`)}
+    <label class="prioritypick" data-priority="${Number(t.priority)}">
+      ${icon('flag')}<span>${esc(t.priority===4?tr('detail_priority'):priority(t.priority))}</span>
+      ${select('priority',priorityChoices.map(([v,f])=>[v,f()]),t.priority,`aria-label="${esc(tr('detail_priority'))}"`)}
+    </label>
+  </div>
+  <div class="detailsummary">
+    ${dateButton('plan',tr('plan_task_title'),detailDateValue(t.plannedDate,clockTime(t.plannedStartMinute),true))}
+    ${dateButton('deadline',tr('deadline'),detailDateValue(date,time,false))}
+    <label class="summaryfield"><span>${tr('detail_estimate')}</span>${select('estimatedMinutes',estimates,t.estimatedMinutes)}</label>
+  </div>
+  <div class="dateeditor" data-date-editor="plan" hidden><div class="pair">${formLabel(tr('plan_date_label'),input('plannedDate',t.plannedDate,'date'))}${formLabel(tr('plan_start_time_label'),input('plannedTime',clockTime(t.plannedStartMinute),'time'))}</div></div>
+  <div class="dateeditor" data-date-editor="deadline" hidden><div class="pair">${formLabel(tr('detail_date_only'),input('due',date,'date'))}${formLabel(tr('web_time'),input('dueTime',time,'time'))}</div></div>
+  <section class="contentblock noteblock">${formLabel(tr('detail_markdown_notes'),textArea('description',t.description,`rows="1" placeholder="${esc(tr('detail_note_hint'))}"`))}
+    ${urls.map(url=>`<a class="link" href="${esc(url)}" target="_blank" rel="noreferrer">${esc(url)}</a>`).join('')}
   ${db.taskAttachments.filter(a=>a.taskId===t.id).map(a=>`<img class="attachment" alt="${esc(tr('ai_capture_image_attached'))}" src="data:image/jpeg;base64,${esc(a.jpeg)}">`).join('')}
-  ${formLabel(tr('detail_markdown_notes'),textArea('description',t.description))+urls.map(url=>`<a class="link" href="${esc(url)}" target="_blank" rel="noreferrer">${esc(url)}</a>`).join('')}
+  </section>
+  <section class="contentblock"><div class="stepheading"><label for="step-${esc(t.id)}">${tr('now_first_step_label')}</label>${btn('breakdown',tr('detail_ai_breakdown_btn'),{id:t.id})}</div>${input('firstStep',t.firstStep,'text',`id="step-${esc(t.id)}"`)}</section>
+  <section class="contentblock"><h3>${tr('detail_checklist_title')} <small>${checks.filter(c=>c.done).length} / ${checks.length}</small></h3>${checks.map(c=>`<label class="checkline"><input type="checkbox" data-check="${c.index}" data-id="${esc(t.id)}" ${c.done?'checked':''}><span>${esc(c.label)}</span></label>`).join('')}${formLabel(tr('detail_add_checklist_item'),input('newCheck'))}</section>
+  <section class="contentblock"><h3>${tr('detail_subtasks')} <small>${subs.filter(s=>s.isCompleted).length} / ${subs.length}</small></h3>${subs.map(s=>taskRow(s,db,u)).join('')}${btn('child',tr('cd_add_nested_subtask'),{art:'plus',id:t.id})}</section>
   <div class="propertybody">
-  <div class="pair">${formLabel(tr('detail_priority'),select('priority',priorityChoices.map(([v,f])=>[v,f()]),t.priority))}${formLabel(tr('detail_effort'),select('estimatedMinutes',[['','—'],...Array.from(new Set([5,25,60,120,t.estimatedMinutes].filter(Boolean))).map(n=>[n,tr('web_min',n)])],t.estimatedMinutes))}</div>
+    <div data-reminder-home>${reminder}</div>
   ${formLabel(tr('detail_recurrence'),select('recurrenceRule',repeat,t.recurrenceRule))}
     <details><summary>${tr('recur_custom')}</summary>${formLabel(tr('recur_rrule_hint'),input('customRule','','text','placeholder="FREQ=WEEKLY;BYDAY=MO,FR"'))}</details>
-    ${t.recurrenceRule&&!t.isCompleted?btn('skiprepeat',tr('task_skip_occurrence'),{id:t.id}):''}${formLabel(tr('detail_reminder'),select('reminder',[['keep',tr('web_keep_reminder')],['off',tr('reminder_off')],['0',tr('reminder_on_time')],['15',tr('reminder_15m_before')],['60',tr('reminder_1h_before')]],'keep'))}
+    ${t.recurrenceRule&&!t.isCompleted?btn('skiprepeat',tr('task_skip_occurrence'),{id:t.id}):''}
   ${selectFolder}${formLabel(tr('web_parent'),select('parentTaskId',[['',tr('web_root')],...active(db).filter(r=>!ownIds.has(r.id)).map(r=>[r.id,r.title])],t.parentTaskId))}
   ${!t.parentTaskId?formLabel(tr('project_month_title'),input('projectStartMonth',t.projectStartMonth,'month')):''}
-  ${db.tags.some(tag=>tag.isPlaceTag&&!tag.isDeleted)?formLabel(tr('place_trigger_mode_label'),select('placeTriggerOverride',[['',tr('place_trigger_follow_tag')],['ENTER',tr('place_trigger_enter')],['EXIT',tr('place_trigger_exit')],['BOTH',tr('place_trigger_both')]],t.placeTriggerOverride)):''}
   ${named(db.tags).length?`<fieldset><legend>${tr('detail_tags')}</legend>${pathsFor(db.tags).map(([id,name])=>`<label class="checkline"><input type="checkbox" name="tagId" value="${esc(id)}" ${tagIds.has(id)?'checked':''}>${esc(name)}</label>`).join('')}</fieldset>`:''}
-  ${btn('breakdown',tr('web_breakdown'),{id:t.id})}</div>
+  ${db.tags.some(tag=>tag.isPlaceTag&&!tag.isDeleted)?formLabel(tr('place_trigger_mode_label'),select('placeTriggerOverride',[['',tr('place_trigger_follow_tag')],['ENTER',tr('place_trigger_enter')],['EXIT',tr('place_trigger_exit')],['BOTH',tr('place_trigger_both')]],t.placeTriggerOverride)):''}
+  </div>
   <button type="submit" class="primary detail-save">${tr('action_save')}</button></div></form>`;
 }

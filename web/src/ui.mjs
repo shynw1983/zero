@@ -48,7 +48,7 @@ export function btn(action,label,options={}) {
 }
 export const formLabel=(label,control)=>`<label class="field"><span>${esc(label)}</span>${control}</label>`;
 export const input=(name,value='',type='text',attrs='')=>`<input type="${type}" name="${esc(name)}" value="${esc(value)}" ${attrs}>`;
-export const select=(name,choices,selected)=>`<select name="${esc(name)}">${choices.map(([v,s])=>`<option value="${esc(v)}" ${String(v)===String(selected??'')?'selected':''}>${esc(s)}</option>`).join('')}</select>`;
+export const select=(name,choices,selected,attrs='')=>`<select name="${esc(name)}" ${attrs}>${choices.map(([v,s])=>`<option value="${esc(v)}" ${String(v)===String(selected??'')?'selected':''}>${esc(s)}</option>`).join('')}</select>`;
 export const textArea=(name,value='',attrs='')=>`<textarea name="${esc(name)}" ${attrs}>${esc(value)}</textarea>`;
 export const fmtDate=(d,options)=>new Intl.DateTimeFormat(lang,options??{month:'short',day:'numeric'}).format(new Date(d));
 export const clockTime=m=>m==null?'':String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
