@@ -328,6 +328,7 @@
     <string name="triage_gesture_hint">Swipe up for today, right for tomorrow, left to skip</string>
     <string name="triage_reason_unfiled">Unfiled</string>
     <string name="triage_reason_overdue">Overdue · %1$s</string>
+    <string name="triage_skip_short">Skip</string>
     <string name="triage_action_skip">Skip for now</string>
     <string name="triage_session_done_title">This round is done</string>
     <string name="triage_session_done_desc">Tasks still awaiting triage will appear next time you open it.</string>

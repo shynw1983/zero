@@ -1,5 +1,12 @@
 package com.zero.todo.feature.focus
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.zero.todo.core.designsystem.ZeroDimens
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.AlertDialog
@@ -127,7 +134,7 @@ fun SingleTaskFocusOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding()
-                .padding(horizontal = 24.dp, vertical = 16.dp),
+                .padding(horizontal = ZeroDimens.PaneGutter, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
@@ -165,7 +172,7 @@ fun SingleTaskFocusOverlay(
                     )
                     IconButton(
                         onClick = onExit,
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(ZeroDimens.ToolbarControl)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
@@ -181,13 +188,15 @@ fun SingleTaskFocusOverlay(
             Column(
                 modifier = Modifier
                     .widthIn(max = 460.dp)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(24.dp)
             ) {
                 // Mode Selector
                 Row(
-                    modifier = Modifier
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)
                         .clip(ZeroCapsuleShape)
                         .background(colors.surface)
                         .hairlineBorder(shape = ZeroCapsuleShape)
@@ -354,7 +363,7 @@ fun SingleTaskFocusOverlay(
             // Bottom Minimalist Controls
             Row(
                 modifier = Modifier
-                    .widthIn(max = 420.dp)
+                    .widthIn(max = 460.dp)
                     .fillMaxWidth()
                     .padding(bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -363,7 +372,7 @@ fun SingleTaskFocusOverlay(
                 // Reset / Stop button
                 Box(
                     modifier = Modifier
-                        .size(46.dp)
+                        .size(ZeroDimens.RowHeight)
                         .clip(ZeroCapsuleShape)
                         .background(colors.surface)
                         .hairlineBorder(shape = ZeroCapsuleShape)
@@ -394,7 +403,7 @@ fun SingleTaskFocusOverlay(
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .height(46.dp)
+                        .heightIn(min = ZeroDimens.RowHeight)
                         .clip(ZeroCapsuleShape)
                         .background(if (isRunning) colors.surfaceElevated else colors.accent)
                         .hairlineBorder(
@@ -432,7 +441,7 @@ fun SingleTaskFocusOverlay(
                 if (state.task != null && !state.task.isCompleted) {
                     Box(
                         modifier = Modifier
-                            .size(46.dp)
+                            .size(ZeroDimens.RowHeight)
                             .clip(ZeroCapsuleShape)
                             .background(colors.surface)
                             .hairlineBorder(shape = ZeroCapsuleShape, color = colors.accent)
@@ -456,14 +465,15 @@ fun SingleTaskFocusOverlay(
 }
 
 @Composable
-private fun FocusModeTab(
+private fun RowScope.FocusModeTab(
     label: String,
     selected: Boolean,
     onClick: () -> Unit
 ) {
     val colors = ZeroTheme.colors
     Box(
-        modifier = Modifier
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = ZeroDimens.ToolbarControl)
             .clip(ZeroCapsuleShape)
             .background(if (selected) colors.surfaceElevated else colors.surface)
             .then(if (selected) Modifier.hairlineBorder(shape = ZeroCapsuleShape, color = colors.accent) else Modifier)
@@ -472,6 +482,7 @@ private fun FocusModeTab(
     ) {
         Text(
             text = label,
+            textAlign = TextAlign.Center,
             style = MaterialTheme.typography.labelMedium,
             color = if (selected) colors.accent else colors.textSecondary
         )

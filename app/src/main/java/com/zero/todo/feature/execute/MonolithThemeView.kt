@@ -1,5 +1,6 @@
 package com.zero.todo.feature.execute
 
+import com.zero.todo.core.designsystem.ZeroDimens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -847,7 +848,7 @@ private fun MonolithTaskActionSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 42.dp)
+                            .heightIn(min = ZeroDimens.ToolbarControl)
                             .clip(ZeroSmallShape)
                             .background(Color(0xFF141417))
                             .clickable {
@@ -877,7 +878,7 @@ private fun MonolithTaskActionSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 42.dp)
+                        .heightIn(min = ZeroDimens.ToolbarControl)
                         .clip(ZeroSmallShape)
                         .background(Color(0xFF141417))
                         .padding(horizontal = 10.dp, vertical = 8.dp),

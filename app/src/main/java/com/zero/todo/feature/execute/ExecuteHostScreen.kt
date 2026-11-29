@@ -1,5 +1,8 @@
 package com.zero.todo.feature.execute
 
+import com.zero.todo.core.designsystem.ZeroDimens
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
@@ -279,7 +282,7 @@ fun ExecuteHostScreen(
                 secondaryColor = colors.textMuted,
                 buttonBg = Color(0xFF141417),
                 settingsBorderColor = Color.White.copy(alpha = 0.12f),
-                buttonSize = 44.dp,
+                buttonSize = ZeroDimens.ToolbarControl,
                 onOpenTriage = onOpenTriage,
                 onOpenThemePicker = { showThemePicker = true },
                 onOpenSettings = onOpenSettings,
@@ -360,7 +363,7 @@ fun ExecuteHostScreen(
                     .widthIn(max = ExecuteMaxContentWidth)
                     .fillMaxWidth()
                     .graphicsLayer { alpha = bottomDockAlpha }
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                    .padding(horizontal = ZeroDimens.PaneGutter, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 UndoCapsule(
@@ -421,6 +424,7 @@ fun ExecuteHostScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NowHeaderBar(
     state: ExecuteUiState,
@@ -439,12 +443,13 @@ private fun NowHeaderBar(
     val tabular = ZeroTheme.tabularTypography
     val haptics = rememberZeroHaptics()
 
-    Row(
+    FlowRow(
         modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Row(
+            modifier = Modifier.align(Alignment.CenterVertically),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -471,13 +476,14 @@ private fun NowHeaderBar(
         }
 
         Row(
+            modifier = Modifier.align(Alignment.CenterVertically),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (state.triageCount > 0) {
                 Row(
                     modifier = Modifier
-                        .heightIn(min = buttonSize - 2.dp)
+                        .heightIn(min = buttonSize)
                         .clip(ZeroCapsuleShape)
                         .background(colors.accent.copy(alpha = 0.14f))
                         .hairlineBorder(

@@ -315,24 +315,24 @@ fun TaskListPane(
         }
     }
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxSize()
             .background(colors.background)
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
             // Minimalist Top Header
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .hairlineDividerBottom()
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .padding(horizontal = ZeroDimens.PaneGutter, vertical = ZeroDimens.ToolbarInset)
             ) {
                 BoxWithConstraints {
-                    val wide = maxWidth >= 520.dp
+                    val wide = maxWidth >= 520.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         if (showDrawerButton || showTreeToggleButton) {
-                            IconButton(onClick = if (showDrawerButton) onOpenDrawer else onToggleTreePanel) {
+                            IconButton(modifier = Modifier.size(ZeroDimens.ToolbarControl), onClick = if (showDrawerButton) onOpenDrawer else onToggleTreePanel) {
                                 Icon(Icons.Rounded.Menu, stringResource(R.string.cd_open_drawer))
                             }
                         }
@@ -343,14 +343,16 @@ fun TaskListPane(
                             Text(incompleteCount.toString().padStart(2, '0'), style = tabular.counter, color = colors.textSecondary)
                         }
                         if (wide) {
-                            TextButton(onClick = { showFilter = true }) { Text(stringResource(R.string.list_filter)) }
-                            IconButton(onClick = onOpenFocusMode) { Icon(Icons.Rounded.Timer, stringResource(R.string.cd_enter_focus)) }
+                            TextButton(onClick = { showFilter = true }, modifier = Modifier.height(ZeroDimens.ToolbarControl)) {
+                                Text(stringResource(R.string.list_filter), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            IconButton(modifier = Modifier.size(ZeroDimens.ToolbarControl), onClick = onOpenFocusMode) { Icon(Icons.Rounded.Timer, stringResource(R.string.cd_enter_focus)) }
                         }
-                        IconButton(onClick = { onToggleSearch(!isSearchOpen) }) {
+                        IconButton(modifier = Modifier.size(ZeroDimens.ToolbarControl), onClick = { onToggleSearch(!isSearchOpen) }) {
                             Icon(if (isSearchOpen) Icons.Rounded.Close else Icons.Rounded.Search, stringResource(R.string.cd_search_tasks))
                         }
                         Box {
-                            IconButton(onClick = { more = true }) { Icon(Icons.Rounded.MoreHoriz, stringResource(R.string.more_options)) }
+                            IconButton(modifier = Modifier.size(ZeroDimens.ToolbarControl), onClick = { more = true }) { Icon(Icons.Rounded.MoreHoriz, stringResource(R.string.more_options)) }
                             DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
                                 if (!wide) DropdownMenuItem(text = { Text(stringResource(R.string.list_filter)) },
                                     onClick = { more = false; showFilter = true })
@@ -399,13 +401,14 @@ fun TaskListPane(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 8.dp)
+                            .heightIn(min = ZeroDimens.ToolbarControl)
                             .clip(ZeroSmallShape)
                             .background(colors.surface)
                             .hairlineBorder(
                                 shape = ZeroSmallShape,
                                 color = if (searchQuery.isNotBlank()) colors.accent else colors.hairlineBorder
                             )
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                            .padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -435,14 +438,9 @@ fun TaskListPane(
                             )
                         }
                         if (searchQuery.isNotEmpty()) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = stringResource(R.string.action_clear),
-                                tint = colors.textMuted,
-                                modifier = Modifier
-                                    .size(15.dp)
-                                    .clickable { onSearchQueryChange("") }
-                            )
+                            IconButton(onClick = { onSearchQueryChange("") }, modifier = Modifier.size(ZeroDimens.ToolbarControl)) {
+                                Icon(Icons.Rounded.Close, stringResource(R.string.action_clear), tint = colors.textMuted, modifier = Modifier.size(16.dp))
+                            }
                         }
                     }
                 }
@@ -451,7 +449,7 @@ fun TaskListPane(
                 if (breadcrumbs.size > 1 && !isSearchOpen) {
                     Spacer(modifier = Modifier.height(4.dp))
                     Row(
-                        modifier = Modifier.padding(start = if (showDrawerButton || showTreeToggleButton) 38.dp else 0.dp),
+                        modifier = Modifier.padding(start = if (showDrawerButton || showTreeToggleButton) ZeroDimens.ToolbarControl else 0.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -512,10 +510,10 @@ fun TaskListPane(
                         .weight(1f)
                         .fillMaxWidth(),
                     contentPadding = PaddingValues(
-                        start = 14.dp,
-                        end = 14.dp,
+                        start = ZeroDimens.PaneGutter,
+                        end = ZeroDimens.PaneGutter,
                         top = 12.dp,
-                        bottom = 140.dp
+                        bottom = 8.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -849,13 +847,12 @@ fun TaskListPane(
             }
         }
 
-        // Bottom Floating Undo Capsule + Persistent Quick Input Capsule
+        // Reserve the measured dock height beneath the scrollable list.
         if (!showBatch) Column(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .imePadding()
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .padding(horizontal = ZeroDimens.PaneGutter, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             UndoCapsule(

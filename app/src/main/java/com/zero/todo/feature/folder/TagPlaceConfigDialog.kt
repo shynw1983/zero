@@ -1,6 +1,7 @@
 package com.zero.todo.feature.folder
 
 import androidx.compose.material3.*
+import com.zero.todo.core.designsystem.ZeroDimens
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -421,7 +422,7 @@ fun TagPlaceConfigDialog(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = onDismiss, modifier = Modifier.size(ZeroDimens.ToolbarControl)) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.action_close),

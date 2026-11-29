@@ -1,5 +1,7 @@
 package com.zero.todo.feature.tasklist
 
+import com.zero.todo.core.designsystem.ZeroDimens
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.*
 import androidx.compose.material.icons.rounded.Add
 import android.app.Activity
@@ -239,6 +241,7 @@ fun QuickInputCapsule(
                                 haptics.reorderTick()
                                 onEditText { QuickInputParser.selectFolderSuggestion(it, suggestion.fullPath) }
                             }
+                            .heightIn(min = ZeroDimens.ToolbarControl)
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -571,6 +574,7 @@ private fun QuickHelperChip(
             .background(colors.surface)
             .hairlineBorder(shape = ZeroSmallShape)
             .clickable(onClick = onClick)
+            .heightIn(min = ZeroDimens.ToolbarControl)
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)

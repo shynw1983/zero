@@ -328,6 +328,7 @@
     <string name="triage_gesture_hint">上滑今天做 · 右滑明天做 · 左滑本轮跳过</string>
     <string name="triage_reason_unfiled">待归类</string>
     <string name="triage_reason_overdue">已逾期 · %1$s</string>
+    <string name="triage_skip_short">跳过</string>
     <string name="triage_action_skip">本轮跳过</string>
     <string name="triage_session_done_title">本轮整理结束</string>
     <string name="triage_session_done_desc">仍待整理的任务会在下次打开时显示。</string>

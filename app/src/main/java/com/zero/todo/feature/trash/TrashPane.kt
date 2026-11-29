@@ -1,5 +1,7 @@
 package com.zero.todo.feature.trash
 
+import com.zero.todo.core.designsystem.ZeroDimens
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.material3.*
@@ -114,11 +116,12 @@ fun TrashPane(
             modifier = Modifier
                 .fillMaxWidth()
                 .hairlineDividerBottom()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = ZeroDimens.PaneGutter, vertical = ZeroDimens.ToolbarInset)
+                .heightIn(min = ZeroDimens.ToolbarControl),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (showDrawerButton) {
-                IconButton(onClick = onOpenDrawer, modifier = Modifier.size(34.dp)) {
+                IconButton(onClick = onOpenDrawer, modifier = Modifier.size(ZeroDimens.ToolbarControl)) {
                     Icon(
                         imageVector = Icons.Rounded.Menu,
                         contentDescription = stringResource(R.string.cd_open_drawer),
@@ -128,7 +131,7 @@ fun TrashPane(
                 }
                 Spacer(modifier = Modifier.width(4.dp))
             } else if (showTreeToggleButton) {
-                IconButton(onClick = onToggleTreePanel, modifier = Modifier.size(34.dp)) {
+                IconButton(onClick = onToggleTreePanel, modifier = Modifier.size(ZeroDimens.ToolbarControl)) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ViewSidebar,
                         contentDescription = stringResource(R.string.cd_toggle_tree_panel),
@@ -149,11 +152,13 @@ fun TrashPane(
             if (deletedTasks.isNotEmpty()) {
                 Box(
                     modifier = Modifier
+                        .heightIn(min = ZeroDimens.ToolbarControl)
                         .clip(ZeroSmallShape)
                         .background(colors.surface)
                         .hairlineBorder(shape = ZeroSmallShape, color = colors.priorityUrgent.copy(alpha = 0.6f))
                         .clickable { showEmptyConfirm = true }
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = stringResource(R.string.trash_empty_action),
@@ -197,7 +202,7 @@ fun TrashPane(
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(14.dp),
+                contentPadding = PaddingValues(horizontal = ZeroDimens.PaneGutter, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(items = deletedTasks, key = { it.id }) { task ->
@@ -229,7 +234,9 @@ fun TrashPane(
                                     haptics.confirm()
                                     onRestoreTask(task.id)
                                 }
-                                .padding(horizontal = 8.dp, vertical = 5.dp)
+                                .heightIn(min = ZeroDimens.ToolbarControl)
+                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                            contentAlignment = Alignment.Center
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,

@@ -15,6 +15,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 object ZeroDimens {
+    val PaneGutter: Dp = 16.dp
+    val ToolbarControl: Dp = 44.dp
+    val ToolbarInset: Dp = 7.dp
+    val RowHeight: Dp = 48.dp
     val HairlineWidth: Dp = 0.5.dp
     val CardRadius: Dp = 10.dp
     val CapsuleRadius: Dp = 24.dp

@@ -203,12 +203,12 @@ fun FolderTreePanel(
             .fillMaxSize()
             .background(colors.background)
     ) {
-        // Touch-first Brand Header (generous 40dp icon targets)
+        // Keep the toolbar divider aligned with the adjacent VAULT pane.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .hairlineDividerBottom()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = ZeroDimens.PaneGutter, vertical = ZeroDimens.ToolbarInset),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -233,7 +233,7 @@ fun FolderTreePanel(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(ZeroDimens.ToolbarControl)
                         .clip(ZeroSmallShape)
                         .hairlineBorder(shape = ZeroSmallShape)
                         .clickable(onClick = onToggleAccent),
@@ -249,7 +249,7 @@ fun FolderTreePanel(
 
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(ZeroDimens.ToolbarControl)
                         .clip(ZeroSmallShape)
                         .hairlineBorder(shape = ZeroSmallShape)
                         .clickable(onClick = onToggleTheme),
@@ -265,7 +265,7 @@ fun FolderTreePanel(
 
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(ZeroDimens.ToolbarControl)
                         .clip(ZeroSmallShape)
                         .hairlineBorder(shape = ZeroSmallShape)
                         .clickable(onClick = onOpenSettings),
@@ -292,8 +292,8 @@ fun FolderTreePanel(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                                .heightIn(min = 46.dp)
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                .heightIn(min = ZeroDimens.RowHeight)
                                 .clip(ZeroSmallShape)
                                 .background(colors.accentSubtle)
                                 .hairlineBorder(shape = ZeroSmallShape, color = colors.accent)
@@ -424,7 +424,7 @@ fun FolderTreePanel(
                             Spacer(modifier = Modifier.width(6.dp))
                             Box(
                                 modifier = Modifier
-                                    .size(36.dp)
+                                    .size(ZeroDimens.ToolbarControl)
                                     .clip(ZeroSmallShape)
                                     .clickable { onRequestCreateFolder(null) },
                                 contentAlignment = Alignment.Center
@@ -523,7 +523,7 @@ fun FolderTreePanel(
                         }
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(ZeroDimens.ToolbarControl)
                                 .clip(ZeroSmallShape)
                                 .clickable { onRequestCreateTag(null) },
                             contentAlignment = Alignment.Center
@@ -613,7 +613,7 @@ fun FolderTreePanel(
 
             Row(
                 modifier = Modifier
-                    .heightIn(min = 40.dp)
+                    .heightIn(min = ZeroDimens.ToolbarControl)
                     .clip(ZeroSmallShape)
                     .background(if (trashSelected) colors.accentSubtle else colors.background)
                     .then(
@@ -661,7 +661,7 @@ fun IncludeSubfoldersPill(
 
     Box(
         modifier = modifier
-            .height(36.dp)
+            .heightIn(min = ZeroDimens.ToolbarControl)
             .clip(ZeroSmallShape)
             .background(bgColor)
             .hairlineBorder(shape = ZeroSmallShape, color = borderColor)
@@ -696,7 +696,7 @@ private fun SmartViewRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 2.dp)
-            .heightIn(min = 46.dp)
+            .heightIn(min = ZeroDimens.RowHeight)
             .clip(ZeroSmallShape)
             .background(if (selected) colors.surfaceElevated else colors.background)
             .then(
@@ -767,7 +767,7 @@ private fun TagTreeRow(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 2.dp)
-            .heightIn(min = 46.dp)
+            .heightIn(min = ZeroDimens.RowHeight)
             .clip(ZeroSmallShape)
             .background(if (selected) colors.surfaceElevated else colors.background)
             .then(if (selected) Modifier.hairlineBorder(shape = ZeroSmallShape) else Modifier)
@@ -775,12 +775,12 @@ private fun TagTreeRow(
                 onClick = onSelect,
                 onLongClick = onOpenMenu
             )
-            .padding(start = 6.dp + indentPadding, end = 4.dp, top = 2.dp, bottom = 2.dp),
+            .padding(start = 4.dp + indentPadding, end = 4.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(28.dp)
+                .size(ZeroDimens.ToolbarControl)
                 .clip(ZeroSmallShape)
                 .then(if (hasChildren) Modifier.clickable(onClick = onToggleExpand) else Modifier),
             contentAlignment = Alignment.Center
@@ -891,7 +891,7 @@ private fun FolderTreeRow(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 2.dp)
-            .heightIn(min = 46.dp)
+            .heightIn(min = ZeroDimens.RowHeight)
             .clip(ZeroSmallShape)
             .background(if (isSelected) colors.surfaceElevated else colors.background)
             .then(
@@ -904,10 +904,10 @@ private fun FolderTreeRow(
             .padding(start = 4.dp + startIndent, end = 4.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Generous 34dp Expand / Collapse Chevron hitbox
+        // Folder and tag labels share the same leading column.
         Box(
             modifier = Modifier
-                .size(34.dp)
+                .size(ZeroDimens.ToolbarControl)
                 .clip(ZeroSmallShape)
                 .then(
                     if (hasChildren) Modifier.clickable(onClick = onToggleExpand) else Modifier

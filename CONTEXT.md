@@ -3,7 +3,7 @@
 > **给 AI 的强制指令**：
 > 1. **禁止全盘扫描项目**。先阅读本文件，仅根据下方列出的“当前涉及文件”按需读取代码。
 > 2. 忽略 `build/`、`app/build/`、`.gradle/`、`.kotlin/`、`.codex-attachments/` 等构建、缓存与附件目录。
-> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.23.4）。
+> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.23.5）。
 
 ---
 
@@ -93,16 +93,19 @@
 
 * [x] **v2.23.3 任务详情顺序**：标题同行可改优先级，下方是计划、截止和预计耗时。正文依次显示备注与附件、第一步、清单和子任务。编辑截止时可直接设置提醒。
 * [x] **v2.23.4 任务详情对齐**：计划、截止和预计耗时平分整行，窄栏大字号改为纵排。备注、第一步、清单和子任务共用左右边线、分区标题和输入框尺寸，清单的加号和回车均可连续录入。
+* [x] **v2.23.5 跨页对齐**：整理库双栏共享顶栏高度，列表、日历、快录和矩阵使用 16dp 边距。日历按当前栏宽和字号分行，日期和日程可一起滚动。执行、清仓、专注及设置沿用原主题的细线、等宽数字和对齐方式。
 
 ## 4. 当前进度与待解决问题
 
 **2026-11-29 交接。** 前端审查的 17 项改动已随 v2.23.0 发布，v2.23.1 统一了 ATLAS 任务选择器高度，v2.23.2 恢复了任务详情的直接编辑，v2.23.3 将优先级和时间安排移到顶部，v2.23.4 统一了详情的对齐、间距和录入行。待折叠屏真机验收。本机保留[原始设计审查](outputs/design-review-v2.22.1/ZERO-前端设计审查.html)和[五组新旧界面对照](outputs/design-review-v2.23.0/ZERO-界面对照.html)。
 
+* **本轮**：v2.23.5 / code 73 的 Android 与 Web 自适应布局已实现，待正式构建与发布核对。
 * **当前进度**：v2.23.4 / code 72 已发布。198 项 Android 测试、21 项 Web 测试及 GitHub CI 通过。日语 360dp 详情、260dp 大字号时间栏和各分区对齐已覆盖。正式站通过 Chromium 桌面、手机与 WebKit 手机视口的编辑、保存及离线重载。Room 8，备份 v7。[Web / iOS PWA](https://zero2do.vercel.app)
 * **Web 首发记录**：`ae896b5` 已部署到 https://zero2do.vercel.app ，正式首页与本地构建一致，Vercel 已绑定 `shynw1983/zero:main`。19 项 Web 规则回归、195 项 Android 测试通过；GitHub CI 与生产浏览器验收覆盖 Chromium 桌面/手机和 WebKit 手机视口的新增、存储、计划、专注、长按、撤销与断网重载。新版本就绪后顶栏可应用更新。
 * **Web 安卓界面移植**：`8104444` 已发布到同一域名。21 项规则回归通过，正式站点经 Chromium 与 WebKit 验证三种主题、八套配色、七种宽度及录入、计划、专注、撤销、离线恢复。本地对照报告位于 `outputs/web-android-ui/index.html`。主题回归等待选择器关闭后读取舞台，并检查在配色保存期间连按返回能退出设置。偏好写入按序执行，后台完成的保存尊重当前页面。
 * **发布记录**：应用标签 `v2.23.4` 对应 `3d5a17d`，ARM64 73,237,854 字节，通用版 165,032,685 字节。两包签名与上一版相同，16 KB 对齐、地图资源和应用代码一致性已核对。App Labs 提交 `5e2cbe5` 已部署，生产目录、两包 SHA-256 和两个公网下载均已核实。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.23.4) · [App Labs](https://app-hub-eight-flax.vercel.app)
 * **当前涉及的核心文件**：
+  * 跨页布局规格见 `core/designsystem/ZeroModifiers.kt`、`web/android_theme.py`，分栏、列表和日历见 `feature/{folder,tasklist,calendar,matrix,trash}/`，执行、弹层和设置见 `feature/{execute,focus,triage,settings}/`。回归见 `VaultDrawerBackTest.kt` 和 `web/tests/theme-parity.cjs`。
   * 任务详情的分区、输入行、等宽时间栏和清单见 `feature/taskdetail/{TaskDetailPane,TaskPlanDialog,TaskChecklistSection}.kt`。网页见 `web/src/{views,app}.mjs`、`app.css`。布局和编辑回归见 `VaultDrawerBackTest.kt`、`TaskPlanRowTest.kt`、`web/tests/browser-smoke.cjs`。
   * Web / iOS：`web/android_theme.py`、`web/src/{app,views,execution,atlas-view,settings-view,overlays,quick-input,task-gestures,model,store,integrations,maps}.mjs`、`web/tests/theme-parity.cjs`、`app.css`、`sw.js`、`map-frame.html`；发布基线 `web/android-baseline`、`web/build.py`、`web/platform.md`、`web/tests/`、`vercel.json`、`.github/workflows/webapp.yml`。Vercel 项目 `zero2do` 随同仓库 `main` 部署到 https://zero2do.vercel.app 。
   * `feature/execute/AtlasThemeView.kt`（底部地点卡任务切换行）；回归用例 `feature/execute/AtlasTaskSelectorLayoutTest.kt`。
@@ -152,6 +155,7 @@
   * `feature/ai/AiAssistantDialogs.kt`（AI 提取/拆解及预编辑）
   * `feature/tasklist/QuickInputCapsule.kt`（快速输入、语音识别回填）
 * **卡点 / 已知问题**：
+  * 跨页版式使用原生 Compose 渲染和真实浏览器核对。原始截图与同尺寸对照在本机 `outputs/layout-v2.23.5/`。物理折叠、展开时的过渡和厂商输入法的可用高度仍待真机验收。
   * 日语原生双栏和手机网页的前后对照见本机 `outputs/task-detail-v2.23.4/`。实体设备的软键盘滚动和焦点待验收。
   * 界面对照采用项目保存的安卓 Compose 渲染图，iOS 自动化使用 WebKit 手机视口。iPhone 主屏安装、真实地图令牌、WebDAV/AI 账户和跨域设置仍需相应设备或服务验收。浏览器提醒及地点监测在前台运行；Android 桌面组件、后台围栏和系统日历读取依赖安卓系统。两端任务数据可通过 JSON/WebDAV 转移。
   * 发布时未连接 Android 真机。折叠屏上任务选择器的触控、桌面小组件撤销、TalkBack 移动目录、输入法展开和大陆在线底图仍待实测。
@@ -192,7 +196,7 @@
 
 0. 后续界面按当前 Android Compose 原样移植，对照 NOW、VAULT 及弹层；同步实现 Web / iOS 行为、增加回归并刷新 `web/android-baseline`。运行两端测试，推送后核对 Web 生产域名。Web 单独修复沿用 Android 基线版本。
 1. 优先复核截图中的 ATLAS 场景。在日语折叠屏外屏选两个都有截止日期的地点，一个有一项任务，另一个有两项。来回切换，检查选择器与完成按钮上下对齐。点标题应打开详情，点箭头应只翻页，长按完成应作用于当前显示的任务。
-2. 使用 v2.23.4 在折叠屏上切换默认及放大字号，检查时间栏换行和各分区边线。打开长标题任务，就地更改优先级、计划、截止和预计耗时，滚动填写备注和清单，检查软键盘收起后的位置。再核对外屏抽屉和展开双栏的返回手势、文件夹与标签拖动和长按、筛选后批量改期、清单首屏、桌面撤销及 TalkBack 换层级。核对修改围栏半径和实际导航客户端。
+2. 使用 v2.23.5 在折叠屏上核对目录和列表顶栏、日历月周日切换、快录与日程的边线；在任务详情切换默认及放大字号，检查时间栏换行和各分区边线。打开长标题任务，就地更改优先级、计划、截止和预计耗时，滚动填写备注和清单，检查软键盘收起后的位置。再核对外屏抽屉和展开双栏的返回手势、文件夹与标签拖动和长按、筛选后批量改期、清单首屏、桌面撤销及 TalkBack 换层级。核对修改围栏半径和实际导航客户端。
 3. 在折叠屏上验收 ATLAS 的 Mapbox 卫星影像和样式切换，覆盖日夜模式、改语言、断网后重试及保持镜头。再验收 Google 夜间配色、冷启动首帧、定位晚到时居中、光晕和地点通知。
 4. 发布新版本时按流程：`app/build.gradle.kts` 递增 `versionCode`/`versionName` → 运行测试与 `assembleRelease` → 复制通用 APK 到 `/tmp/ZERO-v<VER>-release.apk` → 用 `-PzeroArm64Only=true` 另构建 `/tmp/ZERO-v<VER>-arm64.apk` → 校验两包与各自的 `shasum -a 256` → 推送 `main` → `gh release create v<VER> ... -R shynw1983/zero` 同时上传两包 → 在 `/tmp/app-hub-push` 更新 `data/apps.json`（`latestVersion`、`updatedAt`、`fileSize`、`fileName`、`downloadUrl`、`sha256`、`downloads` 的通用与 ARM64 项、`releases` 头部插入中文更新说明）→ 推送并验证 HTTP 200。
 5. 每次发布或改动数据库/架构后，同步更新本文件与 `AGENTS.md` 的版本号、数据库版本及关键文件说明。

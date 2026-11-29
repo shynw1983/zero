@@ -1,5 +1,6 @@
 package com.zero.todo.feature.tasklist
 
+import com.zero.todo.core.designsystem.ZeroDimens
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
@@ -232,7 +233,7 @@ internal fun VaultSelectionPane(
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = ZeroDimens.PaneGutter)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onDismiss, enabled = !processing) { Text(stringResource(R.string.action_close)) }
             TextButton(

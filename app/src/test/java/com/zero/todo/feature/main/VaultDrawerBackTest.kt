@@ -14,6 +14,8 @@ import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.Role
+import com.zero.todo.feature.calendar.CalendarViewMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
@@ -183,6 +185,55 @@ class VaultDrawerBackTest {
         }
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "en-w320dp-h720dp-mdpi")
+    fun `narrow weekly calendar keeps date navigation and all three modes reachable at large type`() {
+        withVault(WindowWidthSizeClass.COMPACT, width = 320, height = 720, fontScale = 1.6f,
+            initialState = { it.copy(selectedDestination = NavigationDestination.Calendar,
+                calendarSelectedDate = it.currentDate.plusWeeks(1), calendarViewMode = CalendarViewMode.WEEK) }
+        ) { view, _, _ ->
+            val nodes = view.semanticsNodes()
+            val tabs = nodes.filter { it.config.getOrNull(SemanticsProperties.Role) == Role.Tab }
+                .sortedBy { it.boundsInRoot.left }
+            assertEquals(3, tabs.size)
+            val next = nodes.single { it.config.getOrNull(SemanticsProperties.ContentDescription)
+                ?.contains(view.context.getString(R.string.cd_next_period)) == true }.boundsInRoot
+            val today = nodes.single { it.boundsInRoot.left >= 0f && it.boundsInRoot.width > 0f &&
+                it.boundsInRoot.top in next.bottom..(tabs.first().boundsInRoot.bottom) &&
+                it.config.getOrNull(SemanticsActions.OnClick) != null &&
+                it.config.getOrNull(SemanticsProperties.Text)?.any { t -> t.text == view.context.getString(R.string.cal_today_short) } == true
+            }.boundsInRoot
+            for (tab in tabs.map { it.boundsInRoot }) {
+                assertTrue(tab.height >= 44f && tab.width >= 44f)
+                assertTrue(tab.top >= next.bottom && tab.right <= today.left)
+                assertEquals(tabs.first().boundsInRoot.height, tab.height, 1f)
+            }
+            assertEquals(16f, tabs.first().boundsInRoot.left, 1f)
+            assertTrue(today.right <= 305f)
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "ja-w700dp-h840dp-mdpi")
+    fun `foldable tree and list toolbar actions share their top and bottom edges`() {
+        withVault(WindowWidthSizeClass.MEDIUM, width = 700, height = 840) { view, _, _ ->
+            val labels = listOf(R.string.cd_toggle_theme, R.string.cd_open_settings, R.string.cd_search_tasks, R.string.more_options)
+            val buttons = labels.map { id ->
+                val label = view.context.getString(id)
+                view.semanticsNodes().single { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true &&
+                    it.config.getOrNull(SemanticsActions.OnClick) != null && it.boundsInRoot.top < 60f &&
+                    it.boundsInRoot.left >= 0f && it.boundsInRoot.width > 0f }.boundsInRoot
+            }
+            for (button in buttons) {
+                assertEquals(44f, button.height, 1f)
+                assertEquals(buttons.first().top, button.top, 1f)
+                assertEquals(buttons.first().bottom, button.bottom, 1f)
+            }
+        }
+    }
+
     private fun ComposeView.boundsFor(label: String) = (getChildAt(0) as ViewRootForTest)
         .semanticsOwner.getAllSemanticsNodes(mergingEnabled = false)
         .first { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true }
@@ -194,6 +245,7 @@ class VaultDrawerBackTest {
         width: Int = if (widthClass == WindowWidthSizeClass.COMPACT) 400 else 720,
         height: Int = 950,
         fontScale: Float = 1f,
+        initialState: (MainUiState) -> MainUiState = { it },
         check: (ComposeView, () -> Unit, VaultEvents) -> Unit
     ) {
         ShadowChoreographer.setPaused(true)
@@ -204,6 +256,7 @@ class VaultDrawerBackTest {
         try {
             val activity = controller.get()
             val events = VaultEvents(selectedTask)
+            events.state.value = initialState(events.state.value)
             activity.onBackPressedDispatcher.addCallback(activity, object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() { events.fallbackBacks++ }
             })

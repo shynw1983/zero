@@ -53,7 +53,7 @@ export function triageOverlay(db, ids, recentFolderIds=[]) {
   const late=overdue(task);
   const date=late?fmtDate(task.dueDate,{month:'short',day:'numeric',...(task.isAllDay===false?{hour:'numeric',minute:'2-digit'}:{})}):'';
   const reason=late?tr('triage_reason_overdue',date):tr('triage_reason_unfiled');
-  const controls=[['skip','triage_action_skip','skip'],['today','triage_action_today','up'],['tomorrow','triage_action_tomorrow','clock']];
+  const controls=[['skip','triage_skip_short','skip'],['today','nav_today','up'],['tomorrow','nav_tomorrow','clock']];
   return `<section class="triage-screen" data-triage-task="${esc(task.id)}">${head}
     <p class="triage-hint" aria-live="polite">${esc(tr('triage_gesture_hint'))}</p>
     <div class="triage-card-area"><article class="triage-card"><h3>${esc(task.title)}</h3>

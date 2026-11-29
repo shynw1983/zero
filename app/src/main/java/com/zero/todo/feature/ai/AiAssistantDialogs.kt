@@ -1,5 +1,6 @@
 package com.zero.todo.feature.ai
 
+import com.zero.todo.core.designsystem.ZeroDimens
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
@@ -383,7 +384,7 @@ fun AiCaptureDialog(
                         )
                     }
                 }
-                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = onDismiss, modifier = Modifier.size(ZeroDimens.ToolbarControl)) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.action_cancel),
@@ -418,7 +419,7 @@ fun AiCaptureDialog(
                         Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(38.dp)
+                                .heightIn(min = ZeroDimens.ToolbarControl)
                                 .clip(ZeroSmallShape)
                                 .background(colors.surface)
                                 .hairlineBorder(shape = ZeroSmallShape)
@@ -448,7 +449,7 @@ fun AiCaptureDialog(
                         Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(38.dp)
+                                .heightIn(min = ZeroDimens.ToolbarControl)
                                 .clip(ZeroSmallShape)
                                 .background(colors.surface)
                                 .hairlineBorder(shape = ZeroSmallShape)
@@ -478,7 +479,7 @@ fun AiCaptureDialog(
                         Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(38.dp)
+                                .heightIn(min = ZeroDimens.ToolbarControl)
                                 .clip(ZeroSmallShape)
                                 .background(if (isRecording) colors.priorityUrgent.copy(alpha = 0.16f) else colors.surface)
                                 .hairlineBorder(
@@ -598,7 +599,7 @@ fun AiCaptureDialog(
                                     isRecording = false
                                     voiceError = null
                                 },
-                                modifier = Modifier.size(26.dp)
+                                modifier = Modifier.size(ZeroDimens.ToolbarControl)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
@@ -648,7 +649,7 @@ fun AiCaptureDialog(
                                     attachedImagePayload = null
                                     attachedPreviewBitmap = null
                                 },
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier.size(ZeroDimens.ToolbarControl)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
@@ -691,7 +692,7 @@ fun AiCaptureDialog(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(42.dp)
+                            .heightIn(min = ZeroDimens.ToolbarControl)
                             .clip(ZeroSmallShape)
                             .background(if (canAnalyze) colors.accent else colors.surface)
                             .hairlineBorder(
@@ -1544,7 +1545,7 @@ fun AiBreakdownDialog(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = onDismiss, modifier = Modifier.size(ZeroDimens.ToolbarControl)) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.action_cancel),
@@ -1722,7 +1723,7 @@ fun AiBreakdownDialog(
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(42.dp)
+                                        .heightIn(min = ZeroDimens.ToolbarControl)
                                         .clip(ZeroSmallShape)
                                         .hairlineBorder(shape = ZeroSmallShape)
                                         .clickable(onClick = onDismiss),
@@ -1737,7 +1738,7 @@ fun AiBreakdownDialog(
                                 Box(
                                     modifier = Modifier
                                         .weight(1.4f)
-                                        .height(42.dp)
+                                        .heightIn(min = ZeroDimens.ToolbarControl)
                                         .clip(ZeroSmallShape)
                                         .background(colors.accent)
                                         .clickable {
@@ -1795,7 +1796,7 @@ private fun AiNotConfiguredBody(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(40.dp)
+                    .heightIn(min = ZeroDimens.ToolbarControl)
                     .clip(ZeroSmallShape)
                     .hairlineBorder(shape = ZeroSmallShape)
                     .clickable(onClick = onDismiss),
@@ -1810,7 +1811,7 @@ private fun AiNotConfiguredBody(
             Box(
                 modifier = Modifier
                     .weight(1.4f)
-                    .height(40.dp)
+                    .heightIn(min = ZeroDimens.ToolbarControl)
                     .clip(ZeroSmallShape)
                     .background(colors.accent)
                     .clickable(onClick = onOpenSettings),

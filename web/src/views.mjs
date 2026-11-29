@@ -17,7 +17,7 @@ function sideTree(db,table,u) {
     children.get(p).push(row);
   }
   function level(id,depth) {
-    return (children.get(id)??[]).map(r=>`<div data-droptype="${key}" data-group="${esc(r.id)}" class="treerow ${u.page===key&&u.scope===r.id?'active':''}" style="--depth:${Math.min(depth,5)}">
+    return (children.get(id)??[]).map(r=>`<div data-droptype="${key}" data-group="${esc(r.id)}" class="treerow ${u.page===key&&u.scope===r.id?'active':''}" style="--depth:${Math.min(depth,4)}">
       ${children.get(r.id)?.length?btn('expandgroup',tr(r.isExpanded===false?'cd_expand':'cd_collapse'),{id:key+':'+r.id,art:r.isExpanded===false?'arrow':'down',only:true,cls:'expandgroup'}):''}${btn('scope',r.name,{id:key+':'+r.id,art:key,cls:'treeopen'})}<button type="button" class="grip" data-grab="${esc(r.id)}" data-kind="${key}" data-action="editgroup" data-id="${key}:${esc(r.id)}" aria-label="${esc(tr('cd_drag_reorder')+' · '+r.name)}">${icon('grip')}</button></div>${r.isExpanded===false?'':level(r.id,depth+1)}`).join('');
   }
   return `<div class="sectionlabel" data-droptype="${key}"><span>${esc(tr(tag?'section_tags':'section_folders'))}</span>${btn('newgroup',tr(tag?'cd_create_root_tag':'cd_create_root_folder'),{id:key,art:'plus',only:true})}</div>${level(null,0)||`<p class="tree-empty">${esc(tr(tag?'tags_empty_hint':'folders_empty_hint'))}</p>`}`;
@@ -78,9 +78,9 @@ export function calendarView(db,u) {
     return btn('day',String(d.getDate()),{id:key,cls:[key===u.day?'active':'',n?'occupied':'',d.getMonth()!==date.getMonth()?'othermonth':''].join(' '),attr:`title="${esc(tr('web_task_count',n))}"`});
   }).join('');
   const period=mode==='month'?u.day.slice(0,7).replace('-','.'):mode==='day'?u.day.replaceAll('-','.'):[0,6].map(n=>dateKey(localDay(n,start)).slice(5).replace('-','.')).join(' – ');
-  const header=`<header class="cal-head">${btn('drawer',tr('cd_open_drawer'),{art:'menu',only:true,cls:'mobilemenu'})}
-    <div class="cal-period">${btn('calstep',tr('cd_prev_period'),{id:'-1',art:'prev',only:true})}<b>${esc(period)}</b>${btn('calstep',tr('cd_next_period'),{id:'1',art:'arrow',only:true})}
-    ${u.day!==dateKey()?btn('day',tr('cal_today_short'),{id:dateKey()}):''}</div><div class="cal-tabs">${tabs}</div></header>`;
+  const header=`<header class="cal-head"><div class="cal-period">${btn('drawer',tr('cd_open_drawer'),{art:'menu',only:true,cls:'mobilemenu'})}
+    ${btn('calstep',tr('cd_prev_period'),{id:'-1',art:'prev',only:true})}<b>${esc(period)}</b>${btn('calstep',tr('cd_next_period'),{id:'1',art:'arrow',only:true})}</div><div class="cal-views"><div class="cal-tabs">${tabs}</div>
+    ${u.day!==dateKey()?btn('day',tr('cal_today_short'),{id:dateKey()}):''}</div></header>`;
   const grid=mode==='day'?'':`<div class="calendar">${Array.from({length:7},(_,i)=>`<small>${esc(fmtDate(localDay(i,start),{weekday:'narrow'}))}</small>`).join('')}${days}</div>`;
   const dueHere=t=>t.dueDate!=null && dateKey(t.dueDate)===u.day;
   const agenda=mode==='day'?selected.filter(t=>(dueHere(t)&&t.isAllDay)||(t.plannedDate===u.day&&t.plannedStartMinute==null)):selected;

@@ -1,5 +1,10 @@
 package com.zero.todo.feature.triage
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import com.zero.todo.core.designsystem.ZeroDimens
 import androidx.compose.material3.*
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.activity.compose.BackHandler
@@ -311,9 +316,9 @@ fun TriageDeckOverlay(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .widthIn(max = 520.dp)
+                        .widthIn(max = 560.dp)
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                        .padding(horizontal = ZeroDimens.PaneGutter, vertical = 12.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(
@@ -434,7 +439,7 @@ fun TriageDeckOverlay(
                         modifier = Modifier
                             .widthIn(max = 560.dp)
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                            .padding(horizontal = ZeroDimens.PaneGutter, vertical = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Row(
@@ -523,7 +528,7 @@ fun TriageDeckOverlay(
                         modifier = Modifier.heightIn(min = 44.dp)
                     ) { Text(stringResource(R.string.vault_batch_reschedule_single)) }
                     Box {
-                        TextButton(onClick = { more = true }, enabled = !isFiling) { Text(stringResource(R.string.more_options)) }
+                        TextButton(onClick = { more = true }, enabled = !isFiling, modifier = Modifier.heightIn(min = ZeroDimens.ToolbarControl)) { Text(stringResource(R.string.more_options)) }
                         DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
                             DropdownMenuItem(text = { Text(stringResource(R.string.action_delete)) }, onClick = {
                                 more = false
@@ -533,44 +538,49 @@ fun TriageDeckOverlay(
                     }
                 }
 
-                Row(
+                BoxWithConstraints(
                     modifier = Modifier
                         .widthIn(max = 560.dp)
                         .fillMaxWidth()
-                        .padding(start = 16.dp, top = 2.dp, end = 16.dp, bottom = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(start = ZeroDimens.PaneGutter, top = 2.dp, end = ZeroDimens.PaneGutter, bottom = 16.dp)
                 ) {
-                    TriageActionButton(
-                        icon = Icons.Rounded.SkipNext,
-                        label = stringResource(R.string.triage_action_skip),
-                        accent = colors.textSecondary,
-                        enabled = !isFiling,
-                        onClick = { latestSkip(currentTask) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    TriageActionButton(
-                        icon = Icons.Rounded.ArrowUpward,
-                        label = stringResource(R.string.triage_action_today),
-                        accent = colors.accent,
-                        filled = true,
-                        enabled = !isFiling,
-                        onClick = {
-                            haptics.confirm()
-                            onScheduleToday(currentTask)
-                        },
-                        modifier = Modifier.weight(1.2f)
-                    )
-                    TriageActionButton(
-                        icon = Icons.Rounded.Schedule,
-                        label = stringResource(R.string.triage_action_tomorrow),
-                        accent = colors.priorityHigh,
-                        enabled = !isFiling,
-                        onClick = {
-                            haptics.reorderTick()
-                            onDeferTomorrow(currentTask)
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
+                    val showIcons = maxWidth >= 360.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TriageActionButton(
+                            icon = Icons.Rounded.SkipNext,
+                            showIcon = showIcons,
+                            label = stringResource(R.string.triage_skip_short),
+                            accent = colors.textSecondary,
+                            enabled = !isFiling,
+                            onClick = { latestSkip(currentTask) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        TriageActionButton(
+                            icon = Icons.Rounded.ArrowUpward,
+                            showIcon = showIcons,
+                            label = stringResource(R.string.nav_today),
+                            accent = colors.accent,
+                            filled = true,
+                            enabled = !isFiling,
+                            onClick = {
+                                haptics.confirm()
+                                onScheduleToday(currentTask)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        TriageActionButton(
+                            icon = Icons.Rounded.Schedule,
+                            showIcon = showIcons,
+                            label = stringResource(R.string.nav_tomorrow),
+                            accent = colors.priorityHigh,
+                            enabled = !isFiling,
+                            onClick = {
+                                haptics.reorderTick()
+                                onDeferTomorrow(currentTask)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
             UndoCapsule(
@@ -588,6 +598,7 @@ fun TriageDeckOverlay(
 @Composable
 private fun TriageActionButton(
     icon: ImageVector,
+    showIcon: Boolean,
     label: String,
     accent: Color,
     filled: Boolean = false,
@@ -598,7 +609,7 @@ private fun TriageActionButton(
     val colors = ZeroTheme.colors
     Row(
         modifier = modifier
-            .height(54.dp)
+            .fillMaxHeight().heightIn(min = 54.dp)
             .clip(ZeroCapsuleShape)
             .background(if (filled) accent else colors.surface)
             .hairlineBorder(
@@ -606,22 +617,20 @@ private fun TriageActionButton(
                 color = if (filled) accent else accent.copy(alpha = 0.55f)
             )
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 6.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (filled) colors.onAccent else accent,
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(modifier = Modifier.size(6.dp))
+        if (showIcon) {
+            Icon(imageVector = icon, contentDescription = null, tint = if (filled) colors.onAccent else accent,
+                modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.size(6.dp))
+        }
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge,
             color = if (filled) colors.onAccent else colors.textPrimary,
-            maxLines = 1
+            textAlign = TextAlign.Center
         )
     }
 }

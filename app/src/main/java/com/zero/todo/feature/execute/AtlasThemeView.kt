@@ -1,5 +1,6 @@
 package com.zero.todo.feature.execute
 
+import com.zero.todo.core.designsystem.ZeroDimens
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -1045,7 +1046,7 @@ fun AtlasThemeView(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(start = 14.dp, end = 14.dp, bottom = bottomChromeOffset)
+                .padding(start = ZeroDimens.PaneGutter, end = ZeroDimens.PaneGutter, bottom = bottomChromeOffset)
                 .onSizeChanged { bottomContentHeightPx = it.height }
         ) {
             AnimatedVisibility(
@@ -1364,7 +1365,7 @@ internal fun AtlasTopChrome(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp)
+            .padding(horizontal = ZeroDimens.PaneGutter)
     ) {
         Column(
             modifier = Modifier

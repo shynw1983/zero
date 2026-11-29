@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -432,6 +435,7 @@ fun FolderActionMenuDialog(
                 .clip(ZeroCardShape)
                 .background(colors.surfaceElevated)
                 .hairlineBorder(shape = ZeroCardShape)
+                .verticalScroll(rememberScrollState())
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -521,6 +525,7 @@ fun FolderActionMenuDialog(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FolderColorSwatchRow(
     selectedColorHex: String?,
@@ -528,15 +533,16 @@ fun FolderColorSwatchRow(
     modifier: Modifier = Modifier
 ) {
     val colors = ZeroTheme.colors
-    Row(
+    FlowRow(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         val noneSelected = selectedColorHex.isNullOrBlank()
         Box(
             modifier = Modifier
-                .height(30.dp)
+                .heightIn(min = ZeroDimens.ToolbarControl)
+                .widthIn(min = ZeroDimens.ToolbarControl)
                 .clip(CircleShape)
                 .background(if (noneSelected) colors.accentSubtle else colors.surfaceElevated)
                 .hairlineBorder(
@@ -558,7 +564,7 @@ fun FolderColorSwatchRow(
             val selected = selectedColorHex.equals(hex, ignoreCase = true)
             Box(
                 modifier = Modifier
-                    .size(30.dp)
+                    .size(ZeroDimens.ToolbarControl)
                     .clip(CircleShape)
                     .background(if (selected) swatchColor.copy(alpha = 0.20f) else Color.Transparent)
                     .hairlineBorder(

@@ -1,5 +1,5 @@
 .pref-body {
-  margin-inline: auto; width: 100%; max-width: 640px; padding: 16px 18px max(16px,env(safe-area-inset-bottom));
+  margin-inline: auto; width: 100%; max-width: 640px; padding: 16px var(--pane-gutter) max(16px,env(safe-area-inset-bottom));
   display: grid; grid-template-columns: minmax(0,1fr); gap: 16px;
   color: var(--fg); text-align: start;
 }
@@ -14,12 +14,13 @@
 .pref-row > span,.pref-pick > span:not(.pref-swatch) { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .pref-body strong { font: var(--type-titleMedium); }
 .pref-body .pref-row small,.pref-body .pref-hint { color: var(--muted); font: var(--type-bodySmall); }
-.pref-card { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; background: var(--surface); border: .5px solid var(--line); border-radius: var(--card-radius,10px); padding: 14px; }
+.pref-card { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; background: var(--surface); border: .5px solid var(--line); border-radius: var(--card-radius,10px); padding: 12px; }
 .pref-card h3 { color: var(--muted); font: var(--type-labelMedium); }
 .pref-options { display: flex; align-items: stretch; gap: 8px; }
 .pref-options.pref-scroll { overflow-x: auto; padding-block: 2px; scrollbar-width: thin; }
 .pref-scroll .pref-pick { flex: none; }
-.pref-options.pref-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.pref-options.pref-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); grid-auto-rows: 1fr; }
+.pref-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 .pref-body .pref-pick { min-height: 44px; padding: 8px 12px; justify-content: flex-start; text-align: start; gap: 10px; }
 .pref-body .pref-pick[aria-pressed=true] { color: var(--accent); background: var(--wash); border-color: var(--accent); }
 .pref-pick small { color: var(--muted); font-family: ui-monospace,monospace; font-size: .78rem; }
@@ -41,10 +42,10 @@
 .pref-shortcuts dd { margin: 0; color: var(--muted); }
 .pref-shortcuts kbd { font-family: ui-monospace,monospace; font-variant-numeric: tabular-nums; }
 @media(max-width: 359px) {
-  .pref-body { padding-inline: 12px; }
   .pref-body .pref-pick { padding-inline: 8px; gap: 6px; }
 }
+dialog[data-view=settings] .dialoghead { max-width:640px; margin-inline:auto; }
 dialog[data-view=settings] .dialogbody { padding: 0; display: block; }
 dialog[data-view=settings] .modalstatus:not(:empty) {
-  width: min(100%,640px); margin: 0 auto; padding: 0 18px 16px;
+  width: min(100%,640px); margin: 0 auto; padding: 0 var(--pane-gutter) 16px;
 }

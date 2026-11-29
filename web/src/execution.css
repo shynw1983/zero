@@ -39,7 +39,7 @@
 .exec-triage,.exec-empty-actions button,.exec-timer button,.runway-actions button,.mono-sheet-actions button {border-radius:999px;}
 .exec-tools .exec-triage {background:color-mix(in srgb,var(--accent) 14%,transparent);border-color:color-mix(in srgb,var(--accent) 65%,transparent);color:var(--accent);padding:6px 11px;font-size:.75rem;gap:5px;}
 .exec-triage .icon {width:15px;height:15px;}
-.exec-dock {padding:6px 14px;position:relative;}
+.exec-dock {padding:6px var(--pane-gutter);position:relative;}
 .monolith-theme .exec-dock {opacity:.56;}
 .runway-theme .exec-dock {opacity:.88;}
 .exec-flowing .exec-header,.exec-flowing .exec-dock {opacity:.42;}
@@ -84,7 +84,7 @@
 .exec-runway .exec-empty {padding:24px;gap:12px;}
 .exec-runway .exec-empty h2 {font-size:1.5rem;}
 .exec-runway .exec-empty-actions {margin:0;gap:10px;}
-.exec-runway .exec-empty-actions button {min-height:46px;background:#141417;border-color:#27272a;}
+.exec-runway .exec-empty-actions button {min-height:var(--row-height);background:#141417;border-color:#27272a;}
 .runway-track {position:relative;width:min(100%,var(--exec-width));height:100%;min-height:0;}
 .runway-track:before {content:"";position:absolute;left:62px;top:0;bottom:0;width:.5px;background:#27272a;pointer-events:none;}
 .runway-scroll {height:100%;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;padding:0 14px 0 12px;scroll-snap-type:y proximity;overflow-anchor:none;}

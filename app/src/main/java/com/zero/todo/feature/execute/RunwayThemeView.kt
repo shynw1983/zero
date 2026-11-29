@@ -1,5 +1,8 @@
 package com.zero.todo.feature.execute
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import com.zero.todo.core.designsystem.ZeroDimens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -170,7 +173,7 @@ fun RunwayThemeView(
                     if (state.triageCount > 0) {
                         Box(
                             modifier = Modifier
-                                .height(46.dp)
+                                .heightIn(min = ZeroDimens.RowHeight)
                                 .clip(ZeroCapsuleShape)
                                 .background(colors.accent)
                                 .clickable {
@@ -189,7 +192,7 @@ fun RunwayThemeView(
                     }
                     Box(
                         modifier = Modifier
-                            .height(46.dp)
+                            .heightIn(min = ZeroDimens.RowHeight)
                             .clip(ZeroCapsuleShape)
                             .background(Color(0xFF141417))
                             .hairlineBorder(shape = ZeroCapsuleShape, color = Color(0xFF27272A))
@@ -490,6 +493,7 @@ private fun CapacityLimitRail(label: String) {
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun RunwayTimelineBlockRow(
     slot: RunwayTimelineSlot,
     isActive: Boolean,
@@ -738,7 +742,7 @@ private fun RunwayTimelineBlockRow(
                             if (focusState.phase == FocusPhase.TWO_MIN_FINISHED_PROMPT) {
                                 Box(
                                     modifier = Modifier
-                                        .height(40.dp)
+                                        .heightIn(min = ZeroDimens.ToolbarControl)
                                         .clip(ZeroCapsuleShape)
                                         .background(colors.accent)
                                         .clickable {
@@ -759,7 +763,7 @@ private fun RunwayTimelineBlockRow(
                             } else {
                                 Box(
                                     modifier = Modifier
-                                        .size(40.dp)
+                                        .size(ZeroDimens.ToolbarControl)
                                         .clip(CircleShape)
                                         .background(colors.accent.copy(alpha = 0.16f))
                                         .hairlineBorder(shape = CircleShape, color = colors.accent)
@@ -779,7 +783,7 @@ private fun RunwayTimelineBlockRow(
                             }
                             Box(
                                 modifier = Modifier
-                                    .size(40.dp)
+                                    .size(ZeroDimens.ToolbarControl)
                                     .clip(CircleShape)
                                     .background(colors.accent)
                                     .clickable {
@@ -797,7 +801,7 @@ private fun RunwayTimelineBlockRow(
                             }
                             Box(
                                 modifier = Modifier
-                                    .height(40.dp)
+                                    .heightIn(min = ZeroDimens.ToolbarControl)
                                     .clip(ZeroCapsuleShape)
                                     .background(Color.White.copy(alpha = 0.06f))
                                     .clickable {
@@ -815,14 +819,14 @@ private fun RunwayTimelineBlockRow(
                             }
                         }
                     } else {
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .height(42.dp)
+                                    .heightIn(min = ZeroDimens.ToolbarControl)
                                     .clip(ZeroCapsuleShape)
                                     .background(Color.White.copy(alpha = 0.05f))
                                     .hairlineBorder(shape = ZeroCapsuleShape, color = colors.accent.copy(alpha = 0.55f))
@@ -853,7 +857,7 @@ private fun RunwayTimelineBlockRow(
 
                             Box(
                                 modifier = Modifier
-                                    .height(42.dp)
+                                    .heightIn(min = ZeroDimens.ToolbarControl)
                                     .clip(ZeroCapsuleShape)
                                     .background(Color.White.copy(alpha = 0.04f))
                                     .hairlineBorder(shape = ZeroCapsuleShape, color = Color(0xFF27272A))
@@ -886,7 +890,8 @@ private fun RunwayTimelineBlockRow(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(42.dp)
+                                    .widthIn(min = 88.dp)
+                                    .heightIn(min = ZeroDimens.ToolbarControl)
                                     .clip(ZeroCapsuleShape)
                                     .background(MonolithBlack)
                                     .hairlineBorder(shape = ZeroCapsuleShape, color = colors.accent)

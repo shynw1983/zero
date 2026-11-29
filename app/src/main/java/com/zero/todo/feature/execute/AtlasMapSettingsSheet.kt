@@ -1,5 +1,6 @@
 package com.zero.todo.feature.execute
 
+import com.zero.todo.core.designsystem.ZeroDimens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -121,7 +122,7 @@ internal fun AtlasMapSettingsContent(
         if (config == null) onDismiss() else config = null
     }
 
-    Column(modifier = modifier.padding(horizontal = 20.dp)) {
+    Column(modifier = modifier.padding(horizontal = ZeroDimens.PaneGutter)) {
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically,

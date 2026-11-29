@@ -248,6 +248,43 @@ async function paneTest(page, width, selected) {
   await assertModeBar(page);
 }
 
+async function checkCalendarAndPaneEdges(page) {
+  for (const width of [320, 700, 1050]) {
+    await page.setViewportSize({ width, height: 800 });
+    await changeWorkspace(page, 'now');
+    await changeWorkspace(page, 'all');
+    await page.keyboard.press('Control+5');
+    await page.locator('.vaulthead').waitFor();
+    if (width >= 600) {
+      const sidebar = await bounds(page.locator('.sidehead'));
+      const list = await bounds(page.locator('.vaulthead'));
+      assert.ok(sidebar && list, `Both VAULT headers are visible at ${width}px`);
+      assert.ok(Math.abs(sidebar.y + sidebar.height - list.y - list.height) <= 1, 'Parallel VAULT toolbar dividers');
+    }
+    await page.keyboard.press('Control+3');
+    await control(page,'calmode','week').click();
+    await control(page,'calstep','1').click();
+    await page.evaluate(() => { document.documentElement.style.fontSize = '160%'; });
+    const tabs = await page.locator('.cal-tabs button').evaluateAll(items => items.map(el => {
+      const {x,y,width,height} = el.getBoundingClientRect(); return {x,y,width,height};
+    }));
+    const previous = await bounds(control(page,'calstep','-1'));
+    const today = await bounds(page.locator('.cal-views [data-action=day]'));
+    assert.equal(tabs.length, 3);
+    for (const tab of tabs) {
+      assert.ok(tab.height >= 44 && tab.width >= 44 && tab.y >= previous.y + previous.height);
+      assert.ok(Math.abs(tab.height-tabs[0].height) <= 1 && Math.abs(tab.width-tabs[0].width) <= 1);
+      assert.ok(tab.x + tab.width <= today.x + 1);
+    }
+    const grid = await bounds(page.locator('.calendar'));
+    const dock = await bounds(page.locator('.capture-dock .quick-capsule'));
+    assert.ok(Math.abs(tabs[0].x - dock.x) <= 2 && Math.abs(grid.x + 16 - dock.x) <= 2);
+    await control(page,'calmode','day').click();
+    await page.locator('.timeslot').first().waitFor();
+    await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
+  }
+}
+
 async function checkPanes(page) {
   for (const width of [320, 599, 600, 700, 839, 840, 900]) {
     await page.setViewportSize({ width, height: 800 });
@@ -352,6 +389,7 @@ async function main() {
     await checkThemes(page);
     await checkPalette(page);
     await checkPanes(page);
+    await checkCalendarAndPaneEdges(page);
     if (values.screenshots) { await captureVault(page); await writeComparison(); }
     assert.deepEqual(errors, []);
     console.log('Verified all three NOW stages, eight color palettes and seven VAULT widths.');

@@ -15,6 +15,7 @@ def android_css(directory):
     sizes = dict(re.findall(r'val (\w+): Dp = ([\d.]+)\.dp\b', dimensions))
     tokens = {name: sizes[key] + 'px' for name, key in {
         'hairline':'HairlineWidth', 'card-radius':'CardRadius', 'small-radius':'SmallRadius',
+        'pane-gutter':'PaneGutter', 'toolbar-control':'ToolbarControl', 'toolbar-inset':'ToolbarInset', 'row-height':'RowHeight',
         'capsule-radius':'CapsuleRadius', 'complete-target':'CompleteHitboxWidth', 'tree-indent':'TreeIndentPerLevel',
     }.items()}
     weights = {'Normal': 400, 'Medium': 500, 'SemiBold': 600, 'Bold': 700}

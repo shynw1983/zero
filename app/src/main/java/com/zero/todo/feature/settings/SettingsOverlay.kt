@@ -1,5 +1,9 @@
 package com.zero.todo.feature.settings
 
+import com.zero.todo.core.designsystem.ZeroDimens
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.key
@@ -312,9 +316,10 @@ fun SettingsOverlay(
             // Top Bar
             Row(
                 modifier = Modifier
+                    .widthIn(max = 640.dp)
                     .fillMaxWidth()
                     .hairlineDividerBottom()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = ZeroDimens.PaneGutter, vertical = ZeroDimens.ToolbarInset),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -334,7 +339,7 @@ fun SettingsOverlay(
                         color = colors.textPrimary
                     )
                 }
-                IconButton(onClick = ::goBack, modifier = Modifier.size(48.dp)) {
+                IconButton(onClick = ::goBack, modifier = Modifier.size(ZeroDimens.ToolbarControl)) {
                     Icon(
                         imageVector = if (page == null) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = stringResource(if (page == null) R.string.cd_close_settings else R.string.map_settings_back),
@@ -350,7 +355,7 @@ fun SettingsOverlay(
                     .fillMaxWidth()
                     .weight(1f)
                     .verticalScroll(key(page) { rememberScrollState() })
-                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                    .padding(horizontal = ZeroDimens.PaneGutter, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 if (page == null) {
@@ -383,11 +388,13 @@ fun SettingsOverlay(
                                             shape = ZeroSmallShape,
                                             color = if (selected) colors.accent else colors.hairlineBorder
                                         )
+                                        .heightIn(min = ZeroDimens.ToolbarControl)
                                         .clickable {
                                             haptics.reorderTick()
                                             onSetAppLanguage(lang)
                                         }
-                                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
                                 ) {
                                     Text(
                                         text = stringResource(lang.labelRes),
@@ -400,7 +407,7 @@ fun SettingsOverlay(
                     }
                     SettingsSectionCard(title = stringResource(R.string.settings_section_theme)) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             SettingsChoiceTile(
@@ -411,7 +418,7 @@ fun SettingsOverlay(
                                     haptics.reorderTick()
                                     onSetDarkTheme(true)
                                 },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f).fillMaxHeight()
                             )
                             SettingsChoiceTile(
                                 title = stringResource(R.string.settings_theme_light),
@@ -421,7 +428,7 @@ fun SettingsOverlay(
                                     haptics.reorderTick()
                                     onSetDarkTheme(false)
                                 },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f).fillMaxHeight()
                             )
                         }
                     }
@@ -429,7 +436,7 @@ fun SettingsOverlay(
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             ZeroAccent.entries.chunked(2).forEach { rowAccents ->
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     rowAccents.forEach { accentOption ->
@@ -443,7 +450,7 @@ fun SettingsOverlay(
                                                 haptics.reorderTick()
                                                 onSetAccent(accentOption)
                                             },
-                                            modifier = Modifier.weight(1f)
+                                            modifier = Modifier.weight(1f).fillMaxHeight()
                                         )
                                     }
                                 }
@@ -453,7 +460,7 @@ fun SettingsOverlay(
                     SettingsSectionCard(title = stringResource(R.string.settings_folder_path_title)) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 FolderPathDisplayMode.entries.forEach { mode ->
@@ -466,7 +473,7 @@ fun SettingsOverlay(
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(38.dp)
+                                            .fillMaxHeight().heightIn(min = ZeroDimens.ToolbarControl)
                                             .clip(ZeroSmallShape)
                                             .background(if (selected) colors.accentSubtle else colors.background)
                                             .hairlineBorder(
@@ -483,7 +490,7 @@ fun SettingsOverlay(
                                             text = stringResource(labelRes),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = if (selected) colors.accent else colors.textPrimary,
-                                            maxLines = 1
+                                            textAlign = TextAlign.Center
                                         )
                                     }
                                 }
@@ -503,7 +510,7 @@ fun SettingsOverlay(
                     SettingsSectionCard(title = stringResource(R.string.settings_priority_style_title)) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 PriorityDisplayStyle.entries.forEach { option ->
@@ -516,7 +523,7 @@ fun SettingsOverlay(
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .heightIn(min = 54.dp)
+                                            .fillMaxHeight().heightIn(min = 54.dp)
                                             .clip(ZeroSmallShape)
                                             .background(if (selected) colors.accentSubtle else colors.background)
                                             .hairlineBorder(
@@ -540,7 +547,7 @@ fun SettingsOverlay(
                                             text = stringResource(labelRes),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = if (selected) colors.accent else colors.textPrimary,
-                                            maxLines = 1
+                                            textAlign = TextAlign.Center
                                         )
                                     }
                                 }
@@ -987,8 +994,8 @@ private fun SettingsSectionCard(
             .clip(ZeroCardShape)
             .background(colors.surface)
             .hairlineBorder(shape = ZeroCardShape)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
             text = title,
@@ -1093,7 +1100,9 @@ private fun ToggleChip(
             .clip(ZeroSmallShape)
             .background(if (selected) colors.surfaceElevated else colors.background)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp)
+            .heightIn(min = ZeroDimens.ToolbarControl)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
@@ -1712,7 +1721,7 @@ private fun AiEngineSettingsCard(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(38.dp)
+                            .heightIn(min = ZeroDimens.ToolbarControl)
                             .clip(ZeroSmallShape)
                             .background(if (selected) colors.accentSubtle else colors.background)
                             .hairlineBorder(
@@ -1749,7 +1758,7 @@ private fun AiEngineSettingsCard(
                         },
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(onClick = { showKey = !showKey }, modifier = Modifier.size(36.dp)) {
+                    IconButton(onClick = { showKey = !showKey }, modifier = Modifier.size(ZeroDimens.ToolbarControl)) {
                         Icon(
                             imageVector = if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                             contentDescription = null,
@@ -1807,7 +1816,7 @@ private fun AiEngineSettingsCard(
                         },
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(onClick = { showKey = !showKey }, modifier = Modifier.size(36.dp)) {
+                    IconButton(onClick = { showKey = !showKey }, modifier = Modifier.size(ZeroDimens.ToolbarControl)) {
                         Icon(
                             imageVector = if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                             contentDescription = null,
@@ -1881,7 +1890,7 @@ private fun AiEngineSettingsCard(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(34.dp)
+                                .heightIn(min = ZeroDimens.ToolbarControl)
                                 .clip(ZeroSmallShape)
                                 .background(if (selected) colors.accentSubtle else colors.background)
                                 .hairlineBorder(

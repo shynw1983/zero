@@ -1,5 +1,8 @@
 package com.zero.todo.feature.matrix
 
+import com.zero.todo.core.designsystem.ZeroDimens
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -84,11 +87,12 @@ fun MatrixPane(
             modifier = Modifier
                 .fillMaxWidth()
                 .hairlineDividerBottom()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = ZeroDimens.PaneGutter, vertical = ZeroDimens.ToolbarInset)
+                .heightIn(min = ZeroDimens.ToolbarControl),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (showDrawerButton) {
-                IconButton(onClick = onOpenDrawer, modifier = Modifier.size(34.dp)) {
+                IconButton(onClick = onOpenDrawer, modifier = Modifier.size(ZeroDimens.ToolbarControl)) {
                     Icon(
                         imageVector = Icons.Rounded.Menu,
                         contentDescription = stringResource(R.string.cd_open_drawer),
@@ -98,7 +102,7 @@ fun MatrixPane(
                 }
                 Spacer(modifier = Modifier.width(4.dp))
             } else if (showTreeToggleButton) {
-                IconButton(onClick = onToggleTreePanel, modifier = Modifier.size(34.dp)) {
+                IconButton(onClick = onToggleTreePanel, modifier = Modifier.size(ZeroDimens.ToolbarControl)) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ViewSidebar,
                         contentDescription = stringResource(R.string.cd_toggle_tree_panel),
@@ -131,13 +135,13 @@ fun MatrixPane(
                     Triple(TaskPriority.NONE, R.string.matrix_q4_title, p4)
                 )
                 var collapsed by rememberSaveable { mutableStateOf(listOf<String>()) }
-                LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+                LazyColumn(Modifier.fillMaxSize().padding(horizontal = ZeroDimens.PaneGutter)) {
                     groups.forEach { (priority, title, tasks) ->
                         item(key = priority.name) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 TextButton(onClick = {
                                     collapsed = if (priority.name in collapsed) collapsed - priority.name else collapsed + priority.name
-                                }, modifier = Modifier.weight(1f)) {
+                                }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp)) {
                                     Text(stringResource(title) + " · " + tasks.size, modifier = Modifier.fillMaxWidth())
                                 }
                                 IconButton(onClick = { onQuickAddWithPriority(priority) }) {
@@ -158,14 +162,14 @@ fun MatrixPane(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(horizontal = ZeroDimens.PaneGutter, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         QuadrantCard(
                             priority = TaskPriority.URGENT,
@@ -194,7 +198,7 @@ fun MatrixPane(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         QuadrantCard(
                             priority = TaskPriority.MEDIUM,
@@ -247,7 +251,7 @@ private fun QuadrantCard(
             .clip(ZeroCardShape)
             .background(colors.surface)
             .hairlineBorder(shape = ZeroCardShape)
-            .padding(10.dp)
+            .padding(12.dp)
     ) {
         Row(
             modifier = Modifier
@@ -284,7 +288,7 @@ private fun QuadrantCard(
                 )
                 Box(
                     modifier = Modifier
-                        .size(22.dp)
+                        .size(ZeroDimens.ToolbarControl)
                         .clip(ZeroSmallShape)
                         .background(colors.surfaceElevated)
                         .hairlineBorder(shape = ZeroSmallShape)
@@ -293,7 +297,7 @@ private fun QuadrantCard(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.shortcut_quick_input),
                         tint = accent,
                         modifier = Modifier.size(13.dp)
                     )
@@ -335,7 +339,8 @@ private fun QuadrantCard(
                                 onLongClick = onOpenTaskActions?.let { open -> { open(task) } },
                                 onLongClickLabel = stringResource(R.string.cd_task_actions)
                             )
-                            .padding(horizontal = 8.dp, vertical = 7.dp),
+                            .heightIn(min = ZeroDimens.ToolbarControl)
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(

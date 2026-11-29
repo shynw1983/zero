@@ -328,6 +328,7 @@
     <string name="triage_gesture_hint">上で今日・右で明日・左で今回はスキップ</string>
     <string name="triage_reason_unfiled">未分類</string>
     <string name="triage_reason_overdue">期限切れ · %1$s</string>
+    <string name="triage_skip_short">スキップ</string>
     <string name="triage_action_skip">今回はスキップ</string>
     <string name="triage_session_done_title">今回の仕分けは終了</string>
     <string name="triage_session_done_desc">仕分けが必要なタスクは、次に開いたときに表示されます。</string>

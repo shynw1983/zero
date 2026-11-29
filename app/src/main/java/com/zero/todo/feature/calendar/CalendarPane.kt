@@ -1,5 +1,12 @@
 package com.zero.todo.feature.calendar
 
+import com.zero.todo.core.designsystem.ZeroDimens
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.BoxWithConstraints
 import java.time.LocalTime
 import com.zero.todo.feature.taskdetail.TaskPlanDialog
 import androidx.compose.foundation.layout.heightIn
@@ -186,122 +193,35 @@ fun CalendarPane(
         onSelectDate(next)
     }
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxSize()
             .background(colors.background)
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Top Calendar Navigation Bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .hairlineDividerBottom()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (showDrawerButton) {
-                        IconButton(onClick = onOpenDrawer, modifier = Modifier.size(34.dp)) {
-                            Icon(
-                                imageVector = Icons.Rounded.Menu,
-                                contentDescription = stringResource(R.string.cd_open_drawer),
-                                tint = colors.textPrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    } else if (showTreeToggleButton) {
-                        IconButton(onClick = onToggleTreePanel, modifier = Modifier.size(34.dp)) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ViewSidebar,
-                                contentDescription = stringResource(R.string.cd_toggle_tree_panel),
-                                tint = colors.textSecondary,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                    }
-
-                    IconButton(onClick = { stepPeriod(-1) }, modifier = Modifier.size(28.dp)) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                            contentDescription = stringResource(R.string.cd_prev_period),
-                            tint = colors.textSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    Text(
-                        text = headerLabel,
-                        style = tabular.counter.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize),
-                        color = colors.textPrimary,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
-
-                    IconButton(onClick = { stepPeriod(1) }, modifier = Modifier.size(28.dp)) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = stringResource(R.string.cd_next_period),
-                            tint = colors.textSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    if (selectedDate != today) {
-                        Box(
-                            modifier = Modifier
-                                .clip(ZeroSmallShape)
-                                .background(colors.surface)
-                                .hairlineBorder(shape = ZeroSmallShape)
-                                .clickable { onSelectDate(today) }
-                                .padding(horizontal = 7.dp, vertical = 3.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.cal_today_short),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.accent
-                            )
-                        }
-                    }
-                }
-
-                // Month / Week / Day Segmented Switcher
-                Row(
-                    modifier = Modifier
-                        .clip(ZeroSmallShape)
-                        .background(colors.surface)
-                        .hairlineBorder(shape = ZeroSmallShape)
-                        .padding(2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    CalendarViewMode.entries.forEach { mode ->
-                        val active = viewMode == mode
-                        Box(
-                            modifier = Modifier
-                                .clip(ZeroSmallShape)
-                                .background(if (active) colors.surfaceElevated else colors.surface)
-                                .clickable { onSelectViewMode(mode) }
-                                .padding(horizontal = 9.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = stringResource(mode.labelRes),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (active) colors.accent else colors.textMuted
-                            )
-                        }
-                    }
-                }
-            }
+        Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            CalendarToolbar(
+                period = headerLabel,
+                mode = viewMode,
+                showDrawer = showDrawerButton,
+                showTreeToggle = showTreeToggleButton,
+                showToday = selectedDate != today,
+                onMenu = if (showDrawerButton) onOpenDrawer else onToggleTreePanel,
+                onStep = ::stepPeriod,
+                onToday = { onSelectDate(today) },
+                onMode = onSelectViewMode
+            )
 
             // Main Calendar Content
             when (viewMode) {
                 CalendarViewMode.MONTH, CalendarViewMode.WEEK -> {
-                    if (viewMode == CalendarViewMode.MONTH) {
-                        MonthGridSection(selectedDate, today, tasksByDate, onSelectDate)
-                    } else {
-                        WeekStripSection(selectedDate, today, tasksByDate, onSelectDate)
-                    }
                     SelectedDayAgenda(
+                        calendar = {
+                            if (viewMode == CalendarViewMode.MONTH) {
+                                MonthGridSection(selectedDate, today, tasksByDate, onSelectDate)
+                            } else {
+                                WeekStripSection(selectedDate, today, tasksByDate, onSelectDate)
+                            }
+                        },
                         selectedDate = selectedDate,
                         scheduleNowMillis = scheduleNowMillis,
                         tasks = selectedDayTasks,
@@ -346,13 +266,12 @@ fun CalendarPane(
             }
         }
 
-        // Bottom Floating Undo + Quick Input Capsule
+        // Reserve the measured dock height below the scrollable calendar.
         Column(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .imePadding()
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .padding(horizontal = ZeroDimens.PaneGutter, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             UndoCapsule(
@@ -382,6 +301,88 @@ fun CalendarPane(
 }
 
 @Composable
+internal fun CalendarToolbar(
+    period: String,
+    mode: CalendarViewMode,
+    showDrawer: Boolean,
+    showTreeToggle: Boolean,
+    showToday: Boolean,
+    onMenu: () -> Unit,
+    onStep: (Long) -> Unit,
+    onToday: () -> Unit,
+    onMode: (CalendarViewMode) -> Unit
+) {
+    val colors = ZeroTheme.colors
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().hairlineDividerBottom()
+            .padding(horizontal = ZeroDimens.PaneGutter, vertical = ZeroDimens.ToolbarInset)
+    ) {
+        val compact = maxWidth < 480.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val periodControls: @Composable RowScope.() -> Unit = {
+            if (showDrawer || showTreeToggle) {
+                IconButton(onClick = onMenu, modifier = Modifier.size(ZeroDimens.ToolbarControl)) {
+                    Icon(
+                        if (showDrawer) Icons.Rounded.Menu else Icons.AutoMirrored.Rounded.ViewSidebar,
+                        stringResource(if (showDrawer) R.string.cd_open_drawer else R.string.cd_toggle_tree_panel),
+                        modifier = Modifier.size(20.dp), tint = colors.textPrimary
+                    )
+                }
+            }
+            IconButton(onClick = { onStep(-1) }, modifier = Modifier.size(ZeroDimens.ToolbarControl)) {
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, stringResource(R.string.cd_prev_period))
+            }
+            Text(
+                period, modifier = Modifier.weight(1f), textAlign = TextAlign.Center,
+                style = ZeroTheme.tabularTypography.counter.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize),
+                color = colors.textPrimary
+            )
+            IconButton(onClick = { onStep(1) }, modifier = Modifier.size(ZeroDimens.ToolbarControl)) {
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(R.string.cd_next_period))
+            }
+        }
+        val modes: @Composable RowScope.() -> Unit = {
+            Row(
+                Modifier.weight(1f).height(IntrinsicSize.Min).clip(ZeroSmallShape)
+                    .background(colors.surface).hairlineBorder(shape = ZeroSmallShape)
+            ) {
+                CalendarViewMode.entries.forEach { item ->
+                    val selected = mode == item
+                    Box(
+                        Modifier.weight(1f).fillMaxHeight().heightIn(min = ZeroDimens.ToolbarControl)
+                            .clip(ZeroSmallShape).background(if (selected) colors.surfaceElevated else colors.surface)
+                            .selectable(selected, role = Role.Tab, onClick = { onMode(item) })
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(stringResource(item.labelRes), textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (selected) colors.accent else colors.textSecondary)
+                    }
+                }
+            }
+            if (showToday) {
+                TextButton(onClick = onToday, modifier = Modifier.heightIn(min = ZeroDimens.ToolbarControl)) {
+                    Text(stringResource(R.string.cal_today_short), color = colors.accent)
+                }
+            }
+        }
+        if (compact) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, content = periodControls)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically, content = modes)
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, content = periodControls)
+                modes()
+            }
+        }
+    }
+}
+
+@Composable
 private fun MonthGridSection(
     selectedDate: LocalDate,
     today: LocalDate,
@@ -400,11 +401,11 @@ private fun MonthGridSection(
         modifier = Modifier
             .fillMaxWidth()
             .hairlineDividerBottom()
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        // Weekday header
-        Row(modifier = Modifier.fillMaxWidth()) {
+        // Weekday headings use the same seven column edges as their dates.
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             WEEKDAY_HEADER_RES.forEach { dayRes ->
                 Text(
                     text = stringResource(dayRes),
@@ -431,7 +432,7 @@ private fun MonthGridSection(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .height(42.dp)
+                            .heightIn(min = ZeroDimens.ToolbarControl)
                             .clip(ZeroSmallShape)
                             .background(
                                 when {
@@ -496,7 +497,7 @@ private fun WeekStripSection(
         modifier = Modifier
             .fillMaxWidth()
             .hairlineDividerBottom()
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         days.forEachIndexed { idx, date ->
@@ -543,6 +544,7 @@ private fun WeekStripSection(
 
 @Composable
 private fun SelectedDayAgenda(
+    calendar: @Composable () -> Unit,
     selectedDate: LocalDate,
     scheduleNowMillis: Long,
     tasks: List<TaskItem>,
@@ -567,76 +569,76 @@ private fun SelectedDayAgenda(
         selectedDate.format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))
     }
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = dateLabel,
-                style = tabular.timestamp,
-                color = colors.textSecondary
-            )
-            Text(
-                text = stringResource(
-                    R.string.cal_pending_count,
-                    tasks.count { !it.isCompleted }.toString().padStart(2, '0')
-                ),
-                style = tabular.dateCompact,
-                color = colors.accent
+    LazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(start = ZeroDimens.PaneGutter, end = ZeroDimens.PaneGutter, bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        item(key = "calendar_grid") { calendar() }
+        item(key = "agenda_heading") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = dateLabel,
+                    style = tabular.timestamp,
+                    color = colors.textSecondary
+                )
+                Text(
+                    text = stringResource(
+                        R.string.cal_pending_count,
+                        tasks.count { !it.isCompleted }.toString().padStart(2, '0')
+                    ),
+                    style = tabular.dateCompact,
+                    color = colors.accent
+                )
+            }
+        }
+        if (googleCalendar.day !is GoogleCalendarDay.Ready) {
+            item(key = "google_calendar_status") { GoogleCalendarStatus(googleCalendar) }
+        }
+
+        items(items = googleCalendar.events, key = { "google_${it.occurrenceKey}" }) { event ->
+            GoogleCalendarEventCard(event, selectedDate, zoneId)
+        }
+
+        items(items = tasks, key = { it.id }) { task ->
+            val badge = task.folderId?.let { folderBadgeById[it] }
+            AntiMisclickTaskCard(
+                scheduleNowMillis = scheduleNowMillis,
+                task = task,
+                isSelected = task.id == selectedTaskId,
+                isListScrolling = listState.isScrollInProgress,
+                isDragging = false,
+                dragOffsetY = 0f,
+                folderBadgeName = badge?.leaf ?: task.folderId?.let { folderNameById[it] },
+                folderBadgePrefix = badge?.prefix,
+                folderBadgeColorHex = badge?.colorHex,
+                antiMisclickMode = antiMisclickMode,
+                swipeActions = taskSwipeActions,
+                onToggleComplete = onToggleTaskComplete,
+                onDeleteTask = onDeleteTask,
+                onSelectTask = onSelectTask,
+                onOpenTaskActions = onOpenTaskActions,
+                onTagClick = onSelectTag,
+                modifier = Modifier.animateItem(placementSpec = ZeroMotion.IntOffsetSpring)
             )
         }
 
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 140.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (googleCalendar.day !is GoogleCalendarDay.Ready) {
-                item(key = "google_calendar_status") { GoogleCalendarStatus(googleCalendar) }
-            }
-
-            items(items = googleCalendar.events, key = { "google_${it.occurrenceKey}" }) { event ->
-                GoogleCalendarEventCard(event, selectedDate, zoneId)
-            }
-
-            items(items = tasks, key = { it.id }) { task ->
-                val badge = task.folderId?.let { folderBadgeById[it] }
-                AntiMisclickTaskCard(
-                    scheduleNowMillis = scheduleNowMillis,
-                    task = task,
-                    isSelected = task.id == selectedTaskId,
-                    isListScrolling = listState.isScrollInProgress,
-                    isDragging = false,
-                    dragOffsetY = 0f,
-                    folderBadgeName = badge?.leaf ?: task.folderId?.let { folderNameById[it] },
-                    folderBadgePrefix = badge?.prefix,
-                    folderBadgeColorHex = badge?.colorHex,
-                    antiMisclickMode = antiMisclickMode,
-                    swipeActions = taskSwipeActions,
-                    onToggleComplete = onToggleTaskComplete,
-                    onDeleteTask = onDeleteTask,
-                    onSelectTask = onSelectTask,
-                    onOpenTaskActions = onOpenTaskActions,
-                    onTagClick = onSelectTag,
-                    modifier = Modifier.animateItem(placementSpec = ZeroMotion.IntOffsetSpring)
+        if (tasks.isEmpty() && googleCalendar.events.isEmpty() && googleCalendar.day != GoogleCalendarDay.Loading) {
+            item(key = "empty_agenda") {
+                Text(
+                    text = stringResource(R.string.cal_day_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textMuted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp)
                 )
-            }
-
-            if (tasks.isEmpty() && googleCalendar.events.isEmpty() && googleCalendar.day != GoogleCalendarDay.Loading) {
-                item(key = "empty_agenda") {
-                    Text(
-                        text = stringResource(R.string.cal_day_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textMuted,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp)
-                    )
-                }
             }
         }
     }
@@ -746,7 +748,7 @@ private fun DayTimelineSection(
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 140.dp),
+        contentPadding = PaddingValues(start = ZeroDimens.PaneGutter, end = ZeroDimens.PaneGutter, top = 10.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         if (googleCalendar.day !is GoogleCalendarDay.Ready) {
