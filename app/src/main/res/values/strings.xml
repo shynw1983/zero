@@ -857,12 +857,11 @@
     <string name="cloud_project">Project to share</string>
     <string name="cloud_recipient">Recipient email</string>
     <string name="cloud_share_task">Share task</string>
-    <string name="cloud_share_subtask">To share this task with its parent project, open its top-level task. To share it separately, first move it to the top level.</string>
     <string name="cloud_share_guest">Sign in to share a device task. In Account &amp; sync, copy your device data into your account, then reopen the task.</string>
     <string name="cloud_link_copied">Invitation link copied.</string>
     <string name="cloud_copy_selected">Copy the selected invitation link.</string>
-    <string name="cloud_invite_scope">Only the owner can invite people to an active top-level task.</string>
-    <string name="cloud_share_hint">The recipient can edit this task, its notes, checklist and all subtasks. Personal plans, reminders, tags, locations and attachments stay private.</string>
+    <string name="cloud_invite_scope">Only the owner can invite people to an active task.</string>
+    <string name="cloud_share_hint">The recipient can edit this task, its notes, its checklist and all current and future subtasks. This invitation covers only this branch. Personal plans, reminders, tags, locations and attachments stay private.</string>
     <string name="cloud_invite">Create invitation</string>
     <string name="cloud_invite_link">Invitation link</string>
     <string name="cloud_copy_link">Copy invitation link</string>

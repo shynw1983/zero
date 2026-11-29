@@ -63,11 +63,12 @@ class LocalSupabaseAccountTest {
         }
         val id=UUID.randomUUID().toString()
         val privateId=UUID.randomUUID().toString()
+        val childId=UUID.randomUUID().toString()
         try {
             signIn("native-a")
             val seed=JSONObject(backup.exportJson())
-            seed.getJSONArray("tasks").put(JSONObject().put("id",id).put("title","Native project").put("plannedDate","2026-12-01"))
-                .put(JSONObject().put("id",privateId).put("title","Personal task"))
+            seed.getJSONArray("tasks").put(JSONObject().put("id",privateId).put("title","Personal project"))
+                .put(JSONObject().put("id",id).put("title","Letter Pack").put("parentTaskId",privateId).put("plannedDate","2026-12-01"))
             backup.importJson(seed.toString())
             val link=service.invite(id,"native-b@zero.example.test")
             service.logout()
@@ -78,12 +79,19 @@ class LocalSupabaseAccountTest {
             assertTrue(rows.none {it.getString("id")==privateId})
             val project=rows.single {it.getString("id")==id}
             assertTrue(project.isNull("plannedDate"))
+            assertTrue(project.isNull("parentTaskId"))
+            received.getJSONArray("tasks").put(JSONObject().put("id",childId).put("title","New child").put("parentTaskId",id))
             project.put("title","Edited on Android")
             backup.importJson(received.toString())
             service.sync()
             service.logout()
+            // The local mail server enforces a one-second resend interval.
+            kotlinx.coroutines.delay(1100)
             signIn("native-a")
-            val result=JSONObject(backup.exportJson()).getJSONArray("tasks").objects().single {it.getString("id")==id}
+            val ownerTasks=JSONObject(backup.exportJson()).getJSONArray("tasks").objects()
+            val result=ownerTasks.single {it.getString("id")==id}
+            assertEquals(privateId,result.getString("parentTaskId"))
+            assertEquals(id,ownerTasks.single {it.getString("id")==childId}.getString("parentTaskId"))
             assertEquals("Edited on Android",result.getString("title"))
             assertEquals("2026-12-01",result.getString("plannedDate"))
         } finally {db.close()}

@@ -313,8 +313,11 @@ async function checkTaskSharing(browser, mobile) {
     await control(detail, 'rowoptions', tasks[2].id).click();
     await control(dialog, 'shareTask', tasks[2].id).click();
     await dialog.getByText(tasks[2].title, {exact:true}).waitFor();
-    assert.equal(await dialog.locator('input[name=recipient]').count(), 0);
-    assert.equal(invites.length, 1, 'Opening a child must never invite to the parent');
+    await email.fill('child-member@example.test');
+    await submit(dialog.locator('form'));
+    await link.waitFor();
+    assert.deepEqual(invites[1], {task_id:tasks[2].id, recipient:'child-member@example.test'});
+    assert.equal(invites.length, 2);
   } finally { await context.close(); }
 }
 

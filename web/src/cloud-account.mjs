@@ -7,7 +7,6 @@ export function signInButton() {
 
 export function taskShareView(task) {
   const title='<p><strong>'+esc(task.title)+'</strong></p>';
-  if (task.parentTaskId) return title+'<p>'+esc(tr('cloud_share_subtask'))+'</p>';
   if (!configured) return title+'<p>'+esc(tr('cloud_unconfigured'))+'</p>';
   if (!session()) return title+'<p>'+esc(tr('cloud_share_guest'))+'</p>'+signInButton();
   return title+'<p>'+esc(tr('cloud_share_hint'))+'</p><form class="pref-form" data-form="cloudInvite" data-id="'+esc(task.id)+'">'+

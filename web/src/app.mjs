@@ -597,7 +597,7 @@ async function submitForm(f,op) {
         await synchronize();
         if(epoch!==screen) break;
         const task=bracketState(id);
-        if(!task || task.isDeleted || task.parentTaskId) throw Error('cloud_scope_error');
+        if(!task || task.isDeleted) throw Error('cloud_scope_error');
         const token=await account.rpc('invite',{task_id:id,recipient});
         if(epoch===screen) {
           f.elements.link.value=location.origin+'/#invite='+token;

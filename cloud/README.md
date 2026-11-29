@@ -7,7 +7,7 @@ belong in client builds.
 
 ## Enable the pilot
 
-1. Apply `supabase/migrations/202611290001_zero_accounts.sql` to the selected
+1. Apply the files in `supabase/migrations/` in order to the selected
    Supabase project. The application tables live in `zero_private`. Only the
    three authenticated RPCs are exposed through the Data API.
 2. In Auth, enable email login. Use `supabase/templates/magic_link.html` for the magic-link email template, configure six digits, a ten-minute expiry and custom SMTP for
@@ -25,15 +25,17 @@ belong in client builds.
 
 ## Two-account acceptance
 
-Create a private task and a top-level project as A. Sign in as A on a second
-device and check both. Open the project task’s detail and choose **⋯ → Share task**. Enter B’s email, generate the invitation link and send it to B.
+Create a project with a child and a sibling as A. Sign in as A on a second
+device and check the hierarchy. Open the child’s detail and choose **⋯ → Share task**. Enter B’s email, generate the invitation link and send it to B.
 The URL fragment can be opened in the PWA or pasted into Android. Change the
-project title or a child task as B and sync. A sees the change. B cannot see
-A's private task, reminders, locations, tags or attachments. Log out and
+selected task as B and sync. A sees the change under its original parent. Add a
+child on either device and check it on the other. The invitation includes the selected
+branch and future descendants. Its parent and siblings require separate access.
+Personal reminders, locations, tags and attachments stay private. Log out and
 verify the guest workspace is restored.
 
-Run `supabase/tests/zero_accounts.sql` against a disposable Supabase database.
-It creates temporary identities in a transaction and rolls the transaction back.
+Run `supabase/tests/zero_accounts.sql` and `supabase/tests/zero_subtrees.sql` against a disposable Supabase database.
+Each script creates temporary identities in a transaction and rolls it back.
 The client tests are `node --test web/tests/*.test.mjs` and Android's
 `testDebugUnitTest`.
 

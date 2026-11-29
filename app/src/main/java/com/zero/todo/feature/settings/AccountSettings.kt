@@ -144,7 +144,6 @@ fun TaskShareDialog(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(task.title, style = MaterialTheme.typography.titleMedium)
                 when {
-                    task.parentTaskId != null -> Text(stringResource(R.string.cloud_share_subtask))
                     BuildConfig.SUPABASE_URL.isEmpty() -> Text(stringResource(R.string.cloud_unconfigured))
                     current == null -> {
                         Text(stringResource(R.string.cloud_share_guest))

@@ -857,12 +857,11 @@
     <string name="cloud_project">要共享的项目</string>
     <string name="cloud_recipient">受邀人邮箱</string>
     <string name="cloud_share_task">分享任务</string>
-    <string name="cloud_share_subtask">要共享整个项目，请打开它的顶层任务。要单独共享这条子任务，请先将它移到顶层。</string>
     <string name="cloud_share_guest">分享本机任务需要先登录。在「账号与同步」将本机数据复制到账号后，再打开这条任务。</string>
     <string name="cloud_link_copied">邀请链接已复制。</string>
     <string name="cloud_copy_selected">请复制已选中的邀请链接。</string>
-    <string name="cloud_invite_scope">只有任务所有者能邀请他人加入尚未删除的顶层任务。</string>
-    <string name="cloud_share_hint">受邀人可编辑此任务、备注、清单和全部子任务。个人计划、提醒、标签、地点与附件仅自己可见。</string>
+    <string name="cloud_invite_scope">只有任务所有者能邀请他人加入尚未删除的任务。</string>
+    <string name="cloud_share_hint">受邀人可以编辑这条任务、备注、清单，以及现在和以后新增的全部子任务。本次邀请仅共享这一分支。个人计划、提醒、标签、地点和附件仅自己可见。</string>
     <string name="cloud_invite">生成邀请链接</string>
     <string name="cloud_invite_link">邀请链接</string>
     <string name="cloud_copy_link">复制邀请链接</string>
