@@ -9,7 +9,7 @@
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.25.9`（`versionCode = 87`）。Room 9，备份 v7。发布提交可用 `git rev-parse v2.25.9^{commit}` 查询。
+* **当前发布版本**：`v2.25.10`（`versionCode = 88`）。Room 9，备份 v7。发布提交为 `62ceac6`。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -18,8 +18,7 @@
     --no-daemon --max-workers=4 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m"
   ```
   * v2.19.0 完整构建约 14 分钟，含 Mapbox SDK、R8 和资源压缩。发布构建使用 `--no-daemon` 和 4G 堆。
-  * v2.25.9 安卓 223 项通过（含 19 项桌面组件测试），1 项需要本地账号服务的集成测试按条件跳过。Web 26 项通过。安卓结果见 `app/build/test-results/testDebugUnitTest/TEST-*.xml`。
-  * 当前开发版安卓 224 项通过，1 项本地账号服务测试按条件跳过；Web 26 项通过。桌面 Chromium 和手机尺寸 WebKit 覆盖开关、跨文件夹、重启及项目临时展开。
+  * v2.25.10 安卓 224 项通过，1 项本地账号服务测试按条件跳过；Web 26 项通过。线上桌面 Chromium 和手机尺寸 WebKit 验证了开关、跨文件夹、重启及项目临时展开。
   * Android SDK：`/Users/wushengyin/Library/Android/sdk`。
 
 ## 2. 核心目录与关键文件（无需扫盘，直接定位）
@@ -119,7 +118,8 @@
 
 **2026-11-29 交接。** 前端审查的 17 项改动已随 v2.23.0 发布，v2.23.1 统一了 ATLAS 任务选择器高度，v2.23.2 恢复了任务详情的直接编辑，v2.23.3 将优先级和时间安排移到顶部，v2.23.4 统一了详情的对齐、间距和录入行。待折叠屏真机验收。本机保留[原始设计审查](outputs/design-review-v2.22.1/ZERO-前端设计审查.html)和[五组新旧界面对照](outputs/design-review-v2.23.0/ZERO-界面对照.html)。
 
-* **当前进度**：v2.25.9 / code 87 已正式发布（`b1099e8`）。Android Compose 已验证同一文件夹在全部、未完成、已完成之间切换后的行和标题数量。Web 正式站经桌面 Chromium 和手机尺寸 WebKit 验证，GitHub 两包签名、摘要和公网下载以及 App Labs `cee061a` 已核对。[下载](https://github.com/shynw1983/zero/releases/tag/v2.25.9) · [发布回归](https://github.com/shynw1983/zero/actions/runs/46483406293)。
+* **当前进度**：v2.25.10 / code 88（`62ceac6`）已发布至 GitHub、App Labs（`fad583b`）及网页版。ARM64 和通用 APK 已核对签名、包名、架构、16 KB 对齐、SHA-256 和公网下载。网页首页、登录页、离线资源与本版构建一致，线上浏览器交互及 CI 均已通过。[下载](https://github.com/shynw1983/zero/releases/tag/v2.25.10) · [发布回归](https://github.com/shynw1983/zero/actions/runs/46497194835)。
+* **上版筛选修复**：v2.25.9 / code 87 已正式发布（`b1099e8`）。Android Compose 已验证同一文件夹在全部、未完成、已完成之间切换后的行和标题数量。Web 正式站经桌面 Chromium 和手机尺寸 WebKit 验证，GitHub 两包签名、摘要和公网下载以及 App Labs `cee061a` 已核对。[下载](https://github.com/shynw1983/zero/releases/tag/v2.25.9) · [发布回归](https://github.com/shynw1983/zero/actions/runs/46483406293)。
 * **上版文件夹修复**：v2.25.8 / code 86 已发布（`6b2824d`）。GitHub 两包签名与上版一致，大小、SHA-256 和公网下载已验证。App Labs `25341df` 已上线。正式站 Chromium 桌面和手机尺寸 WebKit 均验证了拖入已有项目、子树文件夹标签和撤销。[下载](https://github.com/shynw1983/zero/releases/tag/v2.25.8) · [发布回归](https://github.com/shynw1983/zero/actions/runs/46465764651)。
 * **上版桌面验证**：Android 11 Launcher3 的同一组件、同一批离线任务已复现 v2.25.6 日期点击启动透明 Activity 并暂停桌面。新版本验证了连续翻日、切换列表/日历、展开、完成/撤销、进程被回收后的首击和撤销自然到期。系统日志未出现桌面暂停、ZERO 包变化或组件加载错误。[桌面录屏](outputs/widget-v2.25.7/launcher.mp4) · [旧版对照](outputs/widget-v2.25.7/launcher-v2.25.6.mp4)。
 * **Web 首发记录**：`ae896b5` 已部署到 https://zero2do.vercel.app ，正式首页与本地构建一致，Vercel 已绑定 `shynw1983/zero:main`。19 项 Web 规则回归、195 项 Android 测试通过；GitHub CI 与生产浏览器验收覆盖 Chromium 桌面/手机和 WebKit 手机视口的新增、存储、计划、专注、长按、撤销与断网重载。新版本就绪后顶栏可应用更新。
@@ -237,7 +237,7 @@
 
 ## 6. 下一步计划（新对话直接从这里开始）
 
-在日语真机升级到 v2.25.9 后，先检查 J+ 的全部、未完成与已完成三组结果，复核原有「物件申込み」的文件夹，以及跨项目拖拽和撤销。继续在用户实际使用的厂商桌面复核快速翻日/翻周、切换视图、完成与撤销。Android 11 Launcher3 已完成新旧版本对照。再在两台实体设备上复核共享图标的小字号辨识度，以及协作者接受、移除后的跨端更新。使用 v2.25.4 在日语折叠屏「今日」左栏调出分体键盘，核对输入行、日期换行与保存。另在两台真机核对日语任务详情「分享任务」直接显示已有成员和待接受邀请、父子任务分别分享、撤回邀请、从来源移除成员，以及离线设备重新同步后的任务可见性。
+在日语真机升级到 v2.25.10 后，先核对整理库全局开关、重启记忆、项目内临时展开，以及 J+ 的全部、未完成与已完成三组结果，复核原有「物件申込み」的文件夹，以及跨项目拖拽和撤销。继续在用户实际使用的厂商桌面复核快速翻日/翻周、切换视图、完成与撤销。Android 11 Launcher3 已完成新旧版本对照。再在两台实体设备上复核共享图标的小字号辨识度，以及协作者接受、移除后的跨端更新。使用 v2.25.4 在日语折叠屏「今日」左栏调出分体键盘，核对输入行、日期换行与保存。另在两台真机核对日语任务详情「分享任务」直接显示已有成员和待接受邀请、父子任务分别分享、撤回邀请、从来源移除成员，以及离线设备重新同步后的任务可见性。
 
 每项功能或修复做完并验证后，在同一轮发布到现有 APK 下载渠道和网页版。所有功能完工、首次上架应用商店前，与用户统一审查各开关和操作入口的一致性、便利性和效率。入口评估记录：详情右上角日语「完了」容易被理解为结束编辑；候选方案是从顶栏移除，保留列表勾选，并在单栏详情的更多菜单提供明确的完成与恢复操作。
 
