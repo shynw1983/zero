@@ -369,7 +369,7 @@ async function checkProjectFolders(browser, mobile) {
     if (mobile) await control(page,'drawer').click();
     await control(page,'scope','folder:shop').click();
     const summary = page.locator('.filter-summary');
-    for (const [status,ids] of [['',['done','existing','project']],['open',['existing','project']],['done',['done']]]) {
+    async function applyStatus(status) {
       if (await control(page,'filters').isVisible()) await control(page,'filters').click();
       else {
         await control(page,'listmenu').click();
@@ -379,11 +379,47 @@ async function checkProjectFolders(browser, mobile) {
       await form.locator('[name=status]').selectOption(status);
       await form.locator('button[type=submit].primary').click();
       await summary.waitFor();
+    }
+    for (const [status,ids] of [['',['done','existing','project']],['open',['existing','project']],['done',['done']]]) {
+      await applyStatus(status);
       assert.deepEqual(await page.locator('.taskcards [data-row]').evaluateAll(rows=>rows.map(row=>row.dataset.row).sort()),ids);
       assert.equal(await page.locator('.vaultbar > small').textContent(),String(ids.length).padStart(2,'0'));
     }
     await control(summary,'clearfilters').click();
     assert.equal(await page.locator('.vaultbar > small').textContent(),'02');
+    assert.equal(await row('done').count(),0);
+    await control(row('project'),'task','project').click();
+    const detail = page.locator('form[data-form=detail]:visible');
+    const reveal = control(detail,'projectcompleted');
+    assert.equal(await reveal.getAttribute('aria-expanded'),'false');
+    assert.equal(await detail.locator('[data-row="done"]').isVisible(),false);
+    await reveal.click();
+    assert.equal(await detail.locator('[data-row="done"]').isVisible(),true);
+    await control(detail,'task','existing').click();
+    assert.equal(await reveal.getAttribute('aria-expanded'),'false');
+    if(mobile)await control(detail,'closeDetail').click();
+
+    async function toggleHiding(previous) {
+      await control(page,'listmenu').click();
+      const toggle=page.getByRole('switch');
+      assert.equal(await toggle.getAttribute('aria-checked'),String(previous));
+      await toggle.click();
+      await page.locator('dialog').waitFor({state:'hidden'});
+    }
+    await toggleHiding(true);
+    await row('done').waitFor();
+    await applyStatus('open');
+    assert.equal(await row('done').count(),0);
+    if(mobile)await control(page,'drawer').click();
+    await control(page,'scope','folder:other').click();
+    await row('outside').waitFor();
+    assert.equal(await summary.count(),0);
+    await page.reload();
+    await control(page,'nav','all').click();
+    await row('outside').waitFor();
+    await toggleHiding(false);
+    assert.equal(await row('outside').count(),0);
+    console.log('Verified global completion visibility, persistence and project reveal on '+(mobile?'phone':'desktop'));
     console.log('Verified folder filters and matching counts on '+(mobile?'phone':'desktop'));
     console.log('Verified project folders, dragging and undo on '+(mobile?'phone':'desktop'));
   } finally { await context.close(); }

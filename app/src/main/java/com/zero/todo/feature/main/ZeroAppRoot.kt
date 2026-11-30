@@ -224,6 +224,7 @@ fun ZeroAppRoot(
             onPlanTask = viewModel::planTask,
             onSetProjectStartMonth = viewModel::setProjectStartMonth,
             onStartTaskNow = viewModel::startTaskNow,
+            onSetHideCompletedTasks = viewModel::setHideCompletedTasks,
             onSaveVaultFilter = viewModel::saveVaultFilter,
             onBatchMove = viewModel::moveVaultTasks,
             onBatchTag = viewModel::tagVaultTasks,

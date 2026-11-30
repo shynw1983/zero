@@ -54,6 +54,9 @@
 
     <!-- Task List, Anti-Misclick & Quick Input -->
     <string name="empty_tasks_hint">머릿속을 비우고 아래 캡슐에 바로 기록하세요</string>
+    <string name="vault_hide_completed">완료한 작업 숨기기</string>
+    <string name="vault_hide_completed_scope">정리함의 모든 작업 목록에 적용</string>
+    <string name="vault_project_completed_count">완료한 작업 %1$d개</string>
     <string name="section_completed_tasks">완료됨</string>
     <string name="swipe_release_complete">놓아서 완료</string>
     <string name="swipe_release_restore">놓아서 복원</string>

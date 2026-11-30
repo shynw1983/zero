@@ -90,19 +90,24 @@ class TaskCardGestureTest {
         val leaf = TaskItem(id = "done", title = "Sign off", parentTaskId = child.id, isCompleted = true)
         val outside = TaskItem(id = "elsewhere", title = "Unrelated", isCompleted = true)
         val roots = listOf(shop, otherProject)
-        val all = roots + listOf(child, leaf, outside)
+        val remaining = TaskItem(id = "remaining", title = "Follow up", parentTaskId = child.id)
+        val all = roots + listOf(child, leaf, remaining, outside)
         val frames = BroadcastFrameClock()
-        var status by mutableStateOf(FilterStatus.ALL)
+        var status by mutableStateOf<FilterStatus?>(null)
+        var hideCompleted by mutableStateOf(true)
         withContent({
-            ListPaneFixture(roots, all, NavigationDestination.FolderView("J+"), VaultFilter(status = status))
+            ListPaneFixture(roots, all, NavigationDestination.FolderView("J+"), status?.let { VaultFilter(status = it) }, hideCompleted)
         }, height = 960, frames = frames) { view ->
-            fun assertMatches(filter: FilterStatus, expected: List<TaskItem>) {
+            fun assertMatches(filter: FilterStatus?, expected: List<TaskItem>) {
                 status = filter
                 Snapshot.sendApplyNotifications()
                 repeat(4) {
                     advance(16)
                     frames.sendFrame(SystemClock.uptimeMillis() * 1_000_000)
                     shadowOf(Looper.getMainLooper()).idle()
+                    // Drive the Android measure pass even when only the LazyColumn contents changed.
+                    view.getChildAt(0).forceLayout()
+                    view.forceLayout()
                     view.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
                         View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY))
                     view.layout(0, 0, 400, 960)
@@ -114,16 +119,22 @@ class TaskCardGestureTest {
                 val titleY = nodes.single { text(it) == "List" }.boundsInRoot.center.y
                 val header = nodes.single { text(it)?.matches(Regex("[0-9]{2}")) == true &&
                     kotlin.math.abs(it.boundsInRoot.center.y - titleY) < 12f }
-                assertTrue("Filter label for $filter: " + nodes.mapNotNull(::text), nodes.any {
+                if (filter != null) assertTrue("Filter label for $filter: " + nodes.mapNotNull(::text), nodes.any {
                     text(it)?.contains(view.context.getString(filter.label)) == true
                 })
-                assertEquals(expected.size.toString().padStart(2, '0'), text(header))
+                val count = if (filter == null) expected.count { !it.isCompleted } else expected.size
+                assertEquals(count.toString().padStart(2, '0'), text(header))
                 val taskTitles = all.map { it.title }.toSet()
                 assertEquals(expected.map { it.title }.sorted(), nodes.mapNotNull(::text).filter { it in taskTitles }.sorted())
             }
-            assertMatches(FilterStatus.ALL, roots + listOf(child, leaf))
-            assertMatches(FilterStatus.OPEN, roots)
+            assertMatches(null, roots + remaining)
+            hideCompleted = false
+            assertMatches(null, roots + listOf(child, leaf, remaining))
+            hideCompleted = true
+            assertMatches(FilterStatus.ALL, roots + listOf(child, leaf, remaining))
+            assertMatches(FilterStatus.OPEN, roots + remaining)
             assertMatches(FilterStatus.COMPLETE, listOf(child, leaf))
+            assertMatches(null, roots + remaining)
         }
     }
 
@@ -131,6 +142,7 @@ class TaskCardGestureTest {
     private fun ListPaneFixture(
         tasks: List<TaskItem>, allTasks: List<TaskItem>,
         destination: NavigationDestination = NavigationDestination.All, filter: VaultFilter? = null,
+        hideCompleted: Boolean = true,
         reorder: (TaskItem, String?, String?) -> Unit = { _, _, _ -> }
     ) {
         TaskListPane(
@@ -148,6 +160,7 @@ class TaskCardGestureTest {
             tasks = tasks,
             allActiveTasks = allTasks,
             activeFilter = filter?.encode(),
+            hideCompletedTasks = hideCompleted,
             folderNameById = emptyMap(),
             selectedTaskId = null,
             antiMisclickMode = AntiMisclickMode.BOTH,

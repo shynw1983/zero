@@ -61,6 +61,7 @@ data class UserPreferences(
     val webDavConfig: WebDavConfig = WebDavConfig(),
     val aiConfig: AiConfig = AiConfig(),
     val atlasMapSettings: AtlasMapSettings = AtlasMapSettings(),
+    val hideCompletedTasks: Boolean = true,
     val savedVaultFilter: String? = null,
     val recentTriageFolderIds: List<String> = emptyList()
 )
@@ -86,6 +87,7 @@ interface UserPreferencesRepository {
     fun setAiConfig(config: AiConfig)
     fun readActiveFocus(): String?
     fun writeActiveFocus(checkpoint: String?)
+    fun setHideCompletedTasks(hide: Boolean)
     fun saveVaultFilter(filter: String)
     fun recordTriageFolder(folderId: String)
 }
@@ -223,6 +225,11 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
         prefs.edit().putString(KEY_ACTIVE_FOCUS, checkpoint).apply()
     }
 
+    override fun setHideCompletedTasks(hide: Boolean) {
+        prefs.edit().putBoolean(KEY_HIDE_COMPLETED_TASKS, hide).apply()
+        _preferences.update { it.copy(hideCompletedTasks = hide) }
+    }
+
     override fun saveVaultFilter(filter: String) {
         prefs.edit().putString(KEY_SAVED_VAULT_FILTER, filter).apply()
         _preferences.update { it.copy(savedVaultFilter = filter) }
@@ -313,6 +320,7 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
             notifications = notifications,
             webDavConfig = webDavConfig,
             aiConfig = aiConfig,
+            hideCompletedTasks = prefs.getBoolean(KEY_HIDE_COMPLETED_TASKS, true),
             savedVaultFilter = prefs.getString(KEY_SAVED_VAULT_FILTER, null),
             recentTriageFolderIds = runCatching {
                 val array = org.json.JSONArray(prefs.getString(KEY_RECENT_TRIAGE_FOLDERS, "[]"))
@@ -370,6 +378,7 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
         private const val KEY_AI_OPENAI_MODEL = "ai_openai_model"
         private const val KEY_AI_OPENAI_BASE_URL = "ai_openai_base_url"
         private const val KEY_AI_CUSTOM_INSTRUCTIONS = "ai_custom_instructions"
+        private const val KEY_HIDE_COMPLETED_TASKS = "hide_completed_tasks"
         private const val KEY_SAVED_VAULT_FILTER = "saved_vault_filter"
         private const val KEY_RECENT_TRIAGE_FOLDERS = "recent_triage_folders"
         private const val KEY_ACTIVE_FOCUS = "active_focus"
@@ -392,6 +401,10 @@ class InMemoryUserPreferencesRepository(
 
     override fun writeActiveFocus(checkpoint: String?) {
         activeFocus = checkpoint
+    }
+
+    override fun setHideCompletedTasks(hide: Boolean) {
+        _preferences.update { it.copy(hideCompletedTasks = hide) }
     }
 
     override fun saveVaultFilter(filter: String) {

@@ -197,6 +197,7 @@ fun TaskDetailPane(
     onStartTaskNow: (TaskItem) -> Unit = {},
     tagPathById: Map<String, String> = emptyMap(),
     allTags: List<TagItem> = emptyList(),
+    hideCompletedTasks: Boolean = true,
     defaultAllDayReminderMinutes: Int = 9 * 60,
     modifier: Modifier = Modifier
 ) {
@@ -287,10 +288,12 @@ fun TaskDetailPane(
         }
     }
 
+    var showCompleted by rememberSaveable(task.id, hideCompletedTasks) { mutableStateOf(false) }
     val flattenedSubtasks = remember(task.id, subtasks) {
         buildFlattenedSubtasks(task.id, subtasks)
     }
 
+    val completedCount = flattenedSubtasks.count { it.task.isCompleted }
     val zoneId = ZoneId.systemDefault()
     val currentDueDateTime = remember(task.dueDate) {
         task.dueDate?.let { Instant.ofEpochMilli(it).atZone(zoneId).toLocalDateTime() }
@@ -962,13 +965,22 @@ fun TaskDetailPane(
 
             // Related tasks open the same detail editor at every depth.
             TaskDetailSection(stringResource(R.string.detail_subtasks), trailing = {
-                val done = flattenedSubtasks.count { it.task.isCompleted }
                 Text(
-                    stringResource(R.string.detail_checklist_count, done, flattenedSubtasks.size),
+                    stringResource(R.string.detail_checklist_count, completedCount, flattenedSubtasks.size),
                     style = tabular.dateCompact, color = colors.textSecondary
                 )
             }) {
+                if (hideCompletedTasks && completedCount > 0) {
+                    TextButton(onClick = { showCompleted = !showCompleted }) {
+                        Icon(
+                            if (showCompleted) Icons.Rounded.KeyboardArrowDown else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            stringResource(if (showCompleted) R.string.cd_collapse else R.string.cd_expand)
+                        )
+                        Text(stringResource(R.string.vault_project_completed_count, completedCount))
+                    }
+                }
                 flattenedSubtasks.forEach { entry ->
+                    if (hideCompletedTasks && !showCompleted && entry.task.isCompleted) return@forEach
                     val sub = entry.task
                     val indent = (entry.depth.coerceAtMost(ZeroDimens.MaxVisibleTreeDepth) * 12).dp
                     val completionLabel = stringResource(if (sub.isCompleted) R.string.cd_reopen_task else R.string.cd_complete_task)

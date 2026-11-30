@@ -11,7 +11,8 @@ internal data class TaskListRow(
 internal fun buildTaskListRows(
     tasks: List<TaskItem>,
     allTasksById: Map<String, TaskItem>,
-    includeDescendants: Boolean
+    includeDescendants: Boolean,
+    hideCompleted: Boolean = false
 ): List<TaskListRow> {
     val taskIds = tasks.mapTo(hashSetOf()) { it.id }
     val roots = if (includeDescendants) tasks else tasks.filter { it.parentTaskId !in taskIds }
@@ -26,6 +27,12 @@ internal fun buildTaskListRows(
             while (pending.isNotEmpty()) {
                 val (task, depth) = pending.removeLast()
                 if (!visited.add(task.id)) continue
+                val hidden = hideCompleted && task.isCompleted
+                val childDepth = if (hidden) depth else depth + 1
+                visibleChildren[task.id].orEmpty().asReversed().forEach { child ->
+                    pending.addLast(child to childDepth)
+                }
+                if (hidden) continue
                 val previous = lastOrNull()
                 val candidateParentId = if (previous?.task?.parentTaskId != null &&
                     (task.parentTaskId == null || previous.depth > depth)
@@ -39,9 +46,6 @@ internal fun buildTaskListRows(
                         allTasksById[id]?.let { !isTaskDescendantOf(it, task.id, allTasksById) } == true
                 }
                 add(TaskListRow(task, depth, indentParentId))
-                visibleChildren[task.id].orEmpty().asReversed().forEach { child ->
-                    pending.addLast(child to depth + 1)
-                }
             }
         }
     }

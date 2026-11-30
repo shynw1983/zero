@@ -246,6 +246,15 @@ dialog[data-view=themes],dialog[data-view=monoactions] {margin:auto auto 0;width
 .sample-atlas {background:radial-gradient(at 30% 60%,#ab5730,#22282c 45%,#15181b)}
 .action-menu {display:grid;gap:4px}
 .action-menu button {justify-content:flex-start}
+.completed-switch {display:flex;width:100%;justify-content:space-between;gap:12px;min-height:48px;text-align:start;margin-bottom:4px}
+.completed-switch small {display:block;color:var(--secondary);font:var(--type-bodySmall)}
+.completed-switch i {display:flex;align-items:center;flex:none;width:34px;height:20px;padding:2px;border:1px solid var(--secondary);border-radius:20px}
+.completed-switch i::after {content:"";width:12px;height:12px;background:var(--secondary);border-radius:50%}
+.completed-switch[aria-checked=true] i {justify-content:flex-end;background:var(--accent);border-color:var(--accent)}
+.completed-switch[aria-checked=true] i::after {background:var(--bg)}
+.project-subtasks[data-hide-completed=true]>.taskrow.done {display:none}
+.project-reveal {justify-self:start;min-height:44px}
+.project-reveal[aria-expanded=false] .icon {transform:rotate(-90deg)}
 .timerread {font:var(--type-headlineMedium);font-family:var(--font-mono);text-align:center;padding:20px 8px}
 dialog[data-view=task] .detailback {display:inline-flex}
 dialog[data-view=task] .detailform {max-height:72dvh}

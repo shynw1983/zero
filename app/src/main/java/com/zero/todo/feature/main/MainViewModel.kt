@@ -118,6 +118,7 @@ data class MainUiState(
     val nowTaskRequest: NowTaskRequest? = null,
     val todayCompletedCount: Int = 0,
     val weeklyFocusMinutes: Int = 0,
+    val hideCompletedTasks: Boolean = true,
     val savedVaultFilter: String? = null,
     val activeVaultFilter: String? = null,
     val runwayQueue: List<TaskItem> = emptyList(),
@@ -710,6 +711,7 @@ class MainViewModel @Inject constructor(
             nowTaskRequest = searchTrash.nowTaskRequest,
             todayCompletedCount = todayCompletedCount,
             weeklyFocusMinutes = searchTrash.weeklyFocusMinutes,
+            hideCompletedTasks = ui.preferences.hideCompletedTasks,
             savedVaultFilter = ui.preferences.savedVaultFilter,
             runwayQueue = runwayQueue,
             focusedRunwayTaskId = resolvedFocusedId,
@@ -789,6 +791,7 @@ class MainViewModel @Inject constructor(
 
     private fun initialUiStateFromPreferences(prefs: UserPreferences): MainUiState = MainUiState(
         workspaceMode = prefs.workspaceMode,
+        hideCompletedTasks = prefs.hideCompletedTasks,
         executeTheme = prefs.executeTheme,
         atlasMapSettings = prefs.atlasMapSettings,
         dailyCapacityMinutes = prefs.dailyCapacityMinutes,
@@ -1626,6 +1629,8 @@ class MainViewModel @Inject constructor(
             }
         }
     }
+
+    fun setHideCompletedTasks(hide: Boolean) = userPreferencesRepository.setHideCompletedTasks(hide)
 
     fun saveVaultFilter(filter: String) = userPreferencesRepository.saveVaultFilter(filter)
 

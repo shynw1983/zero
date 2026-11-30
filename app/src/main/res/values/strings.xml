@@ -54,6 +54,9 @@
 
     <!-- Task List, Anti-Misclick & Quick Input -->
     <string name="empty_tasks_hint">Clear your mind. Capture below anytime.</string>
+    <string name="vault_hide_completed">Hide completed tasks</string>
+    <string name="vault_hide_completed_scope">Applies to all task lists in VAULT</string>
+    <string name="vault_project_completed_count">Completed (%1$d)</string>
     <string name="section_completed_tasks">Completed</string>
     <string name="swipe_release_complete">Release to complete</string>
     <string name="swipe_release_restore">Release to restore</string>

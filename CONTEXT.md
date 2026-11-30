@@ -19,6 +19,7 @@
   ```
   * v2.19.0 完整构建约 14 分钟，含 Mapbox SDK、R8 和资源压缩。发布构建使用 `--no-daemon` 和 4G 堆。
   * v2.25.9 安卓 223 项通过（含 19 项桌面组件测试），1 项需要本地账号服务的集成测试按条件跳过。Web 26 项通过。安卓结果见 `app/build/test-results/testDebugUnitTest/TEST-*.xml`。
+  * 当前开发版安卓 224 项通过，1 项本地账号服务测试按条件跳过；Web 26 项通过。桌面 Chromium 和手机尺寸 WebKit 覆盖开关、跨文件夹、重启及项目临时展开。
   * Android SDK：`/Users/wushengyin/Library/Android/sdk`。
 
 ## 2. 核心目录与关键文件（无需扫盘，直接定位）
@@ -47,6 +48,7 @@
 * **测试**：`app/src/test/java/com/zero/todo/`（含 `LocalizationCompletenessTest`、`MainViewModelStateTest`、`core/geofence/PlaceGeofenceTest.kt`）
 
 ## 3. 已完成功能（默认不要改动）
+* [x] **开发中（v2.25.9 后，尚未发布）**：Android 和 Web / iOS 整理库列表右上角「···」首项可切换「隐藏已完成任务」，默认开启，重启后保留。明确应用的状态筛选优先，清除或切换文件夹后恢复全局偏好。项目详情可临时展开已完成的后代，未完成的子任务在其父任务隐藏时仍可见。
 * [x] **ZERO2DO 界面移植**：按 Compose 布局实现 MONOLITH 单任务、RUNWAY 刻度、ATLAS 地图舞台和 VAULT 三档分栏，移植清仓、专注和设置界面。构建直接读取安卓配色、字号、圆角、细边框及任务控件尺寸。浏览器回归覆盖三主题、八套配色和七种视口。
 * [x] **ZERO2DO Web / iOS 首版**：基于 Android v2.23.1，NOW、VAULT、专注、计划、循环、清单、分层归类、月/周/日日历、优先级看板、清仓、回顾和回收站。四语文案与区域边界直接来自 Android。支持 IndexedDB、离线重启、JSON v1–v7 导入、v7 导出及恢复点、手动 WebDAV、兼容接口的 AI 和地点导航。
 * [x] NOW ⇄ VAULT 双态架构 + 底部 48dp 切换器；直板/折叠屏双栏/平板三栏自适应 + 硬件快捷键
@@ -126,6 +128,8 @@
 * **五人内测基线（v2.24.0 / code 74）**：设置内的邮箱验证码、个人跨端同步、指定邮箱项目邀请、共享任务编辑和冲突恢复。本地 Supabase Auth、Mailpit 和 PostgreSQL 已验证邮箱验证码登录、同账号个人同步、邀请和成员回写，以及重试和个人计划隔离。Android 204 项及 Web 24 项测试通过，通用 Release APK 构建通过，签名与 v2.23.5 一致；已从同一账号的 iPhone 尺寸 WebKit 读到 Android Room 写入的私人任务和共享修改。Chrome、WebKit 均通过布局及离线回归。Android 切换账号会清空上个工作区的撤销、搜索、任务选择和未确认的恢复预览。内测分支为 `codex/supabase-five-user-pilot`。
 * **托管验证码（2026-11-30）**：东京 `zero` 使用 Resend 通过 TLS SMTP 发信，发件人为 `ZERO <no-reply@foundr1.jp>`。专用密钥仅能从已验证的 `foundr1.jp` 发信。正式环境按仓库模板显示六位验证码，十分钟有效。两个内测地址各请求一次，Auth 均返回 HTTP 200，Resend 均记录为 `delivered`。
 * **当前涉及的核心文件**：
+  * 已完成可见性：`data/preferences/UserPreferencesRepository.kt`、`feature/main/{MainViewModel,ZeroAppRoot,ZeroAdaptiveShell}.kt`、`feature/tasklist/{TaskListHierarchy,TaskListPane}.kt`、`feature/taskdetail/TaskDetailPane.kt`、`web/src/{views,app}.mjs`。回归见 `VaultVisibilityPreferencesTest.kt`、`TaskCardGestureTest.kt`、`web/tests/browser-smoke.cjs`。
+
   * 整理库筛选范围与结果计数见 `feature/tasklist/{TaskListPane,TaskListHierarchy,VaultReviewDialogs}.kt`、`web/src/{views,model,app}.mjs`。回归见 `TaskCardGestureTest.kt` 和 `web/tests/browser-smoke.cjs`。
   * 拖拽与撤销见 `data/repository/TaskRepositoryImpl.kt`、`domain/model/TaskPlacement.kt`、`data/local/dao/TaskDao.kt`。旧工作区修复见 `data/cloud/CloudAccountRepository.kt`、`web/src/{model,store}.mjs`；网页拖拽与标签见 `web/src/{task-gestures,views}.mjs`。回归见 `TaskAndTagRepositoryTest.kt`、`web/tests/{task-gestures.test.mjs,browser-smoke.cjs}`。
   * 共享图标见 `feature/tasklist/TaskSharingMark.kt`、`data/cloud/CloudAccountRepository.kt`、`web/src/{app,ui,views}.mjs` 和 `supabase/migrations/20261130061828_shared_task_indicators.sql`。
@@ -185,6 +189,8 @@
   * `feature/ai/AiAssistantDialogs.kt`（AI 提取/拆解及预编辑）
   * `feature/tasklist/QuickInputCapsule.kt`（快速输入、语音识别回填）
 * **卡点 / 已知问题**：
+  * 已完成可见性使用构造的任务树验证；用户设备上的日语折叠屏操作留待实机验收。
+
   * 用户 J+ 工作区的实际任务数需在其设备上核对。
   * 旧记录没有保存文件夹为空的原因。升级仅为有可见已归类祖先的空白子任务补齐文件夹。
   * 离线时显示本账号上次同步的共享标志。
@@ -233,7 +239,7 @@
 
 在日语真机升级到 v2.25.9 后，先检查 J+ 的全部、未完成与已完成三组结果，复核原有「物件申込み」的文件夹，以及跨项目拖拽和撤销。继续在用户实际使用的厂商桌面复核快速翻日/翻周、切换视图、完成与撤销。Android 11 Launcher3 已完成新旧版本对照。再在两台实体设备上复核共享图标的小字号辨识度，以及协作者接受、移除后的跨端更新。使用 v2.25.4 在日语折叠屏「今日」左栏调出分体键盘，核对输入行、日期换行与保存。另在两台真机核对日语任务详情「分享任务」直接显示已有成员和待接受邀请、父子任务分别分享、撤回邀请、从来源移除成员，以及离线设备重新同步后的任务可见性。
 
-本轮 ZERO 功能或修复完成并通过验证后，按既有流程在同一轮发布。途中用户转向新任务时，优先按新指示处理。
+当前优先完成功能和本地验证。整个软件完工后，与用户一起评估各入口的效率，再按确认的时间正式发布。入口评估记录：详情右上角日语「完了」容易被理解为结束编辑；候选方案是从顶栏移除，保留列表勾选，并在单栏详情的更多菜单提供明确的完成与恢复操作。
 
 0. 后续界面按当前 Android Compose 原样移植，对照 NOW、VAULT 及弹层；同步实现 Web / iOS 行为、增加回归并刷新 `web/android-baseline`。运行两端测试，推送后核对 Web 生产域名。Web 单独修复沿用 Android 基线版本。
 1. 优先复核截图中的 ATLAS 场景。在日语折叠屏外屏选两个都有截止日期的地点，一个有一项任务，另一个有两项。来回切换，检查选择器与完成按钮上下对齐。点标题应打开详情，点箭头应只翻页，长按完成应作用于当前显示的任务。

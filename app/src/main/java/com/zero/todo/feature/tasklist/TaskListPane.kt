@@ -71,6 +71,11 @@ import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.layout.PinnableContainer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -118,6 +123,8 @@ fun TaskListPane(
     folderPaths: Map<String, String> = emptyMap(),
     activeFilter: String? = null,
     onChangeFilter: (String?) -> Unit = {},
+    hideCompletedTasks: Boolean = true,
+    onSetHideCompletedTasks: (Boolean) -> Unit = {},
     savedFilter: String? = null,
     onSaveFilter: (String) -> Unit = {},
     onBatchMove: suspend (List<String>, String?) -> Unit = { _, _ -> },
@@ -190,13 +197,18 @@ fun TaskListPane(
     var showFilter by rememberSaveable { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
     val filter = remember(activeFilter) { VaultFilter.decode(activeFilter) }
-    var showCompletedSection by rememberSaveable(selectedDestination.toStorageKey(), filter?.status) {
-        mutableStateOf(filter != null && filter.status != FilterStatus.OPEN)
+    var showCompletedSection by rememberSaveable(selectedDestination.toStorageKey(), filter?.status, hideCompletedTasks) {
+        mutableStateOf(true)
     }
     val schedule = remember(scheduleNowMillis) { TaskSchedule(scheduleNowMillis) }
     val allById = remember(allActiveTasks) { allActiveTasks.associateBy { it.id } }
     val filtering = isSearchOpen && searchQuery.isNotBlank()
     val treeDestination = selectedDestination.showsTaskHierarchy && !filtering
+    val hierarchical = filter == null && treeDestination
+    val treeRows = remember(hierarchical, tasks, allById, hideCompletedTasks) {
+        if (hierarchical) buildTaskListRows(tasks.sortedBy { it.isCompleted }, allById, true, hideCompletedTasks)
+        else emptyList()
+    }
     val source = remember(tasks, allActiveTasks, filter?.currentListOnly, treeDestination, filtering, taskSortMode) {
         when {
             filter == null || filtering -> tasks
@@ -207,8 +219,13 @@ fun TaskListPane(
             else -> tasks
         }
     }
-    val visibleTasks = remember(source, filter, allTags, schedule) {
-        filter?.matching(source, schedule, allTags.mapTo(hashSetOf()) { it.id }) ?: source
+    val visibleTasks = remember(source, filter, allTags, schedule, hierarchical, treeRows, hideCompletedTasks) {
+        when {
+            filter != null -> filter.matching(source, schedule, allTags.mapTo(hashSetOf()) { it.id })
+            hierarchical -> treeRows.map { it.task }
+            hideCompletedTasks -> source.filterNot { it.isCompleted }
+            else -> source
+        }
     }
     var showWeekReview by rememberSaveable { mutableStateOf(false) }
     var editingProjectMonthId by rememberSaveable(selectedDestination.toStorageKey()) { mutableStateOf<String?>(null) }
@@ -269,15 +286,14 @@ fun TaskListPane(
     }
     val completedTasks = remember(visibleTasks) { visibleTasks.filter { it.isCompleted } }
     val headerCount = if (filter != null) visibleTasks.size else activeTasks.size
-    val hierarchical = filter == null && treeDestination
     val reorderEnabled = hierarchical && taskSortMode == TaskSortMode.MANUAL
 
     val overdueRows = remember(overdueTasks, allById) { buildTaskListRows(overdueTasks, allById, false) }
-    val activeRows = remember(regularActiveTasks, allById, hierarchical) {
-        buildTaskListRows(regularActiveTasks, allById, hierarchical)
+    val activeRows = remember(regularActiveTasks, allById, hierarchical, treeRows) {
+        if (hierarchical) treeRows else buildTaskListRows(regularActiveTasks, allById, false)
     }
     val completedRows = remember(completedTasks, allById, hierarchical) {
-        buildTaskListRows(completedTasks, allById, hierarchical)
+        if (hierarchical) emptyList() else buildTaskListRows(completedTasks, allById, false)
     }
 
     fun endDrag(taskId: String) {
@@ -362,7 +378,22 @@ fun TaskListPane(
                         Box {
                             IconButton(modifier = Modifier.size(ZeroDimens.ToolbarControl), onClick = { more = true }) { Icon(Icons.Rounded.MoreHoriz, stringResource(R.string.more_options)) }
                             DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
-                                if (!wide) DropdownMenuItem(text = { Text(stringResource(R.string.list_filter)) },
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text(stringResource(R.string.vault_hide_completed))
+                                            Text(stringResource(R.string.vault_hide_completed_scope),
+                                                style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                                        }
+                                    },
+                                    modifier = Modifier.semantics {
+                                        role = Role.Switch
+                                        toggleableState = ToggleableState(hideCompletedTasks)
+                                    },
+                                    trailingIcon = { Switch(checked = hideCompletedTasks, onCheckedChange = null) },
+                                    onClick = { onSetHideCompletedTasks(!hideCompletedTasks); more = false }
+                                )
+                                DropdownMenuItem(text = { Text(stringResource(R.string.list_filter)) },
                                     onClick = { more = false; showFilter = true })
                                 if (savedFilter != null) DropdownMenuItem(text = { Text(stringResource(R.string.vault_saved_filter_short)) },
                                     onClick = { more = false; onChangeFilter(savedFilter) })
@@ -766,7 +797,7 @@ fun TaskListPane(
                     }
 
                     // Collapsible Completed Tasks Section for calm OCD visual order
-                    if (completedTasks.isNotEmpty()) {
+                    if (completedRows.isNotEmpty()) {
                         item(key = "completed_section_header") {
                             val arrowRot by animateFloatAsState(
                                 targetValue = if (showCompletedSection) 90f else 0f,

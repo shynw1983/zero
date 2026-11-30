@@ -55,8 +55,11 @@ export function taskRow(t,db,u,{grip=false,indent=0,folderPath}={}) {
     ${t.isDeleted?btn('purge',tr('action_delete_forever'),{id:t.id,art:'close',only:true}):grip?btn('rowoptions',tr('cd_task_actions'),{id:t.id,art:'grip',cls:'rowgrip',only:true,attr:'data-task-grip'}):''}</div>`;
 }
 
-export function listTasks(db,u) {
+export const isTaskList = page => !['calendar','matrix','trash','review','now'].includes(page);
+
+export function listTasks(db,u,hideCompleted = true) {
   const today=dateKey(),criteria=u.filters??{},search=u.search.toLocaleLowerCase();
+  const hideByDefault = hideCompleted && isTaskList(u.page) && !Object.hasOwn(criteria,'status');
   const tags=new Set(db.taskTagCrossRefs.filter(r=>r.tagId===u.scope).map(r=>r.taskId));
   const tagNames=search?new Map(pathsFor(db.tags)):new Map(),folderNames=search?new Map(pathsFor(db.folders)):new Map();
   const tagsFor=new Map();
@@ -74,6 +77,7 @@ export function listTasks(db,u) {
       const start=dateKey(localDay(u.page==='tomorrow'?1:0)),end=dateKey(localDay(u.page==='tomorrow'?2:7));
       if(![t.plannedDate,t.dueDate!=null?dateKey(t.dueDate):null].some(d=>d&&d>=start&&d<end))return false;
     }
+    if(hideByDefault && t.isCompleted) return false;
     if(criteria.status==='open' && t.isCompleted || criteria.status==='done' && !t.isCompleted) return false;
     if(criteria.priority && t.priority!==+criteria.priority) return false;
     if(criteria.date==='late'&&!overdue(t) || criteria.date==='none'&&(t.dueDate!=null||t.plannedDate)) return false;
@@ -142,11 +146,19 @@ function matrixView(rows,u) {
       <div class="matrix-tasks ${u.collapsedQuadrants?.has(n)?'folded':''}">${tasks.map(t=>taskButton(t,u,t.id===u.selected?'selected':'')).join('')}</div></section>`;
   }).join('')}</div>`;
 }
-function listBody(rows,db,u) {
+function listBody(rows,db,u,hideCompleted) {
   if(!rows.length) return `<div class="empty-list"><strong>00</strong><span>${tr(u.search?'search_empty_hint':u.page==='trash'?'trash_empty_hint':Object.keys(u.filters??{}).length?'vault_filter_no_results':'empty_tasks_hint')}</span></div>`;
   const ids=new Set(rows.map(t=>t.id)),children=new Map();
+  const hiddenParents=hideCompleted && ['all','inbox','folder'].includes(u.page) && !u.search && !Object.keys(u.filters??{}).length
+    ? new Map(db.tasks.filter(t=>!t.isDeleted && t.isCompleted).map(t=>[t.id,t.parentTaskId])) : new Map();
   for(const row of rows) {
-    const parent=ids.has(row.parentTaskId)?row.parentTaskId:null;
+    let ancestor=row.parentTaskId;
+    const seen=new Set();
+    while(hiddenParents.has(ancestor) && !seen.has(ancestor)){
+      seen.add(ancestor);
+      ancestor=hiddenParents.get(ancestor);
+    }
+    const parent=ids.has(ancestor)?ancestor:null;
     if(!children.has(parent))children.set(parent,[]);
     children.get(parent).push(row);
   }
@@ -157,8 +169,8 @@ function listBody(rows,db,u) {
   return `<div class="taskcards">${branch(null,0)}</div>`;
 }
 export function vault(state,u) {
-  const db=state.backup,rows=listTasks(db,u);
-  const standard=!['calendar','matrix','trash','review'].includes(u.page);
+  const db=state.backup,rows=listTasks(db,u,state.prefs.hideCompletedTasks);
+  const standard=isTaskList(u.page);
   const filtered=Object.keys(u.filters??{}).length>0;
   const total=filtered?rows.length:rows.filter(t=>!t.isCompleted).length;
   let filterBar='';
@@ -181,7 +193,7 @@ export function vault(state,u) {
   if(u.page==='calendar')return calendarView(db,u)+`<div class="capture-dock">${quickCapsule(u)}</div>`;
   else if(u.page==='review')content=weeklyView(db,u);
   else if(u.page==='matrix')content=matrixView(rows,u);
-  else content=listBody(rows,db,u);
+  else content=listBody(rows,db,u,state.prefs.hideCompletedTasks!==false);
   const tools=u.batch?`<div class="toolbar">${esc(tr('web_selected',u.chosen.size))}${btn('chooseall',tr('vault_batch_select_all'))}${u.chosen.size?btn('batchactions',tr('vault_batch_actions',u.chosen.size)):''}${btn('batch',tr('action_cancel'))}</div>`:'';
   return head+tools+`<div class="listcontent ${standard||u.page==='trash'?'plain-list':''}">${content}</div>`+
     (u.page!=='trash'&&!u.batch?`<div class="capture-dock">${quickCapsule(u)}</div>`:'');
@@ -193,10 +205,19 @@ export function detailDateValue(date, time, isPlan) {
   return [fmtDate(date+'T12:00',{month:'numeric',day:'numeric',weekday:'short'}),time].filter(Boolean).join(' ');
 }
 
-export function detail(db,t,u) {
+export function detail(db,t,u,hideCompleted = true) {
   if(!t) return `<div class="nochoice"><h3>${tr('detail_no_selection_title')}</h3><p>${tr('detail_no_selection_hint')}</p></div>`;
   if(t.isDeleted) return `<h2>${esc(t.title)}</h2><div class="wrap">${btn('restore',tr('action_restore'),{id:t.id})}${btn('purge',tr('action_delete_forever'),{id:t.id})}</div>`;
-  const subs=active(db).filter(row=>row.parentTaskId===t.id), checks=checklist(t.description);
+  const subs=treeRows(active(db),t.id).slice(1), checks=checklist(t.description);
+  const completedCount=subs.filter(s=>s.isCompleted).length;
+  const canReveal=hideCompleted && u.page!=='now' && completedCount>0;
+  const revealed=u.revealedProject===t.id;
+  const depths=new Map([[t.id,-1]]);
+  const subRows=subs.map(sub=>{
+    const indent=(depths.get(sub.parentTaskId)??-1)+1;
+    depths.set(sub.id,indent);
+    return taskRow(sub,db,u,{indent});
+  }).join('');
   const tagIds=new Set(db.taskTagCrossRefs.filter(r=>r.taskId===t.id).map(r=>r.tagId));
   const date=t.dueDate==null?'':dateKey(t.dueDate),due=new Date(t.dueDate??0),time=t.isAllDay?'':clockTime(due.getHours()*60+due.getMinutes());
   const ownIds=new Set(treeRows(db.tasks,t.id).map(v=>v.id));
@@ -240,7 +261,9 @@ export function detail(db,t,u) {
     <div class="detailadd">${input('newCheck','','text',`aria-label="${esc(tr('detail_add_checklist_item'))}" placeholder="${esc(tr('detail_add_checklist_item'))}"`)}
       ${btn('addcheck',tr('detail_add_checklist_item'),{art:'plus',only:true,id:t.id,attr:'disabled'})}</div>
   </section>
-  <section class="contentblock"><h3>${tr('detail_subtasks')} <small>${subs.filter(s=>s.isCompleted).length} / ${subs.length}</small></h3>${subs.map(s=>taskRow(s,db,u)).join('')}${btn('child',tr('cd_add_nested_subtask'),{art:'plus',id:t.id,cls:'childadd'})}</section>
+  <section class="contentblock project-subtasks" data-hide-completed="${canReveal && !revealed}"><h3>${tr('detail_subtasks')} <small>${completedCount} / ${subs.length}</small></h3>
+    ${canReveal?btn('projectcompleted',tr('vault_project_completed_count',completedCount),{id:t.id,art:'down',cls:'project-reveal flat',attr:`aria-expanded="${revealed}"`}):''}
+    ${subRows}${btn('child',tr('cd_add_nested_subtask'),{art:'plus',id:t.id,cls:'childadd'})}</section>
   <div class="propertybody">
     <div data-reminder-home>${reminder}</div>
   ${formLabel(tr('detail_recurrence'),select('recurrenceRule',repeat,t.recurrenceRule))}

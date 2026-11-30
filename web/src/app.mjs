@@ -12,7 +12,7 @@ import {mountAndroidOverlay,updateOverlayClock} from './overlays.mjs';
 import {atlasView,atlasGroups,atlasRoute} from './atlas-view.mjs';
 import {settingsView,settingsTitle} from './settings-view.mjs';
 import {defaultQuickPlan} from './quick-input.mjs';
-import {sidebar,vault,detail,detailDateValue,listTasks,weeklyView} from './views.mjs';
+import {sidebar,vault,detail,detailDateValue,listTasks,isTaskList,weeklyView} from './views.mjs';
 import {captureDialog,groupDialog,placeDialog,filterDialog,triageDialog,focusDialog,backupPreview,batchDialog,aiDialog,draftsDialog,form,submit} from './dialogs.mjs';
 import {webdavTest,webdavPush,webdavPull,aiExtract,aiBreakdown,aiTest,locate} from './integrations.mjs';
 const root=document.querySelector('#root'), modal=document.querySelector('#modal'), toast=document.querySelector('#toast');
@@ -35,6 +35,10 @@ function render() {
   removeMap?.(); removeMap=null;
   design();
   u.sharedTaskIds=new Set(state.cloud?.sharedTaskIds??[]);
+  if(u.batch && u.chosen.size){
+    const visible=listTasks(state.backup,u,state.prefs.hideCompletedTasks);
+    u.chosen=new Set(visible.filter(task=>u.chosen.has(task.id)).map(task=>task.id));
+  }
   const db=state.backup,isNow=u.page==='now',selected=db.tasks.find(t=>t.id===u.selected);
   const theme=state.prefs.execution, globalPalette=document.documentElement.dataset.theme;
   const palette=isNow && theme!=='atlas'?'dark':isNow && u.atlasDark!=null?(u.atlasDark?'dark':'light'):globalPalette;
@@ -42,7 +46,7 @@ function render() {
   const backlogCount=triageItems(db.tasks).length;
   root.innerHTML=`<div class="shell ${u.drawer?'open':''} ${!isNow&&selected?'withdetail':''} ${u.treeHidden?'treehidden':''}" data-mode="${isNow?'now':'vault'}" data-execution="${esc(theme)}" data-palette="${palette}" data-accent="${esc(state.prefs.accent)}">
     ${isNow?`<main class="execution-stage">${theme==='atlas'?atlasView(state,u):executionView(state,u)}</main>`:
-      `<div class="vaultgrid">${sidebar(db,u)}${btn('drawer',tr('action_close'),{cls:'drawerback',only:true})}<main class="listpane">${vault(state,u)}</main><aside class="detailpane">${detail(db,selected,u)}</aside></div>`}
+      `<div class="vaultgrid">${sidebar(db,u)}${btn('drawer',tr('action_close'),{cls:'drawerback',only:true})}<main class="listpane">${vault(state,u)}</main><aside class="detailpane">${detail(db,selected,u,state.prefs.hideCompletedTasks)}</aside></div>`}
     <div data-inbox-bar ${cloudInvitations.length?'':'hidden'}>${inboxButton(cloudInvitations)}</div>
     <nav class="modebar" aria-label="${tr('web_workspace')}">${switchPart('now','mode_now','bolt',runway(db.tasks,u).queue.length,isNow)}${switchPart('all','mode_vault','vaultmode',backlogCount,!isNow)}</nav>
     <span id="update-control">${updateButton()}</span></div>`;
@@ -131,14 +135,16 @@ async function updateTask(id,fn,opts) {
 }
 function navigate(page,scope=null) {
   if(u.page!=='now')u.lastVault={page:u.page,scope:u.scope};
-  closeModal(); Object.assign(u,{page,scope,drawer:false,selected:null,batch:false,search:'',searchOpen:false,chosen:new Set()});
+  if(page!==u.page || scope!==u.scope)u.filters={};
+  closeModal(); Object.assign(u,{page,scope,revealedProject:null,drawer:false,selected:null,batch:false,search:'',searchOpen:false,chosen:new Set()});
   render();window.scrollTo(0,0);
 }
 function openTask(id) {
   const t=state.backup.tasks.find(t=>t.id===id);
   if(!t) return;
   u.drawer=false;
-  if(u.page==='now' || modal.open) {dialog('task',tr('cd_open_task_detail'),detail(state.backup,t,u),id);return;}
+  if(u.selected!==id)u.revealedProject=null;
+  if(u.page==='now' || modal.open) {dialog('task',tr('cd_open_task_detail'),detail(state.backup,t,u,state.prefs.hideCompletedTasks),id);return;}
   u.selected=id;render();
   if(matchMedia('(max-width:599px)').matches) window.scrollTo(0,0);
 }
@@ -561,9 +567,23 @@ async function action(key,id,el) {
     case 'quadrant':{if(el.closest('.listpane').clientWidth>=520)break;const n=Number(id);u.collapsedQuadrants??=new Set();if(!u.collapsedQuadrants.delete(n))u.collapsedQuadrants.add(n);render();break;}
     case 'prioritycapture':{dialog('capture',tr('web_capture'),captureDialog(db,u));
       const input=document.createElement('input');input.type='hidden';input.name='priority';input.value=id;modal.querySelector('form').append(input);modal.dataset.quick='false';break;}
-    case 'listmenu':dialog('listmenu',tr('more_options'),menu([
+    case 'listmenu':{
+      const toggle=isTaskList(u.page)?`<button type="button" class="completed-switch" data-action="togglehidecompleted" role="switch" aria-checked="${state.prefs.hideCompletedTasks!==false}" aria-describedby="completed-scope" aria-label="${esc(tr('vault_hide_completed'))}">
+        <span>${esc(tr('vault_hide_completed'))}<small id="completed-scope">${esc(tr('vault_hide_completed_scope'))}</small></span><i aria-hidden="true"></i></button>`:'';
+      dialog('listmenu',tr('more_options'),toggle+menu([
       ['filters','list_filter','','sort'],['batch','list_select','','check'],['focus','cd_enter_focus','','clock'],
-      ['review','weekly_review_title','','review'],['triage','triage_title','','triage'],['settings','cd_open_settings','','gear']]));break;
+      ['review','weekly_review_title','','review'],['triage','triage_title','','triage'],['settings','cd_open_settings','','gear']]));break;}
+    case 'togglehidecompleted':{
+      el.disabled=true;
+      try{
+        const oldRevision=state.revision;
+        state=await save(oldRevision,s=>{s.prefs.hideCompletedTasks=s.prefs.hideCompletedTasks===false;});
+        if(undo?.revision===oldRevision)undo.revision=state.revision;
+        broadcast?.postMessage(state.revision);
+        u.revealedProject=null;
+        closeModal();render();
+      } finally {el.disabled=false;}
+      break;}
     case 'rowoptions':dialog('rowoptions',bracketState(id).title,menu([
       ['shareTask','cloud_share_task',id],['manageSharing','cloud_manage',id],['task','cd_open_task_detail',id,'all'],['donow','plan_start_now',id,'play'],['plantoday','plan_do_today',id,'today'],
       ['orderrow','web_move_up',id+':-1','up'],['orderrow','web_move_down',id+':1','down'],['delete','cd_delete_task',id,'trash']]));break;
@@ -587,7 +607,7 @@ async function action(key,id,el) {
       dialog('schedule',tr('plan_task_title'),(tasks.length?form('schedule',formLabel(tr('web_title'),select('taskId',tasks.map(t=>[t.id,t.title])))+formLabel(tr('plan_start_time_label'),input('time',id,'time'))+submit('action_save')):'')+btn('capture',tr('web_add'),{art:'plus'}));break;}
     case 'batch':closeModal();u.batch=!u.batch;u.chosen.clear();render();break;
     case 'choose':if(u.chosen.has(id))u.chosen.delete(id);else u.chosen.add(id);render();break;
-    case 'chooseall':u.chosen=new Set(listTasks(db,u).map(t=>t.id));render();break;
+    case 'chooseall':u.chosen=new Set(listTasks(db,u,state.prefs.hideCompletedTasks).map(t=>t.id));render();break;
     case 'batchactions':dialog('batch',tr('vault_batch_actions'),batchDialog(db));break;
     case 'skip':closeModal();u.executionFocus=null;u.temporary=null;u.skipped=u.skipped.filter(v=>v!==id).concat(id);render();break;
     case 'plantoday':await updateTask(id,t=>{t.plannedDate=dateKey();t.plannedStartMinute=null;});if(modal.open)openTask(id);break;
@@ -782,7 +802,7 @@ async function submitForm(f,op) {
         if(key==='batchdate'){const old=new Date(t.dueDate??0),time=t.dueDate!=null&&!t.isAllDay?String(old.getHours()).padStart(2,'0')+':'+String(old.getMinutes()).padStart(2,'0'):'';setDue(t,data.due,time);}
         t.updatedAt=Date.now();
       }
-    });u.chosen=new Set(listTasks(state.backup,u).map(t=>t.id).filter(id=>u.chosen.has(id)));closeModal();render();break;
+    });u.chosen=new Set(listTasks(state.backup,u,state.prefs.hideCompletedTasks).map(t=>t.id).filter(id=>u.chosen.has(id)));closeModal();render();break;
     case 'aiconfig':{if(op==='test'){const res=await useService(opts=>aiTest(data,opts));if(res.current)message(tr('settings_ai_test_ok',data.model));}
       else {cfg.ai=data;sessionStorage.setItem(connectionKey(),JSON.stringify(cfg));message(tr('web_saved'));}break;}
     case 'dav':{
@@ -867,6 +887,13 @@ document.addEventListener('click',guarded(async e=>{
     return;
   }
   const el=e.target.closest('[data-action]');if(!el)return;
+  if(el.dataset.action==='projectcompleted'){
+    const expanded=el.getAttribute('aria-expanded')!=='true';
+    u.revealedProject=expanded?el.dataset.id:null;
+    el.setAttribute('aria-expanded',String(expanded));
+    el.closest('.project-subtasks').dataset.hideCompleted=String(!expanded);
+    return;
+  }
   if(el.dataset.action==='complete' && e.detail!==0)return;
   if(!['undo','delete','purge'].includes(el.dataset.action)&&!await savePendingDetail())return;
   await action(el.dataset.action,el.dataset.id,el);
