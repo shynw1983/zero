@@ -6,8 +6,8 @@
 3. **"交接" keyword**: When the user says “交接” (or “handoff”), immediately update `CONTEXT.md` following its existing template to reflect all work in the current conversation (including uncommitted in-progress work and blockers), commit and push it, then confirm briefly.
 4. Keep `AGENTS.md` and `CONTEXT.md` consistent (version numbers, DB version, key file paths).
 
-## 1. Current Product Baseline (ZERO v2.25.9 — Source of Truth)
-> **IMPORTANT**: `docs/PRD.md` reflects the initial v1.0 draft and is **outdated** on visual accents and layout. Always treat the current `v2.25.9` codebase, the rules below, and the root `CONTEXT.md` handoff guide as the authoritative source of truth.
+## 1. Current Product Baseline (ZERO v2.25.10 — Source of Truth)
+> **IMPORTANT**: `docs/PRD.md` reflects the initial v1.0 draft and is **outdated** on visual accents and layout. Always treat the current `v2.25.10` codebase, the rules below, and the root `CONTEXT.md` handoff guide as the authoritative source of truth.
 
 - **Aesthetic & Palette (NO Sci-Fi Neon)**:
   - Keep the Matte Obsidian Dark (`#09090B`) / Cool Paper Light (`#F7F7F9`) bases, `0.5.dp` hairline borders, and tabular monospace numbers (`tnum`).
@@ -53,7 +53,7 @@ Whenever adding or modifying ANY feature, screen, dialog, snackbar/capsule, widg
 
 ---
 
-## Account access and sharing (v2.25.9)
+## Account access and sharing (v2.25.10)
 
 - Android and Web open a dedicated email-code sign-in and registration screen. Registration requires a verified email and a unique nickname. Existing accounts without a nickname complete their profile once.
 - Keep guest data and per-account edits separate. The signed-in owner can copy existing device data in Settings → Account & sync. Sign-out locks the workspace, widgets and notification actions.
@@ -72,7 +72,7 @@ Whenever adding or modifying ANY feature, screen, dialog, snackbar/capsule, widg
 - **In-Place Upgrade Signing**:
   - `app/build.gradle.kts` signs `release` builds with `signingConfigs.getByName("debug")` (using local `~/.android/debug.keystore`). **Do NOT change `signingConfig`** so installed APKs on the user's Android devices always upgrade in-place without losing data.
 - **Room Database & Backup Compatibility**:
-  - v2.23.5 uses Room 8. ZERO v2.25.9 retains the pilot’s Room **`version = 9`** with `MIGRATION_1_2` … `MIGRATION_8_9` (schema `app/schemas/com.zero.todo.data.local.ZeroDatabase/9.json`). `ZeroBackupManager.CURRENT_SCHEMA_VERSION = 7` supports restoring v1–v7 backups.
+  - v2.23.5 uses Room 8. ZERO v2.25.10 retains the pilot’s Room **`version = 9`** with `MIGRATION_1_2` … `MIGRATION_8_9` (schema `app/schemas/com.zero.todo.data.local.ZeroDatabase/9.json`). `ZeroBackupManager.CURRENT_SCHEMA_VERSION = 7` supports restoring v1–v7 backups.
   - Any schema change MUST increment `version`, add a lossless `Migration` registered in `DatabaseModule.kt`, export the new schema JSON, and update `ZeroBackupManager.kt` backward-compatibly (supporting JSON backups from v1 onward). **NEVER enable `fallbackToDestructiveMigration()`.**
 - **Robolectric + Room Async Tests**:
   - Do NOT combine `runTest` virtual time with `withTimeout` when awaiting Room Flows (Room executes on real background threads and causes instant false timeouts). Follow `MainViewModelStateTest.kt`: use `runBlocking` + `Dispatchers.setMain(Dispatchers.Default)` + real-time `withTimeout`.
@@ -81,7 +81,7 @@ Whenever adding or modifying ANY feature, screen, dialog, snackbar/capsule, widg
 
 ## 4. Release & Software Portal Publishing Workflow
 - **Web / iOS PWA**: Ship shared Android features and fixes to `web/src/` in the same change. Read `web/platform.md` for browser/OS differences. Use the current Compose screen as the reference for each layout, control, gesture and theme. The browser build generates its palettes, type styles, radii and touch dimensions from the Android design system. Android and web also share the four string catalogs, version and backup contract. Verify UI changes with web/tests/theme-parity.cjs in Chromium and WebKit against native layouts. Run `node --test web/tests/*.test.mjs` and `python3 web/build.py`, then verify a desktop and iPhone-sized browser flow. Update `web/android-baseline` after porting each Android release. Vercel builds `main` in project `zero2do` for https://zero2do.vercel.app. When publishing, verify the live release before closing the task. A web-only change does not require a new APK version.
-- **Default release timing**: Complete, verify and commit features during development. Review entry points with the user when the whole product is complete. Publish a formal release only when the user requests it at that stage.
+- **Default release timing**: Publish each completed and verified feature or fix in the same turn to the existing GitHub, App Labs and web channels. When all features are complete, review the consistency, convenience and efficiency of controls and entry points with the user before submitting the app to an app store.
 - **App Repo**: `https://github.com/shynw1983/zero` (`gh` CLI is authenticated as `shynw1983`).
   1. Increment `versionCode` and `versionName` in `app/build.gradle.kts`.
   2. Run `JAVA_HOME=/opt/homebrew/opt/openjdk@17 ./gradlew testDebugUnitTest assembleRelease`.
