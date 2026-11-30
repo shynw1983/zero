@@ -11,6 +11,7 @@ import {executionView,executionTaskActions,mountExecution,updateExecutionClock} 
 import {mountAndroidOverlay,updateOverlayClock} from './overlays.mjs';
 import {atlasView,atlasGroups,atlasRoute} from './atlas-view.mjs';
 import {settingsView,settingsTitle} from './settings-view.mjs';
+import {defaultQuickPlan} from './quick-input.mjs';
 import {sidebar,vault,detail,detailDateValue,listTasks,weeklyView} from './views.mjs';
 import {captureDialog,groupDialog,placeDialog,filterDialog,triageDialog,focusDialog,backupPreview,batchDialog,aiDialog,draftsDialog,form,submit} from './dialogs.mjs';
 import {webdavTest,webdavPush,webdavPull,aiExtract,aiBreakdown,aiTest,locate} from './integrations.mjs';
@@ -387,7 +388,6 @@ function themePicker() {
 function menu(actions) {
   return `<div class="action-menu">${actions.map(([action,label,id='',art=''])=>btn(action,tr(label),{id,art})).join('')}</div>`;
 }
-function defaultPlan(){return u.page==='calendar'?u.day:u.page==='today'?dateKey():u.page==='tomorrow'?dateKey(localDay(1)):'';}
 async function setPreference(key,value) {
   const allowed={theme:['dark','light','system'],accent:['slate','mono','sage','clay'],language:['system','en','zh','ja','ko'],execution:themeIds,
     antiMisclick:['hold','swipe','both'],swipeLeft:['complete','delete','none'],swipeRight:['complete','delete','none'],haptics:['on','off']};
@@ -525,9 +525,9 @@ async function action(key,id,el) {
     case 'capture':case 'child':{
       const fromQuick=key==='capture' && (modalKey==='capturetools'||!!el?.closest('[data-form=quick]'));
       dialog('capture',tr('web_capture'),captureDialog(db,u,key==='child'?id:'',fromQuick?u.quickText:''));
-      modal.querySelector('[name=plannedDate]').value=(fromQuick && u.quickPlan)||defaultPlan();
+      modal.querySelector('[name=plannedDate]').value=(fromQuick?u.quickPlan:null)??defaultQuickPlan(u);
       modal.dataset.quick=String(fromQuick);break;}
-    case 'quickplan':u.quickPlan=u.quickPlan===id?'':id;render();root.querySelector('form[data-form=quick] [name=title]')?.focus();break;
+    case 'quickplan':u.quickPlan=(u.quickPlan??defaultQuickPlan(u))===id?'':id;render();root.querySelector('form[data-form=quick] [name=title]')?.focus();break;
     case 'expandgroup':{const [type,gid]=splitGroup(id);await change(s=>{const group=s.backup[type==='folder'?'folders':'tags'].find(r=>r.id===gid);group.isExpanded=group.isExpanded===false;group.updatedAt=Date.now();});break;}
     case 'task':if(['review','rowoptions'].includes(modalKey))closeModal();openTask(id);break;
     case 'addcheck':{
@@ -709,14 +709,14 @@ async function submitForm(f,op) {
     }
     case 'cloudJoin':await account.rpc('join',{invitation:inviteToken(data.invite)});sessionStorage.removeItem('zero-pending-invite');await synchronize();navigate('all');message(tr('cloud_joined'));break;
     case 'quick':if(data.title.trim()){
-      await change(s=>createCaptured(s.backup,{title:data.title,plannedDate:u.quickPlan||defaultPlan(),folderId:u.page==='folder'?u.scope:null},null),{paint:false});
-      u.quickText='';u.quickPlan='';render();if(state.prefs.continuous)root.querySelector('form[data-form=quick] [name=title]')?.focus();message(tr('web_saved'));
+      await change(s=>createCaptured(s.backup,{title:data.title,plannedDate:u.quickPlan??defaultQuickPlan(u),folderId:u.page==='folder'?u.scope:null},null),{paint:false});
+      u.quickText='';delete u.quickPlan;render();if(state.prefs.continuous)root.querySelector('form[data-form=quick] [name=title]')?.focus();message(tr('web_saved'));
     }break;
     case 'execoptions':await updateTask(id,t=>{const step=data.firstStep.trim();if(t.firstStep!==step)t.firstStepCompleted=false;t.firstStep=step||null;t.estimatedMinutes=Number(data.estimatedMinutes)||null;});closeModal();break;
     case 'capture':if(data.title.trim()) {
       let saved;
       await change(s=>{saved=createCaptured(s.backup,data,id);});
-      if(modal.dataset.quick==='true'){u.quickText='';u.quickPlan='';render();}
+      if(modal.dataset.quick==='true'){u.quickText='';delete u.quickPlan;render();}
       closeModal(); if(id)openTask(id);else if(u.page==='tag' && !saved.folderId)render();
       message(tr('web_saved'));
     }break;
@@ -821,6 +821,8 @@ const scrollingOrDragging=installTaskGestures({
 let hold;
 function cancelHold(){if(hold){clearTimeout(hold.timeout);hold.el.classList.remove('holding');hold=null;}}
 document.addEventListener('pointerdown',e=>{
+  // Keep the title focused while tapping a shortcut, including on touch keyboards.
+  if(e.button===0 && e.target.closest('[data-action=quickplan]'))e.preventDefault();
   const el=e.target.closest('[data-action="complete"]');if(!el||e.button!==0)return;
   if(el.closest('.listpane') && (state.prefs.antiMisclick==='swipe' || scrollingOrDragging()))return;
   cancelHold();el.setPointerCapture?.(e.pointerId);el.classList.add('holding');
@@ -874,7 +876,12 @@ document.addEventListener('change',guarded(async e=>{
     el.parentElement.dataset.priority=el.value;
     el.previousElementSibling.textContent=el.value==='4'?tr('detail_priority'):el.selectedOptions[0].text;
   }
-  if(el.name==='quickDate'){u.quickPlan=el.value;render();return;}
+  if(el.name==='quickDate'){
+    u.quickPlan=el.value;
+    render();
+    root.querySelector('form[data-form=quick] [name=title]')?.focus();
+    return;
+  }
   if(el.name==='import' && el.files?.[0]){
     const gen=epoch,file=el.files[0];
     try{const data=JSON.parse(await file.text());if(epoch===gen)preview(data);}

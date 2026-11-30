@@ -6,8 +6,8 @@
 3. **"交接" keyword**: When the user says “交接” (or “handoff”), immediately update `CONTEXT.md` following its existing template to reflect all work in the current conversation (including uncommitted in-progress work and blockers), commit and push it, then confirm briefly.
 4. Keep `AGENTS.md` and `CONTEXT.md` consistent (version numbers, DB version, key file paths).
 
-## 1. Current Product Baseline (ZERO v2.25.2 — Source of Truth)
-> **IMPORTANT**: `docs/PRD.md` reflects the initial v1.0 draft and is **outdated** on visual accents and layout. Always treat the current `v2.25.2` codebase, the rules below, and the root `CONTEXT.md` handoff guide as the authoritative source of truth.
+## 1. Current Product Baseline (ZERO v2.25.3 — Source of Truth)
+> **IMPORTANT**: `docs/PRD.md` reflects the initial v1.0 draft and is **outdated** on visual accents and layout. Always treat the current `v2.25.3` codebase, the rules below, and the root `CONTEXT.md` handoff guide as the authoritative source of truth.
 
 - **Aesthetic & Palette (NO Sci-Fi Neon)**:
   - Keep the Matte Obsidian Dark (`#09090B`) / Cool Paper Light (`#F7F7F9`) bases, `0.5.dp` hairline borders, and tabular monospace numbers (`tnum`).
@@ -27,7 +27,7 @@
   - **Expanded (>840dp, tablet)**: Persistent 3-pane layout + hardware keyboard shortcuts (`Ctrl/Cmd+N`, `Ctrl/Cmd+F`, `Ctrl/Cmd+,`, `Ctrl/Cmd+1..5`, `Esc`).
 - VAULT list controls adapt to the width of their own pane. Place editable priority beside the detail title, followed by plan, deadline and estimate. Keep notes, first step, checklist and nested tasks directly accessible in this order, including for empty tasks. Keep folder classification and top-level task projects distinct in weekly reviews.
 - In task details, give plan, deadline and estimate equal space, switching to stacked rows when the pane or font size requires it. Align section titles and editor edges to the same 16dp gutters. Use 44dp section headers and at least 48dp for editor rows.
-- Align adjacent single-row VAULT headers with 44dp controls and 7dp vertical padding. Use the same 16dp horizontal inset for the list, calendar, and their quick-entry docks. Let calendar navigation and segmented choices use separate rows when the pane width or font scale requires it.
+- Align adjacent single-row VAULT headers with 44dp controls and 7dp vertical padding. Use the same 16dp horizontal inset for the list, calendar, and their quick-entry docks. Let calendar navigation and segmented choices use separate rows when the pane width or font scale requires it. In quick capture, keep the title and voice/save controls in their own bordered row. Wrap planning shortcuts below it to fit the pane.
 - Android task widgets use native scrollable lists, a Monday-first weekly agenda and a month grid on larger widgets. Read the account and its tasks together. Bind completion and undo to the displayed workspace.
 - **Touch Ergonomics & Anti-Misclick**:
   - Minimum interactive touch targets: **`44–54.dp`** on mobile/foldable controls. Do NOT cram tiny `22.dp` action icons into row ends; use overflow `···` / long-press action menus (`FolderActionMenuDialog`, `TagActionMenuDialog`).
@@ -52,7 +52,7 @@ Whenever adding or modifying ANY feature, screen, dialog, snackbar/capsule, widg
 
 ---
 
-## Account access and sharing (v2.25.2)
+## Account access and sharing (v2.25.3)
 
 - Android and Web open a dedicated email-code sign-in and registration screen. Registration requires a verified email and a unique nickname. Existing accounts without a nickname complete their profile once.
 - Keep guest data and per-account edits separate. The signed-in owner can copy existing device data in Settings → Account & sync. Sign-out locks the workspace, widgets and notification actions.
@@ -70,7 +70,7 @@ Whenever adding or modifying ANY feature, screen, dialog, snackbar/capsule, widg
 - **In-Place Upgrade Signing**:
   - `app/build.gradle.kts` signs `release` builds with `signingConfigs.getByName("debug")` (using local `~/.android/debug.keystore`). **Do NOT change `signingConfig`** so installed APKs on the user's Android devices always upgrade in-place without losing data.
 - **Room Database & Backup Compatibility**:
-  - v2.23.5 uses Room 8. ZERO v2.25.2 retains the pilot’s Room **`version = 9`** with `MIGRATION_1_2` … `MIGRATION_8_9` (schema `app/schemas/com.zero.todo.data.local.ZeroDatabase/9.json`). `ZeroBackupManager.CURRENT_SCHEMA_VERSION = 7` supports restoring v1–v7 backups.
+  - v2.23.5 uses Room 8. ZERO v2.25.3 retains the pilot’s Room **`version = 9`** with `MIGRATION_1_2` … `MIGRATION_8_9` (schema `app/schemas/com.zero.todo.data.local.ZeroDatabase/9.json`). `ZeroBackupManager.CURRENT_SCHEMA_VERSION = 7` supports restoring v1–v7 backups.
   - Any schema change MUST increment `version`, add a lossless `Migration` registered in `DatabaseModule.kt`, export the new schema JSON, and update `ZeroBackupManager.kt` backward-compatibly (supporting JSON backups from v1 onward). **NEVER enable `fallbackToDestructiveMigration()`.**
 - **Robolectric + Room Async Tests**:
   - Do NOT combine `runTest` virtual time with `withTimeout` when awaiting Room Flows (Room executes on real background threads and causes instant false timeouts). Follow `MainViewModelStateTest.kt`: use `runBlocking` + `Dispatchers.setMain(Dispatchers.Default)` + real-time `withTimeout`.

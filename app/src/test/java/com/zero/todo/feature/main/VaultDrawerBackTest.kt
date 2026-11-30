@@ -234,6 +234,61 @@ class VaultDrawerBackTest {
         }
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "ja-w700dp-h840dp-mdpi")
+    fun `foldable quick capture keeps the editor and each shortcut visible with the keyboard open`() {
+        val task = TaskItem(id = "today", title = "資料を送る")
+        withVault(WindowWidthSizeClass.MEDIUM, task, width = 700, height = 460, fontScale = 1.3f,
+            initialState = { it.copy(selectedDestination = NavigationDestination.Today,
+                tasks = listOf(task), quickInputPlanDate = it.currentDate) }
+        ) { view, _, _ ->
+            fun voiceButton() = view.semanticsNodes().single {
+                it.boundsInRoot.width > 0f && it.boundsInRoot.left in 0f..350f &&
+                    it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(
+                        view.context.getString(R.string.cd_voice_capture)) == true
+            }.boundsInRoot
+            fun editor() = view.semanticsNodes().single {
+                val rect = it.boundsInRoot
+                it.config.getOrNull(SemanticsActions.SetText) != null && rect.width > 0f &&
+                    rect.left >= 0f && rect.right <= 350f
+            }
+            assertTrue(editor().config[SemanticsActions.RequestFocus].action?.invoke() == true)
+            repeat(3) {
+                advanceFrames(18)
+                view.requestLayout()
+                view.measure(View.MeasureSpec.makeMeasureSpec(700, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(460, View.MeasureSpec.EXACTLY))
+                view.layout(0, 0, 700, 460)
+            }
+            val nodes = view.semanticsNodes()
+            val field = editor().boundsInRoot
+            val voice = voiceButton()
+            assertTrue("Editor $field / voice $voice", field.width > 44f && field.right <= voice.left && field.height >= 44f)
+            val labels = listOf(view.context.getString(R.string.quick_today), view.context.getString(R.string.quick_tomorrow),
+                view.context.getString(R.string.detail_pick_calendar), "!1", "/")
+            System.getenv("ZERO_QUICK_PREVIEW_PNG")?.let { path ->
+                val bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+                view.draw(android.graphics.Canvas(bitmap))
+                java.io.File(path).outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            }
+            val buttons = labels.map { label ->
+                val matching = nodes.filter { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true }
+                checkNotNull(matching.singleOrNull { it.config.getOrNull(SemanticsActions.OnClick) != null &&
+                    it.boundsInRoot.left in 0f..350f && it.boundsInRoot.top >= voice.bottom }) {
+                    "$label below $voice: " + matching.joinToString { "${it.boundsInRoot} ${it.positionInRoot} ${it.size}" }
+                }
+            }
+            assertEquals(true, buttons.first().config.getOrNull(SemanticsProperties.Selected))
+            for ((index, button) in buttons.withIndex()) {
+                val rect = button.boundsInRoot
+                assertTrue("Clipped shortcut ${labels[index]} $rect", rect.width >= 44f && rect.height >= 44f &&
+                    rect.left >= 16f && rect.right <= 334f && rect.top >= voice.bottom + 4f && rect.bottom <= 460f)
+                assertTrue(buttons.take(index).none { it.boundsInRoot.overlaps(rect) })
+            }
+        }
+    }
+
     private fun ComposeView.boundsFor(label: String) = (getChildAt(0) as ViewRootForTest)
         .semanticsOwner.getAllSemanticsNodes(mergingEnabled = false)
         .first { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true }

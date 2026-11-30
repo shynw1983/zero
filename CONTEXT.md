@@ -3,13 +3,13 @@
 > **给 AI 的强制指令**：
 > 1. **禁止全盘扫描项目**。先阅读本文件，仅根据下方列出的“当前涉及文件”按需读取代码。
 > 2. 忽略 `build/`、`app/build/`、`.gradle/`、`.kotlin/`、`.codex-attachments/` 等构建、缓存与附件目录。
-> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.25.2）。
+> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.25.3）。
 
 ---
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.25.2`（`versionCode = 80`）。Room 9，备份 v7。发布提交可用 `git rev-parse v2.25.2^{commit}` 查询。
+* **当前发布版本**：`v2.25.3`（`versionCode = 81`）。Room 9，备份 v7。发布提交可用 `git rev-parse v2.25.3^{commit}` 查询。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -18,7 +18,7 @@
     --no-daemon --max-workers=4 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m"
   ```
   * v2.19.0 完整构建约 14 分钟，含 Mapbox SDK、R8 和资源压缩。发布构建使用 `--no-daemon` 和 4G 堆。
-  * v2.25.2 安卓 211 项测试通过，零跳过，含本地 Supabase 双账号验证码登录、子任务分享、管理共享与撤权后的 Room 同步。结果来自 `app/build/test-results/testDebugUnitTest/TEST-*.xml`。
+  * v2.25.3 安卓 212 项测试通过，零跳过，含日语双栏快速输入、验证码登录、子任务分享与撤权后的 Room 同步。结果来自 `app/build/test-results/testDebugUnitTest/TEST-*.xml`。
   * Android SDK：`/Users/wushengyin/Library/Android/sdk`。
 
 ## 2. 核心目录与关键文件（无需扫盘，直接定位）
@@ -102,6 +102,7 @@
 
 * [x] **v2.24.3 子任务协作**：可以从任意层级分享该任务及其现有和未来子任务。受邀人在自己可见的层级里编辑，同步保留所有者的原始父级。多个邀请重叠时同一任务只出现一次。
 
+* [x] **v2.25.3 折叠屏快速输入**：标题、语音和保存使用独立的输入行。今天、明天和日历在下方按栏宽换行，当前计划日期直接显示在对应按钮上。Android 和 Web 共用已有四语文案。
 * [x] **v2.25.2 分享名单**：从任务详情「分享任务」即可按昵称看到已有成员、待接受邀请和继承来源；查找直接共享的对象时显示现有状态，发送邀请后自动更新名单。
 * [x] **v2.25.1 管理共享**：任务详情新增成员和邀请列表。按昵称查看直接与继承权限，在来源任务确认后撤回邀请或移除成员，其他授权各自有效。
 * [x] **v2.25.0 公开注册与站内邀请**：打开 Android、Web 或 iOS PWA 即可用邮箱验证码登录或注册。新用户选择唯一昵称，旧账号补填一次。任务详情支持以昵称或邮箱查找用户，显示名字后发送邀请；受邀人查看邀请人昵称并在 ZERO 内接受。
@@ -110,13 +111,14 @@
 
 **2026-11-29 交接。** 前端审查的 17 项改动已随 v2.23.0 发布，v2.23.1 统一了 ATLAS 任务选择器高度，v2.23.2 恢复了任务详情的直接编辑，v2.23.3 将优先级和时间安排移到顶部，v2.23.4 统一了详情的对齐、间距和录入行。待折叠屏真机验收。本机保留[原始设计审查](outputs/design-review-v2.22.1/ZERO-前端设计审查.html)和[五组新旧界面对照](outputs/design-review-v2.23.0/ZERO-界面对照.html)。
 
-* **当前进度**：v2.25.2 / code 80。Android 和 Web 的「分享任务」与「管理共享」使用同一份成员名单。已加入和已邀请的人可在打开弹窗时查看。本地双账号已验证日语手机尺寸 WebKit 打开既有叶子任务直接显示协作者，并验证待接受、接收、撤回和移除。
+* **当前进度**：v2.25.3 / code 81。已在日语双栏缩短视口下核对快速输入的实际边界，覆盖原生 Compose 大字号、桌面 Chromium 和手机浏览器引擎 WebKit。
 * **Web 首发记录**：`ae896b5` 已部署到 https://zero2do.vercel.app ，正式首页与本地构建一致，Vercel 已绑定 `shynw1983/zero:main`。19 项 Web 规则回归、195 项 Android 测试通过；GitHub CI 与生产浏览器验收覆盖 Chromium 桌面/手机和 WebKit 手机视口的新增、存储、计划、专注、长按、撤销与断网重载。新版本就绪后顶栏可应用更新。
 * **Web 安卓界面移植**：`8104444` 已发布到同一域名。21 项规则回归通过，正式站点经 Chromium 与 WebKit 验证三种主题、八套配色、七种宽度及录入、计划、专注、撤销、离线恢复。本地对照报告位于 `outputs/web-android-ui/index.html`。主题回归等待选择器关闭后读取舞台，并检查在配色保存期间连按返回能退出设置。偏好写入按序执行，后台完成的保存尊重当前页面。
 * **桌面组件发布记录**：标签 `v2.24.1` 对应 `fe6c920`。ARM64 包 73,316,826 字节，通用包 165,111,657 字节。已核对升级签名、16 KB 对齐、SHA-256、内测配置与公网下载。App Labs 发布提交 `009b6d8`。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.24.1) · [App Labs](https://app-hub-eight-flax.vercel.app) · [ZERO2DO](https://zero2do.vercel.app)
 * **五人内测基线（v2.24.0 / code 74）**：设置内的邮箱验证码、个人跨端同步、指定邮箱项目邀请、共享任务编辑和冲突恢复。本地 Supabase Auth、Mailpit 和 PostgreSQL 已验证邮箱验证码登录、同账号个人同步、邀请和成员回写，以及重试和个人计划隔离。Android 204 项及 Web 24 项测试通过，通用 Release APK 构建通过，签名与 v2.23.5 一致；已从同一账号的 iPhone 尺寸 WebKit 读到 Android Room 写入的私人任务和共享修改。Chrome、WebKit 均通过布局及离线回归。Android 切换账号会清空上个工作区的撤销、搜索、任务选择和未确认的恢复预览。内测分支为 `codex/supabase-five-user-pilot`。
 * **托管验证码（2026-11-30）**：东京 `zero` 使用 Resend 通过 TLS SMTP 发信，发件人为 `ZERO <no-reply@foundr1.jp>`。专用密钥仅能从已验证的 `foundr1.jp` 发信。正式环境按仓库模板显示六位验证码，十分钟有效。两个内测地址各请求一次，Auth 均返回 HTTP 200，Resend 均记录为 `delivered`。
 * **当前涉及的核心文件**：
+  * 快速输入布局见 `feature/tasklist/QuickInputCapsule.kt`、`web/src/{quick-input.mjs,app.mjs,app.css}`；日语双栏缩高和大字号回归见 `VaultDrawerBackTest.kt`、`web/tests/theme-parity.cjs`。
   * 管理共享见 `feature/settings/ManageTaskSharing.kt`、`data/cloud/CloudAccountRepository.kt`、`web/src/{app,cloud-account}.mjs`、`supabase/migrations/20261130032537_manage_task_sharing.sql`；回归见 `supabase/tests/zero_manage_sharing.sql`、`LocalSupabaseAccountTest.kt`、`web/tests/browser-smoke.cjs`。
   * 任务分享入口和邀请表单见 `feature/taskdetail/TaskDetailPane.kt`、`feature/settings/ManageTaskSharing.kt`、`web/src/{app,cloud-account}.mjs`。回归见 `web/tests/browser-smoke.cjs`。
   * 独立账号入口见 Android `MainActivity.kt`、`feature/account/AccountEntry.kt` 与 Web `web/src/{entry.mjs,entry.css,cloud-api.mjs}`。浏览器回归见 `web/tests/browser-smoke.cjs`。
@@ -172,6 +174,7 @@
   * `feature/ai/AiAssistantDialogs.kt`（AI 提取/拆解及预编辑）
   * `feature/tasklist/QuickInputCapsule.kt`（快速输入、语音识别回填）
 * **卡点 / 已知问题**：
+  * 快速输入已按日语折叠屏缩高布局验证，截图中第三方分体键盘的弹出动画待真机核对。
   * 旧版「分享任务」只显示邀请表单。v2.25.2 在打开时读取名单，离线时显示读取失败并可重试。
   * 撤权立即改变服务端访问范围。离线设备需联网同步后才能更新本地任务；已导出的备份无法远程收回。
   * 桌面组件已覆盖 Android 14 集合渲染。待在实体启动器核对上下滑动、缩放成月历、选日与撤销。
@@ -214,7 +217,7 @@
 
 ## 6. 下一步计划（新对话直接从这里开始）
 
-使用 v2.25.2 在两台真机核对日语任务详情「分享任务」直接显示已有成员和待接受邀请、父子任务分别分享、撤回邀请、从来源移除成员，以及离线设备重新同步后的任务可见性。
+使用 v2.25.3 在日语折叠屏「今日」左栏调出分体键盘，核对输入行、日期换行与保存。另在两台真机核对日语任务详情「分享任务」直接显示已有成员和待接受邀请、父子任务分别分享、撤回邀请、从来源移除成员，以及离线设备重新同步后的任务可见性。
 
 本轮 ZERO 功能或修复完成并通过验证后，按既有流程在同一轮发布。途中用户转向新任务时，优先按新指示处理。
 

@@ -1,6 +1,9 @@
 package com.zero.todo.feature.tasklist
 
 import com.zero.todo.core.designsystem.ZeroDimens
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.*
 import androidx.compose.material.icons.rounded.Add
@@ -66,6 +69,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.OffsetMapping
@@ -101,7 +107,7 @@ data class FolderPathSuggestion(
  * - Continuous Entry Mode (Enter/Done saves, clears field, keeps keyboard open)
  * - Long-press voice capture entry launching Android SpeechRecognizer
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun QuickInputCapsule(
     text: String,
@@ -124,13 +130,11 @@ fun QuickInputCapsule(
     modifier: Modifier = Modifier
 ) {
     val colors = ZeroTheme.colors
-    val tabular = ZeroTheme.tabularTypography
     val haptics = rememberZeroHaptics()
     val context = LocalContext.current
     val activeLocale = LocalConfiguration.current.locales[0]
     val focusManager = LocalFocusManager.current
     val voicePromptText = stringResource(R.string.quick_input_voice_prompt)
-    val aiVoicePromptText = stringResource(R.string.ai_capture_voice_prompt)
     val voiceUnavailableText = stringResource(R.string.quick_input_voice_unavailable)
 
     var isFocused by remember { mutableStateOf(false) }
@@ -262,7 +266,7 @@ fun QuickInputCapsule(
             }
         }
 
-        // Main Capsule Container
+        // Only the title row owns the capsule border and focus gesture.
         val glassBase = when {
             !frostedGlass -> colors.surfaceElevated
             frostedDark -> Color(0xB8141822)
@@ -274,7 +278,7 @@ fun QuickInputCapsule(
             frostedDark -> Color.White.copy(alpha = 0.16f)
             else -> Color.Black.copy(alpha = 0.10f)
         }
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(ZeroCapsuleShape)
@@ -301,251 +305,224 @@ fun QuickInputCapsule(
                     onClick = { focusRequester.requestFocus() },
                     onLongClick = { launchVoiceInput() }
                 )
-                .padding(horizontal = 6.dp, vertical = 2.dp)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box {
-                    IconButton(onClick = { captureMenu = true }, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Rounded.Add, stringResource(R.string.more_options), tint = colors.accent)
-                    }
-                    DropdownMenu(expanded = captureMenu, onDismissRequest = { captureMenu = false }) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.ai_capture_camera_btn)) }, onClick = {
-                            captureMenu = false
-                            onOpenAiCapture(text, true, false)
-                        })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.ai_capture_gallery_btn)) }, onClick = {
-                            captureMenu = false
-                            if (aiConfigured) gallery.launch("image/*") else onOpenAiCapture(text, false, false)
-                        })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.ai_capture_title)) }, onClick = {
-                            captureMenu = false
-                            onOpenAiCapture(text, false, false)
-                        })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.quick_ai_voice)) }, onClick = {
-                            captureMenu = false
-                            launchAiVoiceInput()
-                        })
-                        DropdownMenuItem(text = { Text(stringResource(if (continuousEntryEnabled) R.string.cd_continuous_on else R.string.cd_continuous_off)) },
-                            onClick = { captureMenu = false; onToggleContinuousEntry() })
+            Box {
+                IconButton(onClick = { captureMenu = true }, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Rounded.Add, stringResource(R.string.more_options), tint = colors.accent)
+                }
+                DropdownMenu(expanded = captureMenu, onDismissRequest = { captureMenu = false }) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.ai_capture_camera_btn)) }, onClick = {
+                        captureMenu = false
+                        onOpenAiCapture(text, true, false)
+                    })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.ai_capture_gallery_btn)) }, onClick = {
+                        captureMenu = false
+                        if (aiConfigured) gallery.launch("image/*") else onOpenAiCapture(text, false, false)
+                    })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.ai_capture_title)) }, onClick = {
+                        captureMenu = false
+                        onOpenAiCapture(text, false, false)
+                    })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.quick_ai_voice)) }, onClick = {
+                        captureMenu = false
+                        launchAiVoiceInput()
+                    })
+                    DropdownMenuItem(text = { Text(stringResource(if (continuousEntryEnabled) R.string.cd_continuous_on else R.string.cd_continuous_off)) },
+                        onClick = { captureMenu = false; onToggleContinuousEntry() })
+                }
+            }
+
+            BasicTextField(
+                value = text,
+                onValueChange = { updated ->
+                    voiceStatusNotice = null
+                    onEditText { updated }
+                },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
+                cursorBrush = SolidColor(colors.accent),
+                visualTransformation = tokenVisualTransformation,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { performSubmit() }),
+                modifier = Modifier.weight(1f)
+                    .focusRequester(focusRequester)
+                    .onFocusChanged { isFocused = it.isFocused },
+                decorationBox = { field ->
+                    Box(Modifier.fillMaxWidth().heightIn(min = ZeroDimens.ToolbarControl), contentAlignment = Alignment.CenterStart) {
+                        if (text.isEmpty()) {
+                            Text(
+                                stringResource(R.string.quick_input_placeholder),
+                                modifier = Modifier.padding(start = 2.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.textMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        field()
                     }
                 }
+            )
 
-                // Quick Input Field
+            Spacer(modifier = Modifier.width(6.dp))
+
+            // Voice-to-Task button (tap or long-press) & Send button
+            if (text.isBlank()) {
                 Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .padding(vertical = 4.dp)
+                        .size(48.dp)
+                        .clip(ZeroCapsuleShape)
+                        .background(colors.surface)
+                        .hairlineBorder(shape = ZeroCapsuleShape)
+                        .combinedClickable(
+                            onClick = { launchVoiceInput() },
+                            onLongClick = { launchVoiceInput() }
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
-                    if (text.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.quick_input_placeholder),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.textMuted,
-                            maxLines = 1
-                        )
-                    }
-                    BasicTextField(
-                        value = text,
-                        onValueChange = { updated ->
-                            voiceStatusNotice = null
-                            onEditText { updated }
-                        },
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
-                        cursorBrush = SolidColor(colors.accent),
-                        visualTransformation = tokenVisualTransformation,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { performSubmit() }),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(focusRequester)
-                            .onFocusChanged { isFocused = it.isFocused }
+                    Icon(
+                        imageVector = Icons.Rounded.Mic,
+                        contentDescription = stringResource(R.string.cd_voice_capture),
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(16.dp)
                     )
                 }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(ZeroCapsuleShape)
+                        .background(colors.accent)
+                        .clickable { performSubmit() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ArrowUpward,
+                        contentDescription = stringResource(R.string.cd_save_task),
+                        tint = colors.onAccent,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+            }
+        }
 
-                Spacer(modifier = Modifier.width(6.dp))
-
-                // Voice-to-Task button (tap or long-press) & Send button
-                if (text.isBlank()) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(ZeroCapsuleShape)
-                            .background(colors.surface)
-                            .hairlineBorder(shape = ZeroCapsuleShape)
-                            .combinedClickable(
-                                onClick = { launchVoiceInput() },
-                                onLongClick = { launchVoiceInput() }
+        // Live NLP Parsed Preview Capsules Row
+        AnimatedVisibility(
+            visible = parsed.hasStructuredTokens || voiceStatusNotice != null ||
+                (plannedDate != null && !isFocused && text.isNotBlank())
+        ) {
+            if (voiceStatusNotice != null) {
+                Text(
+                    text = voiceStatusNotice!!,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textMuted
+                )
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (plannedDate != null && !isFocused) {
+                        QuickHelperChip(
+                            icon = Icons.Rounded.Close,
+                            label = stringResource(
+                                R.string.quick_plan_date,
+                                ZeroDateFormatter.formatMonthDayWeekday(plannedDate, activeLocale)
                             ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Mic,
-                            contentDescription = stringResource(R.string.cd_voice_capture),
-                            tint = colors.textSecondary,
-                            modifier = Modifier.size(16.dp)
+                            onClick = { setPlanDate(null) }
                         )
                     }
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(ZeroCapsuleShape)
-                            .background(colors.accent)
-                            .clickable { performSubmit() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ArrowUpward,
-                            contentDescription = stringResource(R.string.cd_save_task),
-                            tint = colors.onAccent,
-                            modifier = Modifier.size(17.dp)
+                    if (parsed.dueDateMillis != null) {
+                        ParsedPreviewChip(
+                            icon = Icons.Rounded.Schedule,
+                            label = stringResource(
+                                R.string.quick_deadline_date,
+                                ZeroDateFormatter.formatDueDate(
+                                    dueDateMillis = parsed.dueDateMillis,
+                                    isAllDay = parsed.isAllDay,
+                                    locale = activeLocale
+                                )
+                            ),
+                            accent = colors.accent,
+                            useTabularFont = true
                         )
                     }
-                }
-            }
 
-            // Live NLP Parsed Preview Capsules Row
-            AnimatedVisibility(
-                visible = parsed.hasStructuredTokens || voiceStatusNotice != null ||
-                    (plannedDate != null && (isFocused || text.isNotBlank()))
-            ) {
-                Column {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    if (voiceStatusNotice != null) {
-                        Text(
-                            text = voiceStatusNotice!!,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.textMuted
-                        )
-                    } else {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (plannedDate != null) {
-                                QuickHelperChip(
-                                    icon = Icons.Rounded.Close,
-                                    label = stringResource(
-                                        R.string.quick_plan_date,
-                                        ZeroDateFormatter.formatMonthDayWeekday(plannedDate, activeLocale)
-                                    ),
-                                    onClick = { setPlanDate(null) }
-                                )
-                            }
-                            if (parsed.dueDateMillis != null) {
-                                ParsedPreviewChip(
-                                    icon = Icons.Rounded.Schedule,
-                                    label = stringResource(
-                                        R.string.quick_deadline_date,
-                                        ZeroDateFormatter.formatDueDate(
-                                            dueDateMillis = parsed.dueDateMillis,
-                                            isAllDay = parsed.isAllDay,
-                                            locale = activeLocale
-                                        )
-                                    ),
-                                    accent = colors.accent,
-                                    useTabularFont = true
-                                )
-                            }
-
-                            if (parsed.folderPath != null) {
-                                ParsedPreviewChip(
-                                    icon = Icons.Rounded.Folder,
-                                    label = "/${parsed.folderPath.joinToString("/")}",
-                                    accent = colors.textPrimary,
-                                    useTabularFont = false
-                                )
-                            }
-
-                            if (parsed.priority != TaskPriority.NONE) {
-                                val pColor = when (parsed.priority) {
-                                    TaskPriority.URGENT -> colors.priorityUrgent
-                                    TaskPriority.HIGH -> colors.priorityHigh
-                                    TaskPriority.MEDIUM -> colors.priorityMedium
-                                    TaskPriority.NONE -> colors.textMuted
-                                }
-                                ParsedPreviewChip(
-                                    icon = Icons.Rounded.Flag,
-                                    label = priorityTextLabel(parsed.priority),
-                                    accent = pColor,
-                                    useTabularFont = false
-                                )
-                            }
-
-                            parsed.tags.forEach { tag ->
-                                ParsedPreviewChip(
-                                    icon = Icons.Rounded.Tag,
-                                    label = tag,
-                                    accent = colors.textSecondary,
-                                    useTabularFont = false
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Intuitive 1-Tap Quick-Insert Toolbar when focused (no syntax memorization required)
-            AnimatedVisibility(visible = isFocused) {
-                val today = currentDate
-                val tomorrow = remember(today) { today.plusDays(1) }
-                Column {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        QuickHelperChip(
-                            label = "${stringResource(R.string.plan_do_today)} ${ZeroDateFormatter.formatMonthDayWeekday(today, activeLocale)}",
-                            onClick = {
-                                haptics.reorderTick()
-                                setPlanDate(today)
-                            }
-                        )
-                        QuickHelperChip(
-                            label = "${stringResource(R.string.plan_do_tomorrow)} ${ZeroDateFormatter.formatMonthDayWeekday(tomorrow, activeLocale)}",
-                            onClick = {
-                                haptics.reorderTick()
-                                setPlanDate(tomorrow)
-                            }
-                        )
-                        QuickHelperChip(
-                            icon = Icons.Rounded.CalendarMonth,
-                            label = stringResource(R.string.detail_pick_calendar),
-                            onClick = {
-                                haptics.reorderTick()
-                                showDatePickerDialog = true
-                            }
-                        )
-                        QuickHelperChip(
-                            icon = Icons.Rounded.Flag,
-                            label = "!1",
-                            onClick = {
-                                haptics.reorderTick()
-                                onEditText { QuickInputParser.setPriorityShortcut(it, TaskPriority.URGENT) }
-                                focusRequester.requestFocus()
-                            }
-                        )
-                        QuickHelperChip(
+                    if (parsed.folderPath != null) {
+                        ParsedPreviewChip(
                             icon = Icons.Rounded.Folder,
-                            label = "/",
-                            onClick = {
-                                haptics.reorderTick()
-                                onEditText(QuickInputParser::startFolderQuery)
-                                focusRequester.requestFocus()
-                            }
+                            label = "/${parsed.folderPath.joinToString("/")}",
+                            accent = colors.textPrimary,
+                            useTabularFont = false
                         )
                     }
+
+                    if (parsed.priority != TaskPriority.NONE) {
+                        val pColor = when (parsed.priority) {
+                            TaskPriority.URGENT -> colors.priorityUrgent
+                            TaskPriority.HIGH -> colors.priorityHigh
+                            TaskPriority.MEDIUM -> colors.priorityMedium
+                            TaskPriority.NONE -> colors.textMuted
+                        }
+                        ParsedPreviewChip(
+                            icon = Icons.Rounded.Flag,
+                            label = priorityTextLabel(parsed.priority),
+                            accent = pColor,
+                            useTabularFont = false
+                        )
+                    }
+
+                    parsed.tags.forEach { tag ->
+                        ParsedPreviewChip(
+                            icon = Icons.Rounded.Tag,
+                            label = tag,
+                            accent = colors.textSecondary,
+                            useTabularFont = false
+                        )
+                    }
+                }
+            }
+        }
+
+        if (isFocused) {
+            val tomorrow = currentDate.plusDays(1)
+            val customDate = plannedDate?.takeUnless { it == currentDate || it == tomorrow }
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                QuickHelperChip(label = stringResource(R.string.quick_today), isSelected = plannedDate == currentDate) {
+                    haptics.reorderTick()
+                    setPlanDate(currentDate)
+                }
+                QuickHelperChip(label = stringResource(R.string.quick_tomorrow), isSelected = plannedDate == tomorrow) {
+                    haptics.reorderTick()
+                    setPlanDate(tomorrow)
+                }
+                QuickHelperChip(
+                    icon = Icons.Rounded.CalendarMonth,
+                    label = customDate?.let { ZeroDateFormatter.formatMonthDayWeekday(it, activeLocale) }
+                        ?: stringResource(R.string.detail_pick_calendar),
+                    isSelected = customDate != null
+                ) {
+                    haptics.reorderTick()
+                    showDatePickerDialog = true
+                }
+                QuickHelperChip(icon = Icons.Rounded.Flag, label = "!1") {
+                    haptics.reorderTick()
+                    onEditText { QuickInputParser.setPriorityShortcut(it, TaskPriority.URGENT) }
+                    focusRequester.requestFocus()
+                }
+                QuickHelperChip(icon = Icons.Rounded.Folder, label = "/") {
+                    haptics.reorderTick()
+                    onEditText(QuickInputParser::startFolderQuery)
+                    focusRequester.requestFocus()
                 }
             }
         }
@@ -555,6 +532,7 @@ fun QuickInputCapsule(
         ZeroMiniCalendarDialog(
             selectedDate = plannedDate,
             onSelectDate = ::setPlanDate,
+            onClearDate = { setPlanDate(null) },
             onDismiss = { showDatePickerDialog = false }
         )
     }
@@ -564,6 +542,7 @@ fun QuickInputCapsule(
 private fun QuickHelperChip(
     label: String,
     icon: ImageVector? = null,
+    isSelected: Boolean? = null,
     onClick: () -> Unit
 ) {
     val colors = ZeroTheme.colors
@@ -571,13 +550,15 @@ private fun QuickHelperChip(
     Row(
         modifier = Modifier
             .clip(ZeroSmallShape)
-            .background(colors.surface)
-            .hairlineBorder(shape = ZeroSmallShape)
+            .background(if (isSelected == true) colors.accentSubtle else colors.surface)
+            .hairlineBorder(shape = ZeroSmallShape, color = if (isSelected == true) colors.accent else colors.hairlineBorder)
             .clickable(onClick = onClick)
+            .then(if (isSelected != null) Modifier.semantics { selected = isSelected } else Modifier)
+            .widthIn(min = ZeroDimens.ToolbarControl)
             .heightIn(min = ZeroDimens.ToolbarControl)
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
     ) {
         if (icon != null) {
             Icon(

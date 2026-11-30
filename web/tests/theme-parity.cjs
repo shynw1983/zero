@@ -285,6 +285,47 @@ async function checkCalendarAndPaneEdges(page) {
   }
 }
 
+async function checkFoldableQuickCapture(page) {
+  await page.setViewportSize({ width: 700, height: 460 });
+  await changeWorkspace(page, 'now');
+  await changeWorkspace(page, 'all');
+  await page.keyboard.press('Control+2');
+  await control(page,'task','theme-task-0').click();
+  const pane=page.locator('.listpane'), quick=pane.locator('.quick-capsule');
+  const input=quick.locator('[name=title]');
+  await page.evaluate(()=>{document.documentElement.style.fontSize='150%';});
+  await input.focus();
+  await quick.locator('.quick-date:visible').waitFor();
+  assert.equal(await quick.locator('[data-action=quickplan]').first().getAttribute('aria-pressed'),'true');
+  const line=await bounds(quick.locator('.quick-line')), list=await bounds(pane.locator('.listcontent'));
+  const title=await bounds(input), add=await bounds(quick.locator('.quick-tools')), voice=await bounds(quick.locator('.quick-voice'));
+  assert.ok(add.x+add.width<=title.x+1 && title.x+title.width<=voice.x+1);
+  assert.ok(list.y+list.height<=line.y+1 && line.height>=44);
+  const area=await bounds(pane);
+  const cells=await quick.locator('.quick-plans > *').evaluateAll(items=>items.map(el=>el.getBoundingClientRect().toJSON()));
+  for(const [i,cell] of cells.entries()) {
+    assert.ok(cell.x>=line.x && cell.right<=line.x+line.width+1 && cell.y>=line.y+line.height+4);
+    assert.ok(cell.width>=44 && cell.height>=44 && cell.bottom<=area.y+area.height);
+    assert.ok(cells.slice(0,i).every(other=>cell.top>=other.bottom || cell.left>=other.right));
+  }
+  const tomorrow=quick.locator('[data-action=quickplan]').nth(1);
+  await tomorrow.click();
+  assert.equal(await tomorrow.getAttribute('aria-pressed'),'true');
+  assert.equal(await input.evaluate(el=>el===document.activeElement),true);
+  const picker=quick.locator('[name=quickDate]');
+  await picker.fill('2031-05-24');
+  await quick.locator('.quick-date.active').waitFor();
+  assert.equal(await picker.inputValue(),'2031-05-24');
+  assert.equal(await input.evaluate(el=>el===document.activeElement),true);
+  await picker.fill('');
+  await quick.locator('.quick-date:not(.active)').waitFor();
+  assert.equal(await quick.locator('[aria-pressed=true]').count(),0);
+  await input.fill('資料を送る');
+  assert.ok(await quick.locator('.quick-send').isVisible());
+  await input.fill('');
+  await page.evaluate(()=>{document.documentElement.style.fontSize='';});
+}
+
 async function checkPanes(page) {
   for (const width of [320, 599, 600, 700, 839, 840, 900]) {
     await page.setViewportSize({ width, height: 800 });
@@ -396,6 +437,7 @@ async function main() {
     await checkPalette(page);
     await checkPanes(page);
     await checkCalendarAndPaneEdges(page);
+    await checkFoldableQuickCapture(page);
     if (values.screenshots) { await captureVault(page); await writeComparison(); }
     assert.deepEqual(errors, []);
     console.log('Verified all three NOW stages, eight color palettes and seven VAULT widths.');
