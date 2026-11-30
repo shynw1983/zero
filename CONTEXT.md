@@ -18,7 +18,7 @@
     --no-daemon --max-workers=4 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m"
   ```
   * v2.19.0 完整构建约 14 分钟，含 Mapbox SDK、R8 和资源压缩。发布构建使用 `--no-daemon` 和 4G 堆。
-  * v2.25.6 安卓 217 项通过（含 16 项桌面组件测试），1 项需要本地账号服务的集成测试按条件跳过。Web 24 项通过。安卓结果见 `app/build/test-results/testDebugUnitTest/TEST-*.xml`。
+  * v2.25.7 安卓 220 项通过（含 19 项桌面组件测试），1 项需要本地账号服务的集成测试按条件跳过。Web 24 项通过。安卓结果见 `app/build/test-results/testDebugUnitTest/TEST-*.xml`。
   * Android SDK：`/Users/wushengyin/Library/Android/sdk`。
 
 ## 2. 核心目录与关键文件（无需扫盘，直接定位）
@@ -115,10 +115,10 @@
 
 **2026-11-29 交接。** 前端审查的 17 项改动已随 v2.23.0 发布，v2.23.1 统一了 ATLAS 任务选择器高度，v2.23.2 恢复了任务详情的直接编辑，v2.23.3 将优先级和时间安排移到顶部，v2.23.4 统一了详情的对齐、间距和录入行。待折叠屏真机验收。本机保留[原始设计审查](outputs/design-review-v2.22.1/ZERO-前端设计审查.html)和[五组新旧界面对照](outputs/design-review-v2.23.0/ZERO-界面对照.html)。
 
-* **当前进度**：v2.25.7 / code 85。Android 11 Launcher3 的同一组件、同一批离线任务已复现 v2.25.6 日期点击启动透明 Activity 并暂停桌面。新版本验证了连续翻日、切换列表/日历、展开、完成和撤销，桌面保持前台。
+* **当前进度**：v2.25.7 / code 85 已发布。Android 11 Launcher3 的同一组件、同一批离线任务已复现 v2.25.6 日期点击启动透明 Activity 并暂停桌面。新版本验证了连续翻日、切换列表/日历、展开、完成/撤销、进程被回收后的首击和撤销自然到期。系统日志未出现桌面暂停、ZERO 包变化或组件加载错误。[桌面录屏](outputs/widget-v2.25.7/launcher.mp4) · [旧版对照](outputs/widget-v2.25.7/launcher-v2.25.6.mp4)。
 * **Web 首发记录**：`ae896b5` 已部署到 https://zero2do.vercel.app ，正式首页与本地构建一致，Vercel 已绑定 `shynw1983/zero:main`。19 项 Web 规则回归、195 项 Android 测试通过；GitHub CI 与生产浏览器验收覆盖 Chromium 桌面/手机和 WebKit 手机视口的新增、存储、计划、专注、长按、撤销与断网重载。新版本就绪后顶栏可应用更新。
 * **Web 安卓界面移植**：`8104444` 已发布到同一域名。21 项规则回归通过，正式站点经 Chromium 与 WebKit 验证三种主题、八套配色、七种宽度及录入、计划、专注、撤销、离线恢复。本地对照报告位于 `outputs/web-android-ui/index.html`。主题回归等待选择器关闭后读取舞台，并检查在配色保存期间连按返回能退出设置。偏好写入按序执行，后台完成的保存尊重当前页面。
-* **桌面组件发布记录**：`v2.25.6` 对应 `b49ac06`。ARM64 包 73,393,278 字节，通用包 165,188,109 字节。升级签名、16 KB 对齐、两包 SHA-256、公网下载和 App Labs `dc1fe3d` 已核对。正式站通过桌面及手机 Chromium、手机尺寸 WebKit 流程和布局回归。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.25.6) · [App Labs](https://app-hub-eight-flax.vercel.app) · [发布 CI](https://github.com/shynw1983/zero/actions/runs/46413163347)
+* **桌面组件发布记录**：`v2.25.7` 对应 `99a2229`。ARM64 包 73,399,467 字节，通用包 165,194,298 字节。两包签名、架构、16 KB 对齐、SHA-256、公网下载及 App Labs `f9326a6` 已核对。正式站经桌面和手机 Chromium、手机尺寸 WebKit 验证。[GitHub Release](https://github.com/shynw1983/zero/releases/tag/v2.25.7) · [App Labs](https://app-hub-eight-flax.vercel.app) · [发布 CI](https://github.com/shynw1983/zero/actions/runs/46437504708)
 * **五人内测基线（v2.24.0 / code 74）**：设置内的邮箱验证码、个人跨端同步、指定邮箱项目邀请、共享任务编辑和冲突恢复。本地 Supabase Auth、Mailpit 和 PostgreSQL 已验证邮箱验证码登录、同账号个人同步、邀请和成员回写，以及重试和个人计划隔离。Android 204 项及 Web 24 项测试通过，通用 Release APK 构建通过，签名与 v2.23.5 一致；已从同一账号的 iPhone 尺寸 WebKit 读到 Android Room 写入的私人任务和共享修改。Chrome、WebKit 均通过布局及离线回归。Android 切换账号会清空上个工作区的撤销、搜索、任务选择和未确认的恢复预览。内测分支为 `codex/supabase-five-user-pilot`。
 * **托管验证码（2026-11-30）**：东京 `zero` 使用 Resend 通过 TLS SMTP 发信，发件人为 `ZERO <no-reply@foundr1.jp>`。专用密钥仅能从已验证的 `foundr1.jp` 发信。正式环境按仓库模板显示六位验证码，十分钟有效。两个内测地址各请求一次，Auth 均返回 HTTP 200，Resend 均记录为 `delivered`。
 * **当前涉及的核心文件**：
