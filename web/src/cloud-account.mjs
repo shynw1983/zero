@@ -1,11 +1,9 @@
 import {esc,tr,btn,formLabel,input} from './ui.mjs';
 import {configured,session} from './cloud-api.mjs';
-export function taskShareView(task) {
-  const title='<p><strong>'+esc(task.title)+'</strong></p>';
-  if (!configured) return title+'<p>'+esc(tr('cloud_unconfigured'))+'</p>';
-  return title+'<p>'+esc(tr('cloud_share_hint'))+'</p><form class="pref-form" data-form="cloudInvite" data-id="'+esc(task.id)+'">'+
+function inviteForm(task) {
+  return '<div data-invite-compose hidden><p>'+esc(tr('cloud_share_hint'))+'</p><form class="pref-form" data-form="cloudInvite" data-id="'+esc(task.id)+'">'+
     formLabel(tr('cloud_recipient'),input('recipient','','text','required autocomplete="off"'))+
-    '<button type="submit">'+esc(tr('cloud_find'))+'</button><p data-invite-result role="status" hidden></p></form>';
+    '<button type="submit">'+esc(tr('cloud_find'))+'</button><p data-invite-result role="status" hidden></p></form></div>';
 }
 
 export function inboxButton(invitations) {
@@ -42,6 +40,6 @@ export function sharingView(task,access) {
   return '<section class="access-panel"><h3>'+esc(task.title)+'</h3><h4>'+esc(tr('cloud_members'))+'</h4>'+
     person(access.owner,tr('cloud_owner'))+(access.canManage?rows(false):'<p>'+esc(tr('cloud_my_access'))+'</p>')+
     (pending?'<h4>'+esc(tr('cloud_pending'))+'</h4>'+pending:'')+
-    '<div class="wrap">'+(access.canManage?btn('shareTask',tr('cloud_add_person'),{id:task.id}):'')+
-    btn('refreshAccess',tr('cloud_refresh_access'),{id:task.id})+'</div></section>';
+    '<div class="wrap">'+(access.canManage?btn('addSharePerson',tr('cloud_add_person'),{id:task.id}):'')+
+    btn('refreshAccess',tr('cloud_refresh_access'),{id:task.id})+'</div>'+(access.canManage?inviteForm(task):'')+'</section>';
 }

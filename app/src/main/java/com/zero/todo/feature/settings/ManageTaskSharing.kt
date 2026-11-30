@@ -2,6 +2,7 @@ package com.zero.todo.feature.settings
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.annotation.StringRes
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -11,18 +12,20 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.zero.todo.R
+import com.zero.todo.data.cloud.RecipientProfile
 import com.zero.todo.data.cloud.SharingEntry
 import com.zero.todo.data.cloud.TaskSharing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
-fun ManageTaskSharing(taskId: String, title: String, onDismiss: () -> Unit, vm: AccountViewModel = hiltViewModel()) {
+fun ManageTaskSharing(taskId: String, title: String, @StringRes heading: Int, onDismiss: () -> Unit, vm: AccountViewModel = hiltViewModel()) {
     var source by rememberSaveable(taskId) { mutableStateOf(taskId) }
     var sourceTitle by rememberSaveable(taskId) { mutableStateOf(title) }
     var inviting by rememberSaveable(source) { mutableStateOf(false) }
     var refresh by remember(source) { mutableIntStateOf(0) }
     var details by remember(source) { mutableStateOf<TaskSharing?>(null) }
+    var feedback by remember(source) { mutableStateOf<Pair<Int, String>?>(null) }
     var selected by remember(source) { mutableStateOf<SharingEntry?>(null) }
     var error by remember(source) { mutableIntStateOf(0) }
     var busy by remember(source) { mutableStateOf(false) }
@@ -34,10 +37,6 @@ fun ManageTaskSharing(taskId: String, title: String, onDismiss: () -> Unit, vm: 
         catch (cancel: CancellationException) { throw cancel }
         catch (failure: Exception) { details = null; error = R.string.cloud_load_sharing_error }
         finally { busy = false }
-    }
-    if (inviting) {
-        TaskShareDialog(source, sourceTitle, onDismiss = { inviting = false; refresh++ }, vm = vm)
-        return
     }
     val entry = selected
     if (entry != null) {
@@ -51,6 +50,7 @@ fun ManageTaskSharing(taskId: String, title: String, onDismiss: () -> Unit, vm: 
                     busy = true
                     selected = null
                     error = 0
+                    feedback = null
                     scope.launch {
                         try { details = vm.account.removeAccess(source,entry) }
                         catch (cancel: CancellationException) { throw cancel }
@@ -61,7 +61,7 @@ fun ManageTaskSharing(taskId: String, title: String, onDismiss: () -> Unit, vm: 
             })
         return
     }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.cloud_manage)) },
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(if (source == taskId) heading else R.string.cloud_manage)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(sourceTitle, style = MaterialTheme.typography.titleMedium)
@@ -92,10 +92,23 @@ fun ManageTaskSharing(taskId: String, title: String, onDismiss: () -> Unit, vm: 
                             })) }
                         }
                     }
-                    if (access.canManage) OutlinedButton(enabled = !busy, onClick = { inviting = true }) {
-                        Text(stringResource(R.string.cloud_add_person))
+                    if (access.canManage) {
+                        if (inviting) {
+                            key(source) {
+                                TaskInviteForm(source, access.entries, vm, onResult = { message, nickname ->
+                                    feedback = message to nickname
+                                    inviting = false
+                                    refresh++
+                                })
+                            }
+                        } else {
+                            OutlinedButton(enabled = !busy, onClick = { feedback = null; inviting = true }) {
+                                Text(stringResource(R.string.cloud_add_person))
+                            }
+                        }
                     }
                 }
+                feedback?.let { (message, nickname) -> Text(stringResource(message, nickname)) }
                 if (error != 0) Text(stringResource(error))
                 TextButton(enabled = !busy, onClick = { refresh++ }) { Text(stringResource(R.string.cloud_refresh_access)) }
             }
@@ -110,4 +123,57 @@ fun ManageTaskSharing(taskId: String, title: String, onDismiss: () -> Unit, vm: 
 private fun SharingPerson(name: String, role: String?) {
     Text(name, style = MaterialTheme.typography.bodyLarge)
     role?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+}
+
+@Composable
+private fun TaskInviteForm(
+    taskId: String,
+    entries: List<SharingEntry>,
+    vm: AccountViewModel,
+    onResult: (Int, String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var recipient by rememberSaveable { mutableStateOf("") }
+    var person by remember { mutableStateOf<RecipientProfile?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableIntStateOf(0) }
+    val selected = person
+    val existing = selected?.let { profile -> entries.find { it.source == taskId && it.name == profile.nickname } }
+
+    Text(stringResource(R.string.cloud_share_hint))
+    OutlinedTextField(
+        value = recipient,
+        onValueChange = { recipient = it; person = null; error = 0 },
+        label = { Text(stringResource(R.string.cloud_recipient)) },
+        singleLine = true,
+        enabled = !busy,
+        modifier = Modifier.fillMaxWidth()
+    )
+    if (existing != null) {
+        Text(stringResource(if (existing.pending) R.string.cloud_already_invited else R.string.cloud_already_joined, existing.name))
+    } else {
+        selected?.let { Text(it.nickname, style = MaterialTheme.typography.titleMedium) }
+        Button(enabled = !busy && recipient.isNotBlank(), onClick = {
+            if (busy) return@Button
+            busy = true
+            error = 0
+            scope.launch {
+                try {
+                    if (selected == null) {
+                        person = vm.account.findRecipient(recipient)
+                    } else {
+                        val sent = vm.account.sendInvitation(taskId, selected.id)
+                        onResult(if (sent) R.string.cloud_invite_sent else R.string.cloud_already_joined, selected.nickname)
+                    }
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (failure: Exception) {
+                    error = if (failure.message == "cloud_scope_error") R.string.cloud_invite_scope else accountError(failure)
+                } finally {
+                    busy = false
+                }
+            }
+        }) { Text(stringResource(if (selected == null) R.string.cloud_find else R.string.cloud_invite)) }
+    }
+    if (error != 0) Text(stringResource(error))
 }

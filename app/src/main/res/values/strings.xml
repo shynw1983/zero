@@ -862,6 +862,7 @@
     <string name="cloud_share_hint">The recipient can edit this task, its notes, its checklist and all current and future subtasks. This invitation covers only this branch. Personal plans, reminders, tags, locations and attachments stay private.</string>
     <string name="cloud_invite">Send invitation</string>
     <string name="cloud_invite_sent">Invitation sent. %1$s can accept in ZERO.</string>
+    <string name="cloud_already_invited">%1$s already has a pending invitation.</string>
     <string name="cloud_already_joined">%1$s already has access to this task.</string>
     <string name="cloud_inbox">Task invitations</string>
     <string name="cloud_inbox_count">Task invitations (%1$d)</string>

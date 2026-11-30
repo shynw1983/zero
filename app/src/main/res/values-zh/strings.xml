@@ -862,6 +862,7 @@
     <string name="cloud_share_hint">受邀人可以编辑这条任务、备注、清单，以及现在和以后新增的全部子任务。本次邀请仅共享这一分支。个人计划、提醒、标签、地点和附件仅自己可见。</string>
     <string name="cloud_invite">发送邀请</string>
     <string name="cloud_invite_sent">邀请已发送。%1$s 可在 ZERO 里接受邀请。</string>
+    <string name="cloud_already_invited">%1$s 已收到邀请，正在等待对方接受。</string>
     <string name="cloud_already_joined">%1$s 已加入这条任务。</string>
     <string name="cloud_inbox">任务邀请</string>
     <string name="cloud_inbox_count">任务邀请（%1$d）</string>

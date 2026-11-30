@@ -42,7 +42,10 @@ class LocalSupabaseAccountTest {
         }
         val service = CloudAccountRepository(db,backup,context,::request,{it},{it})
         fun mail(path: String) = JSONObject(URL("http://127.0.0.1:54324/api/v1/$path").readText())
+        val signedIn = mutableSetOf<String>()
         suspend fun signIn(name: String) {
+            // The local mail server enforces a one-second resend interval per address.
+            if (!signedIn.add(name)) kotlinx.coroutines.delay(1100)
             val email="$name@zero.example.test"
             val old=mail("messages").getJSONArray("messages").objects().map { it.getString("ID") }.toSet()
             service.send(email)
@@ -76,7 +79,11 @@ class LocalSupabaseAccountTest {
             val recipient = service.findRecipient("native-b").id
             assertTrue(service.sendInvitation(id,recipient))
             val pending = service.sharing(id).entries.single()
+            assertEquals("native-b",pending.name)
+            assertEquals(id,pending.source)
             assertTrue(pending.pending)
+            assertTrue(service.sendInvitation(id,recipient))
+            assertEquals(listOf(pending),service.sharing(id).entries)
             assertTrue(service.removeAccess(id,pending).entries.isEmpty())
             assertTrue(service.sendInvitation(id,recipient))
             service.logout()
@@ -96,8 +103,6 @@ class LocalSupabaseAccountTest {
             backup.importJson(received.toString())
             service.sync()
             service.logout()
-            // The local mail server enforces a one-second resend interval.
-            kotlinx.coroutines.delay(1100)
             signIn("native-a")
             val ownerTasks=JSONObject(backup.exportJson()).getJSONArray("tasks").objects()
             val result=ownerTasks.single {it.getString("id")==id}
@@ -107,7 +112,10 @@ class LocalSupabaseAccountTest {
             assertEquals("2026-12-01",result.getString("plannedDate"))
             val member = service.sharing(id).entries.single()
             assertFalse(member.pending)
-            assertEquals("native-b",member.name)
+            val foundByEmail = service.findRecipient("native-b@zero.example.test")
+            assertEquals(foundByEmail.nickname,member.name)
+            assertFalse(service.sendInvitation(id,foundByEmail.id))
+            assertEquals(listOf(member),service.sharing(id).entries)
             assertEquals(id,service.sharing(childId).entries.single().source)
             assertTrue(service.removeAccess(id,member).entries.isEmpty())
             service.logout()

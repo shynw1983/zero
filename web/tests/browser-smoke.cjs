@@ -138,8 +138,17 @@ async function signedInFixture(context) {
     sessionStorage.setItem('zero-pilot-session',JSON.stringify({
       id:'layout-fixture', nickname:'Robin', email:'fixture@example.test', token:'fixture', expires:Date.now()+3600000,
     }));
+    // WebKit can bypass Playwright routing after the offline worker takes control.
+    const fetch=window.fetch.bind(window);
+    window.fetch=(input,init)=>{
+      const path=new URL(input.url??input,location.href).pathname;
+      if(init?.method==='POST'){
+        if(path==='/rest/v1/rpc/zero_sync')return Promise.resolve(Response.json({versions:{},invitations:[]}));
+        if(path==='/rest/v1/rpc/zero_task_sharing')return Promise.resolve(Response.json({owner:'Robin',canManage:true,entries:[]}));
+      }
+      return fetch(input,init);
+    };
   });
-  await context.route('**/rest/v1/rpc/zero_sync', route=>route.fulfill({json:{versions:{},invitations:[]}}));
 }
 
 async function checkEntry(browser,mobile) {
@@ -234,7 +243,9 @@ async function scenario(browser, engine, mobile) {
     await control(page.locator('dialog[open]'), 'shareTask', id).click();
     const shareDialog = page.getByRole('dialog');
     await shareDialog.getByText(title, {exact:true}).waitFor();
-    assert.equal(await shareDialog.locator('[name=recipient]').count(), 1);
+    await shareDialog.getByText('Robin',{exact:true}).waitFor();
+    await shareDialog.getByRole('button',{name:'Invite someone'}).click();
+    await shareDialog.locator('[name=recipient]').waitFor();
     await control(shareDialog, 'close').click();
     for (const field of ['firstStep', 'newCheck', 'description', 'priority', 'estimatedMinutes', 'recurrenceRule']) {
       assert.ok(await detail.locator(`[name="${field}"]`).isVisible(), `Direct access to ${field}`);
@@ -349,9 +360,17 @@ async function checkTaskSharing(browser, mobile) {
         }
         return route.fulfill({json:{owner:'Robin',canManage:true,entries:grants.filter(row=>row.source===args.task_id||args.task_id===tasks[2].id)}});
       }
-      if(op==='zero_find_recipient')return route.fulfill({json:{id:'recipient-id',nickname:'Mina'}});
+      if(op==='zero_find_recipient'){
+        const name=req.postDataJSON().lookup.split('@')[0];
+        return route.fulfill({json:{id:'user-'+name,nickname:name}});
+      }
       if(op==='zero_invite_person') {
-        invites.push(req.postDataJSON());
+        const args=req.postDataJSON();
+        invites.push(args);
+        const name=args.recipient_id.slice(5);
+        const direct=grants.find(row=>row.name===name && row.source===args.task_id);
+        if(direct)return route.fulfill({json:direct.pending});
+        grants.push({handle:'new-'+name,name,source:args.task_id,sourceTitle:tasks.find(t=>t.id===args.task_id).title,pending:true});
         return route.fulfill({json:true});
       }
       if(op==='zero_join') {
@@ -387,38 +406,61 @@ async function checkTaskSharing(browser, mobile) {
     }
     await fromDetail(tasks[1]);
     const dialog = page.getByRole('dialog');
-    await dialog.getByText(tasks[1].title, {exact:true}).waitFor();
-    const email = dialog.locator('input[name=recipient]');
-    await email.fill('member@example.test');
-    await submit(dialog.locator('form'));
-    await dialog.getByText('Mina',{exact:true}).waitFor();
-    await submit(dialog.locator('form'));
-    const result=dialog.locator('[data-invite-result]');
-    await dialog.getByText('Invitation sent. Mina can accept in ZERO.',{exact:true}).waitFor();
-    assert.equal(await result.textContent(),'Invitation sent. Mina can accept in ZERO.');
+    const form=dialog.locator('form[data-form=cloudInvite]');
+    const email=form.locator('[name=recipient]');
+    const result=form.locator('[data-invite-result]');
+    const roster=dialog.locator('.access-person');
+    async function lookup(name) {
+      await email.fill(name+'@example.test');
+      assert.equal(await result.isVisible(),false);
+      await submit(form);
+      await result.waitFor();
+    }
+    await dialog.getByRole('heading',{name:'Share task',exact:true}).waitFor();
+    await roster.filter({hasText:'Mina'}).getByText('Can edit',{exact:true}).waitFor();
+    assert.equal(await email.isVisible(),false);
+    await control(dialog,'addSharePerson',tasks[1].id).click();
+    await lookup('Mina');
+    assert.equal(await result.textContent(),'Mina already has access to this task.');
+    assert.equal(await form.getByRole('button',{name:'Send invitation'}).count(),0);
+    assert.equal(invites.length,0);
+    await lookup('Rin');
+    assert.equal(await result.textContent(),'Rin');
+    await submit(form);
+    await dialog.getByText('Invitation sent. Rin can accept in ZERO.',{exact:true}).waitFor();
+    await roster.filter({hasText:'Rin'}).getByRole('button',{name:'Withdraw invitation'}).waitFor();
     assert.equal(await dialog.locator('input[name=link]').count(),0);
-    assert.deepEqual(invites, [{task_id:tasks[1].id, recipient_id:'recipient-id'}]);
-    await email.fill('another@example.test');
-    assert.equal(await result.isVisible(), false, 'Changing recipient clears the confirmation');
-    await control(dialog, 'close').click();
-    // Navigate through the nested task link in the selected project's detail.
-    const detail = page.locator('form[data-form=detail]:visible');
-    await control(detail, 'task', tasks[2].id).click();
-    await control(detail, 'rowoptions', tasks[2].id).click();
-    await control(dialog, 'shareTask', tasks[2].id).click();
-    await dialog.getByText(tasks[2].title, {exact:true}).waitFor();
-    await email.fill('child-member@example.test');
-    await submit(dialog.locator('form'));
-    await dialog.getByText('Mina',{exact:true}).waitFor();
-    await submit(dialog.locator('form'));
-    await dialog.getByText('Invitation sent. Mina can accept in ZERO.',{exact:true}).waitFor();
-    assert.equal(await result.textContent(),'Invitation sent. Mina can accept in ZERO.');
-    assert.deepEqual(invites[1], {task_id:tasks[2].id, recipient_id:'recipient-id'});
-    assert.equal(invites.length, 2);
+    assert.deepEqual(invites,[{task_id:tasks[1].id,recipient_id:'user-Rin'}]);
+    await control(dialog,'close').click();
+    const detail=page.locator('form[data-form=detail]:visible');
+    await control(detail,'task',tasks[2].id).click();
+    await control(detail,'rowoptions',tasks[2].id).click();
+    await control(dialog,'shareTask',tasks[2].id).click();
+    await roster.filter({hasText:'Mina'}).getByText('From “Team project”',{exact:true}).waitFor();
+    await roster.filter({hasText:'Ken'}).getByRole('button',{name:'Withdraw invitation'}).waitFor();
+    await control(dialog,'addSharePerson',tasks[2].id).click();
+    await lookup('Ken');
+    assert.equal(await result.textContent(),'Ken already has a pending invitation.');
+    assert.equal(await form.getByRole('button',{name:'Send invitation'}).count(),0);
+    await lookup('Sora');
+    assert.equal(await result.textContent(),'Sora');
+    await submit(form);
+    await dialog.getByText('Invitation sent. Sora can accept in ZERO.',{exact:true}).waitFor();
+    await roster.filter({hasText:'Sora'}).getByRole('button',{name:'Withdraw invitation'}).waitFor();
+    assert.deepEqual(invites[1],{task_id:tasks[2].id,recipient_id:'user-Sora'});
+    assert.equal(invites.length,2);
+    await control(dialog,'addSharePerson',tasks[2].id).click();
+    await lookup('Kai');
+    // A second owner device added this member after the dialog loaded.
+    grants.push({handle:'concurrent',name:'Kai',source:tasks[2].id,sourceTitle:tasks[2].title,pending:false});
+    await submit(form);
+    await dialog.getByText('Kai already has access to this task.',{exact:true}).waitFor();
+    await roster.filter({hasText:'Kai'}).getByText('Can edit',{exact:true}).waitFor();
     await control(dialog,'close').click();
     await control(detail,'rowoptions',tasks[2].id).click();
     await control(dialog,'manageSharing',tasks[2].id).click();
-    await dialog.getByText('From “Team project”',{exact:true}).waitFor();
+    await dialog.getByRole('heading',{name:'Manage sharing',exact:true}).waitFor();
+    await roster.filter({hasText:'Mina'}).getByText('From “Team project”',{exact:true}).waitFor();
     await dialog.getByText('Ken',{exact:true}).waitFor();
     await control(dialog,'changeAccess','pending').click();
     await dialog.getByRole('button',{name:'Cancel',exact:true}).click();

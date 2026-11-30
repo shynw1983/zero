@@ -56,7 +56,7 @@ import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.DropdownMenu
-import com.zero.todo.feature.settings.TaskShareDialog
+import com.zero.todo.feature.settings.ManageTaskSharing
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,6 +66,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -262,13 +263,9 @@ fun TaskDetailPane(
     var markdownPreviewMode by rememberSaveable(task.id) { mutableStateOf(task.description.isNotBlank()) }
     var newSubtaskDraft by rememberSaveable(task.id) { mutableStateOf("") }
     var showTaskActions by rememberSaveable(task.id) { mutableStateOf(false) }
-    var showShare by rememberSaveable(task.id) { mutableStateOf(false) }
-    if (showShare && !task.isDeleted) {
-        TaskShareDialog(task.id, task.title, onDismiss = { showShare = false })
-    }
-    var manageSharing by rememberSaveable(task.id) { mutableStateOf(false) }
-    if (manageSharing && !task.isDeleted) {
-        com.zero.todo.feature.settings.ManageTaskSharing(task.id, task.title, onDismiss = { manageSharing = false })
+    var sharingTitle by rememberSaveable(task.id) { mutableIntStateOf(0) }
+    if (sharingTitle != 0 && !task.isDeleted) {
+        ManageTaskSharing(task.id, task.title, sharingTitle, onDismiss = { sharingTitle = 0 })
     }
     var newTagDraft by rememberSaveable(task.id) { mutableStateOf("") }
     var showCustomRruleEditor by rememberSaveable(task.id) { mutableStateOf(false) }
@@ -486,11 +483,11 @@ fun TaskDetailPane(
                         if (!task.isDeleted) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.cloud_share_task)) },
-                                onClick = { showTaskActions = false; showShare = true }
+                                onClick = { showTaskActions = false; sharingTitle = R.string.cloud_share_task }
                             )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.cloud_manage)) },
-                                onClick = { showTaskActions = false; manageSharing = true }
+                                onClick = { showTaskActions = false; sharingTitle = R.string.cloud_manage }
                             )
                         }
                         if (!task.isCompleted) {

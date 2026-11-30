@@ -3,13 +3,11 @@ package com.zero.todo.feature.settings
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -149,71 +147,5 @@ fun InvitationInbox(vm: AccountViewModel = hiltViewModel()) {
             }
         },
         confirmButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.action_close)) } }
-    )
-}
-
-@Composable
-fun TaskShareDialog(
-    taskId: String,
-    title: String,
-    onDismiss: () -> Unit,
-    vm: AccountViewModel = hiltViewModel()
-) {
-    val identity by vm.account.identity.collectAsStateWithLifecycle()
-    val current = identity.email
-    val scope = rememberCoroutineScope()
-    var recipient by rememberSaveable(taskId, current) { mutableStateOf("") }
-    var result by remember(taskId, current) { mutableIntStateOf(0) }
-    var busy by remember(taskId, current) { mutableStateOf(false) }
-    var error by remember(taskId, current) { mutableIntStateOf(0) }
-    var person by remember(taskId, current) { mutableStateOf<com.zero.todo.data.cloud.RecipientProfile?>(null) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.cloud_share_task)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                when {
-                    BuildConfig.SUPABASE_URL.isEmpty() -> Text(stringResource(R.string.cloud_unconfigured))
-                    else -> {
-                        Text(stringResource(R.string.cloud_share_hint))
-                        OutlinedTextField(
-                            value = recipient,
-                            onValueChange = { recipient = it; person = null; result = 0; error = 0 },
-                            label = { Text(stringResource(R.string.cloud_recipient)) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-                            singleLine = true,
-                            enabled = !busy,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        person?.let { Text(it.nickname, style = MaterialTheme.typography.titleMedium) }
-                        if (result == 0) {
-                            Button(enabled = !busy && recipient.isNotBlank(), onClick = {
-                                if (busy) return@Button
-                                busy = true
-                                error = 0
-                                scope.launch {
-                                    try {
-                                        val selected = person
-                                        if (selected == null) person = vm.account.findRecipient(recipient)
-                                        else result = if (vm.account.sendInvitation(taskId, selected.id)) R.string.cloud_invite_sent else R.string.cloud_already_joined
-                                    } catch (cancelled: CancellationException) {
-                                        throw cancelled
-                                    } catch (failure: Exception) {
-                                        error = if (failure.message == "cloud_scope_error") R.string.cloud_invite_scope else accountError(failure)
-                                    } finally {
-                                        busy = false
-                                    }
-                                }
-                            }) { Text(stringResource(if (person == null) R.string.cloud_find else R.string.cloud_invite)) }
-                        } else {
-                            Text(stringResource(result, person?.nickname.orEmpty()))
-                        }
-                        if (error != 0) Text(stringResource(error))
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } }
     )
 }

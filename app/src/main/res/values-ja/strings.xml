@@ -862,6 +862,7 @@
     <string name="cloud_share_hint">招待された人は、このタスクとメモ、チェックリスト、現在および今後追加されるすべての子タスクを編集できます。今回の招待で共有されるのはこのタスク以下だけです。個人の予定、リマインダー、タグ、場所、添付ファイルは非公開です。</string>
     <string name="cloud_invite">招待を送信</string>
     <string name="cloud_invite_sent">招待を送りました。%1$s は ZERO で承認できます。</string>
+    <string name="cloud_already_invited">%1$s にはすでに招待を送信しています。</string>
     <string name="cloud_already_joined">%1$s はすでにこのタスクに参加しています。</string>
     <string name="cloud_inbox">タスクへの招待</string>
     <string name="cloud_inbox_count">タスクへの招待（%1$d）</string>

@@ -50,14 +50,14 @@ dialog[data-view=settings] .modalstatus:not(:empty) {
   width: min(100%,640px); margin: 0 auto; padding: 0 var(--pane-gutter) 16px;
 }
 
-dialog[data-view=shareTask] .pref-form,
+[data-invite-compose] .pref-form,
 [data-inbox-bar] {text-align:center}
 .shell:has(> [data-inbox-bar]:not([hidden])) {grid-template-rows:minmax(0,1fr) auto auto}
 .pending-invite {padding:8px 0;overflow-wrap:anywhere}
 .pending-invite + .pending-invite {border-top:var(--hairline) solid var(--line)}
 .pending-invite p {margin:4px 0 8px}
 [data-account-inbox]:empty {display:none}
-dialog[data-view=shareTask] [hidden] {display:none}
+.access-panel [hidden] {display:none}
 
 .access-panel {display:grid;gap:10px}
 .access-panel h4 {margin:8px 0 0;font:var(--type-labelLarge);color:var(--secondary)}

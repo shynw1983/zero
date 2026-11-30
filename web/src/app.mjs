@@ -5,7 +5,7 @@ import {installTreeDrag,moveGroup} from './tree.mjs';
 import {mountAtlas} from './maps.mjs';
 import {read,save,selectWorkspace,readGuest} from './store.mjs';
 import * as account from './cloud-api.mjs';
-import {accountView,taskShareView,inboxButton,inboxList,sharingView} from './cloud-account.mjs';
+import {accountView,inboxButton,inboxList,sharingView} from './cloud-account.mjs';
 import {changesSince,materialize,inviteToken,protectSharedRestore} from './cloud-sync.mjs';
 import {executionView,executionTaskActions,mountExecution,updateExecutionClock} from './execution.mjs';
 import {mountAndroidOverlay,updateOverlayClock} from './overlays.mjs';
@@ -85,7 +85,6 @@ function closeModal() {
 }
 function dialog(key,title,html,id='') {
   request?.abort(); request=null; epoch++; modalKey=key; modalId=id;
-  delete modal.dataset.returnAccess;
   modal.dataset.view=key;
   modal.dataset.palette=key==='settings'?document.documentElement.dataset.theme:root.querySelector('.shell').dataset.palette;
   modal.dataset.accent=state.prefs.accent;
@@ -99,7 +98,6 @@ function dialog(key,title,html,id='') {
   tickTimer();
 }
 function dismissDialog() {
-  if(modalKey==='shareTask' && modal.dataset.returnAccess){showSharing(modal.dataset.returnAccess);return;}
   const returned=modalKey==='confirm'?cancelConfirmation:null;
   if(modalKey==='settings'&&modalId){showSettings();return;}
   closeModal();cancelConfirmation=null;returned?.();
@@ -353,12 +351,13 @@ async function autoSync() {
   } catch { /* Retry on the next foreground sync. */ }
   finally {probingAccess=false;}
 }
-let sharingAccess,sharingOrigin;
-async function showSharing(taskId,mutation) {
+let sharingAccess,sharingOrigin,sharingHeading;
+async function showSharing(taskId,mutation,feedback='') {
   const task=bracketState(taskId);
   if(!task || task.isDeleted)return;
   sharingAccess=null;
-  dialog('manageSharing',tr('cloud_manage'),'<p aria-busy="true">'+esc(task.title)+'</p>',taskId);
+  const heading=tr(sharingOrigin===taskId?sharingHeading:'cloud_manage');
+  dialog('manageSharing',heading,'<p aria-busy="true">'+esc(task.title)+'</p>',taskId);
   const screen=epoch;
   try {
     if(!mutation && !state.cloud?.rows?.some(r=>r.kind==='tasks'&&r.id===taskId))await synchronize();
@@ -367,10 +366,13 @@ async function showSharing(taskId,mutation) {
     if(epoch!==screen)return;
     sharingAccess=access;
     const back=sharingOrigin && sharingOrigin!==taskId?btn('sourceAccess',tr('cd_back_to_list'),{id:sharingOrigin}):'';
-    dialog('manageSharing',tr('cloud_manage'),back+sharingView(task,access),taskId);
+    dialog('manageSharing',heading,back+sharingView(task,access),taskId);
+    if(feedback)message(feedback);
   } catch(error) {
-    if(epoch===screen)dialog('manageSharing',tr('cloud_manage'),'<p>'+esc(tr('cloud_load_sharing_error'))+'</p>'+
+    if(epoch!==screen)return;
+    dialog('manageSharing',heading,'<p>'+esc(tr('cloud_load_sharing_error'))+'</p>'+
       btn('refreshAccess',tr('cloud_refresh_access'),{id:taskId}),taskId);
+    if(feedback)message(feedback);
   }
 }
 function showSettings(page='') {
@@ -447,7 +449,12 @@ async function action(key,id,el) {
       if(matchMedia('(min-width:600px) and (max-width:839px)').matches&&!u.selected)u.treeHidden=!u.treeHidden;
       else u.drawer=!u.drawer;
       render();break;
-    case 'manageSharing':sharingOrigin=id;await showSharing(id);break;
+    case 'shareTask':
+    case 'manageSharing':
+      sharingOrigin=id;
+      sharingHeading=key==='shareTask'?'cloud_share_task':'cloud_manage';
+      await showSharing(id);
+      break;
     case 'refreshAccess':
     case 'sourceAccess':await showSharing(id);break;
     case 'changeAccess': {
@@ -460,13 +467,13 @@ async function action(key,id,el) {
       cancelConfirmation=()=>showSharing(taskId);
       break;
     }
-    case 'shareTask': {
-      const task=bracketState(id);
-      if(task && !task.isDeleted) {
-        const fromManager=modalKey==='manageSharing';
-        dialog('shareTask',tr('cloud_share_task'),taskShareView(task),id);
-        if(fromManager)modal.dataset.returnAccess=id;
-      }
+    case 'addSharePerson': {
+      if(!sharingAccess?.canManage || modalId!==id)break;
+      const compose=modal.querySelector('[data-invite-compose]');
+      compose.hidden=false;
+      modal.querySelector('[data-action=addSharePerson]').hidden=true;
+      modal.querySelector('.modalstatus').textContent='';
+      compose.querySelector('[name=recipient]').focus();
       break;
     }
     case 'cloudInbox':
@@ -665,6 +672,7 @@ async function submitForm(f,op) {
     case 'cloudInvite': {
       const screen=epoch, recipient=data.recipient.trim();
       const submit=f.querySelector('button[type=submit]');
+      if(submit.disabled || submit.hidden || !sharingAccess?.canManage || modalId!==id)break;
       f.elements.recipient.readOnly=true;
       submit.disabled=true;
       try {
@@ -674,7 +682,9 @@ async function submitForm(f,op) {
             f.dataset.person=person.id;
             f.dataset.nickname=person.nickname;
             const result=f.querySelector('[data-invite-result]');
-            result.textContent=person.nickname;
+            const existing=sharingAccess.entries.find(entry=>entry.source===id && entry.name===person.nickname);
+            result.textContent=existing?tr(existing.pending?'cloud_already_invited':'cloud_already_joined',person.nickname):person.nickname;
+            submit.hidden=Boolean(existing);
             result.hidden=false;
             submit.textContent=tr('cloud_invite');
           }
@@ -685,12 +695,7 @@ async function submitForm(f,op) {
         const task=bracketState(id);
         if(!task || task.isDeleted) throw Error('cloud_scope_error');
         const sent=await account.rpc('invite_person',{task_id:id,recipient_id:f.dataset.person});
-        if(epoch===screen) {
-          const result=f.querySelector('[data-invite-result]');
-          result.textContent=tr(sent?'cloud_invite_sent':'cloud_already_joined',f.dataset.nickname);
-          result.hidden=false;
-          submit.hidden=true;
-        }
+        if(epoch===screen)await showSharing(id,null,tr(sent?'cloud_invite_sent':'cloud_already_joined',f.dataset.nickname));
       } catch(error) {
         if(epoch===screen) {
           if(error.message==='cloud_scope_error') message(tr('cloud_invite_scope'));
