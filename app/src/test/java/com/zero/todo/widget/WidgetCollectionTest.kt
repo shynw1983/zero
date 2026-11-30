@@ -9,18 +9,11 @@ import android.widget.TextView
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.mutablePreferencesOf
-import androidx.glance.GlanceId
-import androidx.glance.ExperimentalGlanceApi
-import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.compose
-import androidx.glance.appwidget.provideContent
 import androidx.test.core.app.ApplicationProvider
 import com.zero.todo.R
 import com.zero.todo.core.common.ZeroDateFormatter
 import com.zero.todo.core.designsystem.ZeroAccent
 import com.zero.todo.data.local.entity.TaskEntity
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import java.time.LocalDate
 import org.junit.Assert.*
 import org.junit.Test
@@ -31,35 +24,22 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "en-mdpi")
-@OptIn(ExperimentalGlanceApi::class)
 class WidgetCollectionTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val anchor = LocalDate.of(2026, 11, 29)
     private val tasks = (1..32).map { TaskEntity(id = "task-$it", title = "Task $it", plannedDate = anchor.toString()) }
 
-    private var instance: GlanceId? = null
+    private fun model(mode: WidgetViewMode, width: Int, height: Int, day: Boolean = false, page: Int = 0,
+        source: List<TaskEntity> = tasks, date: LocalDate = anchor, undo: String? = null): TaskWidgetFrame {
+        val config = ZeroWidgetConfig(viewMode = mode, filterScope = WidgetFilterScope.ALL_ACTIVE)
+        val state = mutablePreferencesOf(CALENDAR_DATE to date.toEpochDay(), CALENDAR_DAY_OPEN to day, TASK_PAGE to page)
+        return taskWidgetFrame(context, WidgetBinding(321, 0, "A"), config, state, DpSize(width.dp, height.dp),
+            resolveWidgetPalette(config, true, ZeroAccent.Sage), "Tasks", source, anchor, undo)
+    }
 
     private fun frame(mode: WidgetViewMode, width: Int, height: Int, day: Boolean = false, page: Int = 0,
-        source: List<TaskEntity> = tasks, date: LocalDate = anchor, undo: String? = null): android.widget.RemoteViews {
-        val config = ZeroWidgetConfig(viewMode = mode, filterScope = WidgetFilterScope.ALL_ACTIVE)
-        val widget = object : GlanceAppWidget() {
-            override suspend fun provideGlance(context: Context, id: GlanceId) {
-                instance = id
-                provideContent {
-                    ZeroTasksWidgetContent(context, 321, config, resolveWidgetPalette(config, true, ZeroAccent.Sage),
-                        "Tasks", undo, source)
-                }
-            }
-        }
-        val state = mutablePreferencesOf(CALENDAR_DATE to date.toEpochDay(), CALENDAR_DAY_OPEN to day, TASK_PAGE to page)
-        val size = DpSize(width.dp, height.dp)
-        return runBlocking {
-            withTimeout(60_000) {
-                instance?.let { widget.compose(context, id = it, size = size, state = state) }
-                    ?: widget.compose(context, size = size, state = state)
-            }
-        }
-    }
+        source: List<TaskEntity> = tasks, date: LocalDate = anchor, undo: String? = null) =
+        model(mode, width, height, day, page, source, date, undo).views(context)
 
     private fun render(mode: WidgetViewMode, width: Int, height: Int, day: Boolean = false, page: Int = 0, source: List<TaskEntity> = tasks): View {
         val views = frame(mode, width, height, day, page, source)
@@ -71,7 +51,7 @@ class WidgetCollectionTest {
     }
 
     private fun collection(mode: WidgetViewMode, width: Int, height: Int, day: Boolean = false, page: Int = 0, source: List<TaskEntity> = tasks): ListView =
-        descendants(render(mode, width, height, day, page, source)).filterIsInstance<ListView>().single()
+        descendants(render(mode, width, height, day, page, source)).filterIsInstance<ListView>().single { it.visibility == View.VISIBLE }
 
     private fun descendants(view: View): Sequence<View> = sequence {
         yield(view)
@@ -111,7 +91,7 @@ class WidgetCollectionTest {
             Triple(WidgetViewMode.WEEK, 180, 110), Triple(WidgetViewMode.WEEK, 390, 320))) {
             val root = render(mode, width, height, source = source)
             val views = descendants(root).toList()
-            val board = views.filterIsInstance<ListView>().single()
+            val board = views.filterIsInstance<ListView>().single { it.visibility == View.VISIBLE }
             assertEquals(1, board.adapter.count)
             assertFalse("Week must fit without scrolling", board.canScrollVertically(1))
             val text = views.filterIsInstance<TextView>()
@@ -160,12 +140,12 @@ class WidgetCollectionTest {
         }
         display(WidgetViewMode.LIST)
         val root = host.getChildAt(0)
-        val collection = descendants(root).filterIsInstance<ListView>().single()
-        val settings = descendants(root).single { it.contentDescription == context.getString(R.string.widget_cd_configure) }
+        val collection = descendants(root).filterIsInstance<ListView>().single { it.visibility == View.VISIBLE }
+        val settings = root.findViewById<View>(R.id.wt_settings)
         fun reused() {
             assertSame(root, host.getChildAt(0))
             assertTrue("The settings button was reinflated", descendants(root).any { it === settings })
-            assertSame(collection, descendants(root).filterIsInstance<ListView>().single())
+            assertSame(collection, descendants(root).filterIsInstance<ListView>().single { it.visibility == View.VISIBLE })
             if (android.os.Build.VERSION.SDK_INT >= 31) assertTrue(collection.adapter.count > 0)
         }
         for (mode in WidgetViewMode.entries) { display(mode); reused() }
@@ -174,6 +154,53 @@ class WidgetCollectionTest {
         display(WidgetViewMode.CALENDAR, anchor.plusDays(1), day = true); reused()
         display(WidgetViewMode.LIST, source = emptyList(), undo = "test"); reused()
         display(WidgetViewMode.LIST); reused()
+    }
+
+    @Test fun collectionTapsSendDirectBroadcastsAndCalendarSwitchStaysOnHome() {
+        val app = org.robolectric.Shadows.shadowOf(context as android.app.Application)
+        val root = render(WidgetViewMode.CALENDAR, 360, 420)
+        val list = root.findViewById<ListView>(R.id.wt_list)
+        val template = list.tag as android.app.PendingIntent
+        assertTrue(org.robolectric.Shadows.shadowOf(template).isBroadcast)
+        assertEquals(WidgetNavigationReceiver::class.java.name,
+            org.robolectric.Shadows.shadowOf(template).savedIntent.component!!.className)
+        val date = descendants(root).first { it.contentDescription?.toString()?.contains("tasks") == true && it.id == R.id.wt_day_0 }
+        date.performClick()
+        assertEquals(WidgetMove.SELECT.name, app.broadcastIntents.last().getStringExtra("move"))
+        root.findViewById<View>(R.id.wt_next).performClick()
+        assertEquals(WidgetMove.MONTH.name, app.broadcastIntents.last().getStringExtra("move"))
+        root.findViewById<View>(R.id.wt_switch).performClick()
+        assertEquals(WidgetMove.SWITCH.name, app.broadcastIntents.last().getStringExtra("move"))
+        val taskRoot = render(WidgetViewMode.LIST, 360, 420)
+        taskRoot.findViewById<View>(R.id.wt_done).performClick()
+        assertEquals(WidgetClick.COMPLETE.name, app.broadcastIntents.last().getStringExtra("kind"))
+        taskRoot.findViewById<View>(R.id.wt_summary).performClick()
+        assertEquals(WidgetClick.DETAIL.name, app.broadcastIntents.last().getStringExtra("kind"))
+        val daily = render(WidgetViewMode.CALENDAR, 360, 420, day = true)
+        daily.findViewById<View>(R.id.wt_cell).performClick()
+        assertEquals(WidgetMove.OVERVIEW.name, app.broadcastIntents.last().getStringExtra("move"))
+        assertNull(app.nextStartedActivity)
+    }
+
+    @Test fun navigationPatchesAnInstalledFrameAndDoesNotSendUnchangedFrames() {
+        val size = DpSize(360.dp, 420.dp)
+        fun dated(date: LocalDate) = mapOf(size to model(WidgetViewMode.CALENDAR, 360, 420, true, date = date))
+        val first = dated(anchor)
+        val second = dated(anchor.plusDays(1))
+        var root: View? = null
+        var patches = 0
+        publishTaskFrames(context, emptyMap(), first,
+            { views -> val host = AppWidgetHostView(context); root = views.apply(context, host); host.addView(root) }, { fail("First installation needs a full layout") })
+        val title = root!!.findViewById<TextView>(R.id.wt_title)
+        val original = title.text.toString()
+        val list = root!!.findViewById<ListView>(R.id.wt_list)
+        publishTaskFrames(context, first, second, { fail("Date sent a full update") },
+            { patches++; it.reapply(context, root) })
+        assertNotEquals(original, title.text.toString())
+        assertSame(list, root!!.findViewById(R.id.wt_list))
+        assertEquals(2, list.adapter.count)
+        publishTaskFrames(context, second, second, { fail() }, { fail() })
+        assertEquals(1, patches)
     }
 
     @Test fun adaptiveCalendarRendersMonthGridAndSelectedDay() {

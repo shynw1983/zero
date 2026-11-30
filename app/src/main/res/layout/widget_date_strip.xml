@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:baselineAligned="false">
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:id="@+id/wt_day_0" android:layout_weight="1" android:orientation="vertical" android:gravity="top" android:paddingHorizontal="1dp">
+        <TextView android:id="@+id/wt_heading_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:textStyle="bold" android:textSize="11sp"/>
+        <LinearLayout android:id="@+id/wt_labels_0" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"/>
+    </LinearLayout>
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:id="@+id/wt_day_1" android:layout_weight="1" android:orientation="vertical" android:gravity="top" android:paddingHorizontal="1dp">
+        <TextView android:id="@+id/wt_heading_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:textStyle="bold" android:textSize="11sp"/>
+        <LinearLayout android:id="@+id/wt_labels_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"/>
+    </LinearLayout>
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:id="@+id/wt_day_2" android:layout_weight="1" android:orientation="vertical" android:gravity="top" android:paddingHorizontal="1dp">
+        <TextView android:id="@+id/wt_heading_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:textStyle="bold" android:textSize="11sp"/>
+        <LinearLayout android:id="@+id/wt_labels_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"/>
+    </LinearLayout>
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:id="@+id/wt_day_3" android:layout_weight="1" android:orientation="vertical" android:gravity="top" android:paddingHorizontal="1dp">
+        <TextView android:id="@+id/wt_heading_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:textStyle="bold" android:textSize="11sp"/>
+        <LinearLayout android:id="@+id/wt_labels_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"/>
+    </LinearLayout>
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:id="@+id/wt_day_4" android:layout_weight="1" android:orientation="vertical" android:gravity="top" android:paddingHorizontal="1dp">
+        <TextView android:id="@+id/wt_heading_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:textStyle="bold" android:textSize="11sp"/>
+        <LinearLayout android:id="@+id/wt_labels_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"/>
+    </LinearLayout>
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:id="@+id/wt_day_5" android:layout_weight="1" android:orientation="vertical" android:gravity="top" android:paddingHorizontal="1dp">
+        <TextView android:id="@+id/wt_heading_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:textStyle="bold" android:textSize="11sp"/>
+        <LinearLayout android:id="@+id/wt_labels_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"/>
+    </LinearLayout>
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:id="@+id/wt_day_6" android:layout_weight="1" android:orientation="vertical" android:gravity="top" android:paddingHorizontal="1dp">
+        <TextView android:id="@+id/wt_heading_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:textStyle="bold" android:textSize="11sp"/>
+        <LinearLayout android:id="@+id/wt_labels_6" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"/>
+    </LinearLayout>
+</LinearLayout>

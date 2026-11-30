@@ -190,12 +190,17 @@ class WidgetConfigActivity : ComponentActivity() {
                                 WidgetConfigStore.save(host, appWidgetId, finalConfig)
                                 editWidgetState(host, id) { state ->
                                     state[WIDGET_CONFIG_REVISION] = (state[WIDGET_CONFIG_REVISION] ?: 0) + 1
-                                    if (initialConfig.viewMode != finalConfig.viewMode) state.remove(CALENDAR_DAY_OPEN)
+                                    if (initialConfig.viewMode != finalConfig.viewMode) {
+                                        state.remove(WIDGET_ALTERNATE_VIEW)
+                                        state.remove(CALENDAR_DAY_OPEN)
+                                        state.remove(WIDGET_TOOLS)
+                                    }
                                     if (initialConfig.copy(themeMode = finalConfig.themeMode, accentOption = finalConfig.accentOption) != finalConfig) {
+                                        state.remove(WIDGET_DETAIL_TASK)
                                         state.remove(TASK_PAGE)
                                     }
                                 }
-                                if (isQuickCapture) QuickCaptureWidget().update(host, id) else TodayTasksWidget().update(host, id)
+                                if (isQuickCapture) QuickCaptureWidget().update(host, id) else TaskWidgetPublisher.update(host, id)
                             }
                         }
                         setResult(

@@ -29,6 +29,22 @@ class WidgetNavigationTest {
         assertEquals(selected.plusDays(2).toEpochDay(), state[CALENDAR_DATE])
     }
 
+    @Test fun viewSwitchKeepsConfiguredScopeAndRestoresListAfterInlineCalendar() {
+        val base = ZeroWidgetConfig(viewMode = WidgetViewMode.FOCUS_NOW, filterScope = WidgetFilterScope.TODAY)
+        val state = mutablePreferencesOf(CALENDAR_DATE to today.toEpochDay(), TASK_PAGE to 2)
+        val showCalendar = WidgetNavigation(WidgetMove.SWITCH, 1, 0)
+        showCalendar.apply(state, today)
+        showCalendar.apply(state, today)
+        assertEquals(1, state[WIDGET_CONFIG_REVISION])
+        assertEquals(WidgetViewMode.CALENDAR, widgetDisplayConfig(base, state).viewMode)
+        assertEquals(WidgetFilterScope.ALL_ACTIVE, widgetDisplayConfig(base, state).filterScope)
+        assertNull(state[TASK_PAGE])
+        WidgetNavigation(WidgetMove.WEEK, 1, 0).apply(state, today)
+        assertEquals(today.toEpochDay(), state[CALENDAR_DATE])
+        WidgetNavigation(WidgetMove.SWITCH, 0, 1).apply(state, today)
+        assertEquals(base, widgetDisplayConfig(base, state))
+    }
+
     @Test fun configurationRevisionRejectsStaleCommandsAndTodayIsIdempotent() {
         val state = mutablePreferencesOf(WIDGET_CONFIG_REVISION to 4, CALENDAR_DATE to today.plusDays(1).toEpochDay())
         WidgetNavigation(WidgetMove.SELECT, today.toEpochDay(), 3).apply(state, today)

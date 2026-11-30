@@ -1,0 +1,26 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_card_surface" android:clipToOutline="true">
+<LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:id="@+id/wt_surface" android:orientation="vertical" android:padding="2dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="44dp" android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:id="@+id/wt_prev" android:layout_width="44dp" android:layout_height="44dp" android:gravity="center" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+        <TextView android:id="@+id/wt_title" android:layout_width="0dp" android:layout_height="44dp" android:gravity="center" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:layout_weight="1"/>
+        <TextView android:id="@+id/wt_next" android:layout_width="44dp" android:layout_height="44dp" android:gravity="center" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+        <TextView android:id="@+id/wt_switch" android:layout_width="44dp" android:layout_height="44dp" android:gravity="center" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+        <ImageView android:id="@+id/wt_settings" android:layout_width="44dp" android:layout_height="44dp" android:padding="14dp" android:src="@drawable/ic_widget_tune"/>
+        <TextView android:id="@+id/wt_capture" android:layout_width="44dp" android:layout_height="44dp" android:gravity="center" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+        <TextView android:id="@+id/wt_more" android:layout_width="44dp" android:layout_height="44dp" android:gravity="center" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/wt_tools" android:layout_width="match_parent" android:layout_height="44dp" android:orientation="horizontal" android:gravity="end">
+        <TextView android:id="@+id/wt_alt_switch" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:maxLines="1" android:ellipsize="end"/>
+        <ImageView android:id="@+id/wt_alt_settings" android:layout_width="44dp" android:layout_height="44dp" android:padding="14dp" android:src="@drawable/ic_widget_tune"/>
+        <TextView android:id="@+id/wt_alt_capture" android:layout_width="44dp" android:layout_height="44dp" android:gravity="center"/>
+    </LinearLayout>
+    <TextView android:id="@+id/wt_rule" android:layout_width="match_parent" android:layout_height="1dp"/>
+    <TextView android:id="@+id/wt_undo" android:layout_width="match_parent" android:layout_height="44dp" android:gravity="center" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+    <TextView android:id="@+id/wt_open" android:layout_width="match_parent" android:layout_height="44dp" android:gravity="center" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <ListView android:id="@+id/wt_list_land" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone" android:divider="@null" android:cacheColorHint="@android:color/transparent"/>
+        <ListView android:id="@+id/wt_list" android:layout_width="match_parent" android:layout_height="match_parent" android:divider="@null" android:cacheColorHint="@android:color/transparent"/>
+        <TextView android:id="@+id/wt_empty_hit" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone"/>
+    </FrameLayout>
+</LinearLayout>
+</FrameLayout>

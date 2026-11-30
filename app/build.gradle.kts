@@ -16,8 +16,8 @@ android {
         applicationId = "com.zero.todo"
         minSdk = 26
         targetSdk = 35
-        versionCode = 84
-        versionName = "2.25.6"
+        versionCode = 85
+        versionName = "2.25.7"
 
         if (providers.gradleProperty("zeroArm64Only").orNull == "true") {
             ndk.abiFilters.add("arm64-v8a")
@@ -128,6 +128,7 @@ dependencies {
 
     // Jetpack Glance (Home Screen Widgets)
     implementation(libs.androidx.glance.appwidget)
+    implementation("androidx.core:core-remoteviews:1.1.0")
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.glance.material3)
 

@@ -26,7 +26,12 @@ class WidgetWorkspaceTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, ZeroDatabase::class.java).build()
         val frames = Channel<WidgetWorkspace>(Channel.UNLIMITED)
-        val collector = launch(Dispatchers.Default) { db.widgetWorkspaces().collect { frames.send(it) } }
+        val collector = launch(Dispatchers.Default) {
+            var previous: WidgetWorkspace? = null
+            db.widgetInvalidations().collect { tables ->
+                db.readWidgetChange(previous, tables)?.let { if (it != previous) frames.send(it); previous = it }
+            }
+        }
         suspend fun next() = withTimeout(10_000) { frames.receive() }
         try {
             assertEquals(GUEST_WORKSPACE, next().id)
