@@ -15,6 +15,8 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.compose
 import androidx.glance.appwidget.provideContent
 import androidx.test.core.app.ApplicationProvider
+import com.zero.todo.R
+import com.zero.todo.core.common.ZeroDateFormatter
 import com.zero.todo.core.designsystem.ZeroAccent
 import com.zero.todo.data.local.entity.TaskEntity
 import kotlinx.coroutines.runBlocking
@@ -25,6 +27,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "en-mdpi")
@@ -34,7 +37,7 @@ class WidgetCollectionTest {
     private val anchor = LocalDate.of(2026, 11, 29)
     private val tasks = (1..32).map { TaskEntity(id = "task-$it", title = "Task $it", plannedDate = anchor.toString()) }
 
-    private fun collection(mode: WidgetViewMode, width: Int, height: Int, day: Boolean = false, page: Int = 0, source: List<TaskEntity> = tasks): ListView {
+    private fun render(mode: WidgetViewMode, width: Int, height: Int, day: Boolean = false, page: Int = 0, source: List<TaskEntity> = tasks): View {
         val config = ZeroWidgetConfig(viewMode = mode, filterScope = WidgetFilterScope.ALL_ACTIVE)
         val widget = object : GlanceAppWidget() {
             override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -52,8 +55,11 @@ class WidgetCollectionTest {
         val measure = View.MeasureSpec.EXACTLY
         root.measure(View.MeasureSpec.makeMeasureSpec(width, measure), View.MeasureSpec.makeMeasureSpec(height, measure))
         root.layout(0, 0, width, height)
-        return descendants(root).filterIsInstance<ListView>().single()
+        return root
     }
+
+    private fun collection(mode: WidgetViewMode, width: Int, height: Int, day: Boolean = false, page: Int = 0, source: List<TaskEntity> = tasks): ListView =
+        descendants(render(mode, width, height, day, page, source)).filterIsInstance<ListView>().single()
 
     private fun descendants(view: View): Sequence<View> = sequence {
         yield(view)
@@ -84,13 +90,46 @@ class WidgetCollectionTest {
         assertEquals(widgetRowId("t-41"), reduced.adapter.getItemId(1))
     }
 
-    @Test fun adaptiveCalendarRendersWeeklySummariesMonthGridAndSelectedDay() {
-        val small = collection(WidgetViewMode.CALENDAR, 260, 160)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun weekShowsSevenColumnsWithTaskTitlesInBothWeekModes() {
+        val week = widgetWeek(anchor)
+        val source = week.mapIndexed { index, date -> TaskEntity(id = "day-$index",
+            title = "T$index", plannedDate = date.toString()) } + tasks
+        for ((mode, width, height) in listOf(Triple(WidgetViewMode.CALENDAR, 260, 160),
+            Triple(WidgetViewMode.WEEK, 180, 110), Triple(WidgetViewMode.WEEK, 390, 320))) {
+            val root = render(mode, width, height, source = source)
+            val views = descendants(root).toList()
+            assertFalse(views.any { it is ListView })
+            val text = views.filterIsInstance<TextView>()
+            val titles = week.indices.map { i -> text.single { it.text.toString() == "T$i" } }
+            fun position(v: View, x: Boolean): Int = generateSequence(v) { it.parent as? View }
+                .sumOf { if (x) it.left else it.top }
+            val xs = titles.map { position(it, true) }
+            assertTrue("$width: $xs", xs.zipWithNext().all { (a, b) -> b > a })
+            assertEquals(1, titles.map { position(it, false) }.distinct().size)
+            assertTrue("$width x $height: " + titles.map { "${it.width},${position(it, false)},${it.height}" },
+                titles.all { it.width >= width / 7 - 8 && position(it, false) + it.height <= height })
+            titles.forEachIndexed { index, title ->
+                val day = views.single { it.contentDescription?.toString()?.lineSequence()?.drop(1)?.firstOrNull() == "T$index" }
+                assertTrue(day.hasOnClickListeners() || generateSequence(day) { it.parent as? View }.any { it.hasOnClickListeners() })
+                val dateLabel = ZeroDateFormatter.formatMonthDayWeekday(week[index], context.resources.configuration.locales[0])
+                val expectedCount = if (index == 6) 33 else 1
+                assertEquals(context.getString(R.string.widget_date_count, dateLabel, expectedCount),
+                    day.contentDescription.toString().lineSequence().first())
+                assertTrue(position(day, true) <= position(title, true))
+            }
+            val extraTitles = text.count { it.text.startsWith("Task ") }
+            val overflow = text.single { it.text == context.getString(R.string.widget_week_overflow, 32 - extraTitles) }
+            assertTrue("Overflow clipped at ${width}dp", position(overflow, false) + overflow.height <= height)
+            if (height >= 160) assertTrue(extraTitles > 0)
+        }
+    }
+
+    @Test fun adaptiveCalendarRendersMonthGridAndSelectedDay() {
         val large = collection(WidgetViewMode.CALENDAR, 360, 420)
         fun labels(list: ListView): List<String> = (0 until list.adapter.count).flatMap { i ->
             descendants(list.adapter.getView(i, null, list)).filterIsInstance<TextView>().map { it.text.toString() }.toList()
         }
-        assertTrue("11/29 Sun" in labels(small))
         assertTrue("30" in labels(large))
         assertTrue("Task 32" in labels(collection(WidgetViewMode.CALENDAR, 360, 420, day = true)))
     }

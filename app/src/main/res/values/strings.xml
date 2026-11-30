@@ -388,7 +388,11 @@
     <string name="widget_previous_tasks">Previous tasks</string>
     <string name="widget_next_tasks">More tasks</string>
     <string name="widget_week">Weekly agenda</string>
-    <string name="widget_week_desc">Browse seven days and tap a date to see its tasks.</string>
+    <string name="widget_week_desc">Seven days side by side with task titles. Tap a day for all its tasks.</string>
+    <string name="widget_week_overflow">+%1$d</string>
+    <string name="widget_week_compact_date">%1$s %2$d</string>
+    <string name="widget_week_sample_review">Review draft</string>
+    <string name="widget_week_sample_call">Team call</string>
     <string name="widget_calendar">Adaptive calendar</string>
     <string name="widget_calendar_desc">Shows a weekly agenda. Enlarge the widget for a month grid.</string>
     <string name="widget_month">Month</string>

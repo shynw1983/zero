@@ -388,7 +388,11 @@
     <string name="widget_previous_tasks">前のタスクを表示</string>
     <string name="widget_next_tasks">次のタスクを表示</string>
     <string name="widget_week">週間予定</string>
-    <string name="widget_week_desc">1週間の予定を表示します。日付をタップすると、その日のタスクを確認できます。</string>
+    <string name="widget_week_desc">7日間を横に並べ、各日のタスク名を表示します。日付をタップするとその日の全タスクを確認できます。</string>
+    <string name="widget_week_overflow">+%1$d</string>
+    <string name="widget_week_compact_date">%1$s %2$d</string>
+    <string name="widget_week_sample_review">原稿チェック</string>
+    <string name="widget_week_sample_call">チーム会議</string>
     <string name="widget_calendar">可変カレンダー</string>
     <string name="widget_calendar_desc">通常は週間予定を表示し、ウィジェットを広げると月表示に切り替わります。</string>
     <string name="widget_month">月表示</string>

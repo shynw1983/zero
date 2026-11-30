@@ -822,10 +822,29 @@ private fun WidgetLivePreviewCard(
                 val week = widgetWeek(today)
                 val locale = LocalContext.current.resources.configuration.locales[0]
                 if (config.viewMode == WidgetViewMode.WEEK) {
-                    week.forEach { date ->
-                        Text(com.zero.todo.core.common.ZeroDateFormatter.formatMonthDayWeekday(date, locale),
-                            modifier = Modifier.padding(vertical = 3.dp),
-                            color = if (date == today) palette.accent else palette.textPrimary, fontSize = 13.sp)
+                    val review = stringResource(R.string.widget_week_sample_review)
+                    val call = stringResource(R.string.widget_week_sample_call)
+                    Row(Modifier.fillMaxWidth()) {
+                        week.forEachIndexed { index, date ->
+                            Column(Modifier.weight(1f).padding(horizontal = 1.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(weekDayHeading(date, locale, wide = false), color = palette.textSecondary, fontSize = 10.sp)
+                                Text(date.dayOfMonth.toString(), color = if (date == today) palette.accent else palette.textPrimary,
+                                    fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                val samples = when (index) {
+                                    0 -> listOf(review, call)
+                                    2 -> listOf(call)
+                                    4 -> listOf(review)
+                                    else -> emptyList()
+                                }
+                                samples.forEach { title ->
+                                    Text(title, modifier = Modifier.fillMaxWidth().padding(bottom = 1.dp)
+                                        .background(palette.surfaceElevated, RoundedCornerShape(3.dp)).padding(horizontal = 1.dp),
+                                        color = palette.textPrimary, fontSize = 10.sp, lineHeight = 13.sp,
+                                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
                     }
                 } else {
                     val weeks = widgetMonth(today)

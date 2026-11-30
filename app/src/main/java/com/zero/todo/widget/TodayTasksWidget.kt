@@ -37,6 +37,7 @@ import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.semantics.contentDescription
 import androidx.glance.semantics.semantics
 import androidx.glance.GlanceId
+import androidx.glance.LocalSize
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
@@ -232,7 +233,10 @@ internal fun ZeroTasksWidgetContent(
         putExtra(WidgetConfigActivity.EXTRA_IS_QUICK_CAPTURE, false)
     }
 
-    val page = currentState<Preferences>()[TASK_PAGE] ?: 0
+    val state = currentState<Preferences>()
+    val size = LocalSize.current
+    val weekOverview = config.viewMode.isCalendar && state[CALENDAR_DAY_OPEN] != true && !showWidgetMonth(config.viewMode, size)
+    val page = state[TASK_PAGE] ?: 0
     val activeIncompleteCount = tasks.count { !it.isCompleted }
 
     Column(
@@ -240,50 +244,54 @@ internal fun ZeroTasksWidgetContent(
             .fillMaxSize()
             .background(palette.background)
             .cornerRadius(16.dp)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(horizontal = if (weekOverview) 2.dp else 8.dp, vertical = 4.dp)
     ) {
         // Header Row
         Row(
             modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = GlanceModifier
-                    .defaultWeight()
-                    .clickable(actionStartActivity(openListIntent)),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = GlanceModifier
-                        .size(7.dp)
-                        .background(palette.accent)
-                        .cornerRadius(4.dp)
-                ) {}
-                Spacer(modifier = GlanceModifier.width(8.dp))
-                Text(
-                    text = headerTitle,
-                    maxLines = 1,
-                    style = TextStyle(
-                        color = ColorProvider(palette.textPrimary),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
-                    ),
-                    modifier = GlanceModifier.defaultWeight()
-                )
-                if (!config.viewMode.isCalendar) {
-                    Spacer(modifier = GlanceModifier.width(6.dp))
+            if (weekOverview) {
+                WeekNavigation(context, palette, GlanceModifier.defaultWeight(), actionStartActivity(openListIntent), headerTitle)
+            }
+            if (!weekOverview || size.width >= 390.dp) {
+                Row(
+                    modifier = (if (weekOverview) GlanceModifier.width(84.dp) else GlanceModifier.defaultWeight())
+                        .clickable(actionStartActivity(openListIntent)),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = GlanceModifier
+                            .size(7.dp)
+                            .background(palette.accent)
+                            .cornerRadius(4.dp)
+                    ) {}
+                    Spacer(modifier = GlanceModifier.width(8.dp))
                     Text(
-                        text = activeIncompleteCount.toString().padStart(2, '0'),
+                        text = headerTitle,
+                        maxLines = 1,
                         style = TextStyle(
-                            color = ColorProvider(palette.accent),
+                            color = ColorProvider(palette.textPrimary),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
-                        )
+                        ),
+                        modifier = GlanceModifier.defaultWeight()
                     )
+                    if (!config.viewMode.isCalendar) {
+                        Spacer(modifier = GlanceModifier.width(6.dp))
+                        Text(
+                            text = activeIncompleteCount.toString().padStart(2, '0'),
+                            style = TextStyle(
+                                color = ColorProvider(palette.accent),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        )
+                    }
                 }
-            }
 
-            Spacer(modifier = GlanceModifier.width(8.dp))
+                Spacer(modifier = GlanceModifier.width(8.dp))
+            }
 
             if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
                 Box(
@@ -301,7 +309,7 @@ internal fun ZeroTasksWidgetContent(
                         modifier = GlanceModifier.size(14.dp)
                     )
                 }
-                Spacer(modifier = GlanceModifier.width(6.dp))
+                Spacer(modifier = GlanceModifier.width(if (weekOverview) 0.dp else 6.dp))
             }
 
             Box(
@@ -339,7 +347,7 @@ internal fun ZeroTasksWidgetContent(
                     actionParametersOf(PARAM_COMPLETION to undoToken, PARAM_WORKSPACE to workspaceId))).padding(vertical = 10.dp))
         }
         if (config.viewMode.isCalendar) {
-            WidgetCalendarBody(context, config.viewMode, palette, destinationKey, tasks, workspaceId)
+            WidgetCalendarBody(context, config.viewMode, palette, destinationKey, tasks, workspaceId, undoToken != null)
         } else if (tasks.isEmpty()) {
             val emptyText = if (config.filterScope == WidgetFilterScope.TODAY) {
                 context.getString(R.string.widget_today_empty)
