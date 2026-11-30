@@ -671,16 +671,19 @@ fun AntiMisclickTaskCard(
 @Composable
 private fun TaskCardTitle(task: TaskItem, modifier: Modifier = Modifier) {
     val colors = ZeroTheme.colors
-    Text(
-        text = task.title,
-        style = MaterialTheme.typography.bodyLarge.copy(
-            textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None
-        ),
-        color = if (task.isCompleted) colors.textMuted else colors.textPrimary,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier
-    )
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        TaskSharingMark(task.id)
+        Text(
+            text = task.title,
+            style = MaterialTheme.typography.bodyLarge.copy(
+                textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None
+            ),
+            color = if (task.isCompleted) colors.textMuted else colors.textPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+    }
 }
 
 @Composable

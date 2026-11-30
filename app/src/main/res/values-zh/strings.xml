@@ -916,4 +916,5 @@
     <string name="cloud_add_person">邀请协作者</string>
     <string name="cloud_load_sharing_error">无法读取共享权限，请检查网络后重试。</string>
     <string name="cloud_refresh_access">刷新权限</string>
+    <string name="task_shared">已共享任务</string>
 </resources>

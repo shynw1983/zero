@@ -10,7 +10,7 @@ set local role authenticated;
 do $$
 declare a uuid:='85be6f49-037d-47f9-a215-000000000001'; b uuid:='85be6f49-037d-47f9-a215-000000000002'; c uuid:='85be6f49-037d-47f9-a215-000000000003';
   invite uuid; old_token uuid; member uuid; child_member uuid; owner_grant uuid; parent_project uuid; child_project uuid; list jsonb; rows jsonb;
-  baseline jsonb; patch jsonb; item jsonb;
+  marks jsonb; baseline jsonb; patch jsonb; item jsonb;
 begin
   perform set_config('request.jwt.claim.sub',a::text,true);
   perform public.zero_sync('[{"kind":"tasks","id":"big","after":{"id":"big","title":"Parent"}},
@@ -21,6 +21,8 @@ begin
   list:=public.zero_task_sharing('leaf');
   if list->'entries'->0->>'source'<>'big' or list->'entries'->0->>'sourceTitle'<>'Parent'
     or list->'entries'->0->>'pending'<>'true' then raise exception 'pending inherited'; end if;
+  marks:=public.zero_sync('[]','{"_sharing":""}');
+  if marks->'sharedTaskIds' is distinct from '[]'::jsonb then raise exception 'pending shown as shared'; end if;
   old_token:=(list->'entries'->0->>'handle')::uuid;
   begin perform public.zero_remove_task_access('leaf',old_token,true); raise exception 'wrong root'; exception when others then if sqlerrm<>'zero_scope' then raise; end if; end;
   list:=public.zero_remove_task_access('big',old_token,true);
@@ -33,6 +35,7 @@ begin
   invite:=(public.zero_task_sharing('big')->'entries'->0->>'handle')::uuid;
   perform set_config('request.jwt.claim.sub',b::text,true);
   parent_project:=public.zero_join(invite);
+  if public.zero_sync('[]','{"_sharing":""}')->'sharedTaskIds' is distinct from '["big","leaf"]'::jsonb then raise exception 'member badges'; end if;
   list:=public.zero_task_sharing('leaf');
   if list->>'owner'<>'zero-manage-a' or list->>'canManage'<>'false' or list->'entries'<>'[]' then raise exception 'member roster visibility'; end if;
   perform set_config('request.jwt.claim.sub',a::text,true);
@@ -51,10 +54,15 @@ begin
   perform set_config('request.jwt.claim.sub',a::text,true);
   list:=public.zero_task_sharing('leaf');
   if jsonb_array_length(list->'entries')<>2 then raise exception 'overlapping grants'; end if;
+  marks:=public.zero_sync('[]',marks->'versions');
+  if marks->'sharedTaskIds' is distinct from '["big","leaf"]'::jsonb then raise exception 'owner badges'; end if;
+  if public.zero_sync('[]',marks->'versions') ? 'sharedTaskIds' then raise exception 'unchanged badges retransmitted'; end if;
   child_member:=(list->'entries'->0->>'handle')::uuid;
   perform public.zero_remove_task_access('leaf',member,false);
   if jsonb_array_length(public.zero_task_sharing('leaf')->'entries')<>2 then raise exception 'inherited revoked from child'; end if;
   perform public.zero_remove_task_access('big',member,false);
+  marks:=public.zero_sync('[]',marks->'versions');
+  if marks->'sharedTaskIds' is distinct from '["leaf"]'::jsonb then raise exception 'overlap badge lost'; end if;
   perform set_config('request.jwt.claim.sub',b::text,true);
   select r into item from jsonb_array_elements(baseline->'rows') r where r->>'id'='leaf';
   -- Older clients may still label the edit with the now-revoked parent grant.
@@ -65,6 +73,7 @@ begin
     or baseline->'rows'->0->>'project'<>child_project::text then raise exception 'overlap sync'; end if;
   perform set_config('request.jwt.claim.sub',a::text,true);
   perform public.zero_remove_task_access('leaf',child_member,false);
+  if public.zero_sync('[]',marks->'versions')->'sharedTaskIds' is distinct from '[]'::jsonb then raise exception 'revoked badge retained'; end if;
   perform set_config('request.jwt.claim.sub',b::text,true);
   begin perform public.zero_join(invite); raise exception 'accepted link restored access'; exception when others then if sqlerrm<>'zero_invitation' then raise; end if; end;
   item:=baseline->'rows'->0;

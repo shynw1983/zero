@@ -30,6 +30,7 @@ const paths={
   plus:'<path d="M12 5v14M5 12h14"/>',check:'<path d="m4 12 5 5L20 6"/>',
   search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
   gear:'<path d="m9 3 1-1h4l1 3 3-.3 2 3-1.5 2.5.5 2.8 2 2-2 3.6-3-.2-2 2H10l-1.7-2.4-3 .1-2-3L5 13l-.4-3.2-1.5-2L5 4.5l3 .5Z"/><circle cx="12" cy="11.8" r="3.1"/>',
+  people:'<circle cx="9" cy="8" r="3"/><path d="M3 19v-1c0-3 3-4.5 6-4.5s6 1.5 6 4.5v1H3Zm13-14a3 3 0 0 1 0 6m1 2.5c2.5.3 4 1.8 4 4.5v1h-3"/>',
   clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>',
   triage:'<path d="m3 8 9-5 9 5-9 5Zm0 4 9 5 9-5M3 16l9 5 9-5"/>',
   menu:'<path d="M3 6h18M3 12h18M3 18h18"/>',close:'<path d="m5 5 14 14M5 19 19 5"/>',

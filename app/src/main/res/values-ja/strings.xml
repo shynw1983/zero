@@ -916,4 +916,5 @@
     <string name="cloud_add_person">ユーザーを招待</string>
     <string name="cloud_load_sharing_error">共有情報を取得できません。接続を確認して再試行してください。</string>
     <string name="cloud_refresh_access">共有情報を更新</string>
+    <string name="task_shared">共有中のタスク</string>
 </resources>

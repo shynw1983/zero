@@ -916,4 +916,5 @@
     <string name="cloud_add_person">Invite someone</string>
     <string name="cloud_load_sharing_error">Could not load sharing details. Check your connection and try again.</string>
     <string name="cloud_refresh_access">Refresh access</string>
+    <string name="task_shared">Shared task</string>
 </resources>

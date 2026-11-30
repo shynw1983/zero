@@ -29,6 +29,7 @@ import com.zero.todo.core.common.ZeroDateFormatter
 import com.zero.todo.core.designsystem.ZeroAccent
 import com.zero.todo.core.designsystem.ZeroTheme
 import com.zero.todo.domain.model.TaskItem
+import com.zero.todo.feature.tasklist.LocalSharedTaskIds
 import com.zero.todo.feature.tasklist.TaskCardTitleWithProjectMonth
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -165,14 +166,21 @@ class TaskPlanRowTest {
         val project = TaskItem(id = "project", title = "福岡新店の開店準備", projectStartMonth = YearMonth.of(2027, 1))
         var edits = 0
         withRow(width, fontScale, darkTheme = belowTitle, content = {
-            TaskCardTitleWithProjectMonth(project, checkNotNull(project.rootProjectStartMonth), enabled = true) {
-                edits++
+            CompositionLocalProvider(LocalSharedTaskIds provides setOf(project.id)) {
+                TaskCardTitleWithProjectMonth(project, checkNotNull(project.rootProjectStartMonth), enabled = true) {
+                    edits++
+                }
             }
         }) { activity, semantics ->
             val nodes = semantics.getAllSemanticsNodes(mergingEnabled = false)
             val title = nodes.single {
                 it.config.getOrNull(SemanticsProperties.Text)?.any { label -> label.text == project.title } == true
             }.boundsInRoot
+            val people = nodes.single {
+                it.config.getOrNull(SemanticsProperties.ContentDescription) == listOf(activity.getString(R.string.task_shared))
+            }
+            assertTrue(people.boundsInRoot.width >= 16f)
+            assertTrue(people.boundsInRoot.right <= title.left)
             val badge = nodes.single {
                 it.config.getOrNull(SemanticsProperties.ContentDescription) ==
                     listOf(activity.getString(R.string.project_month_value, "2027/01"))

@@ -56,6 +56,14 @@ class CloudAccountRepository internal constructor(
     val identity = _identity.asStateFlow()
     private val _invitations = MutableStateFlow<List<PendingTaskInvitation>>(emptyList())
     val invitations = _invitations.asStateFlow()
+    private val _sharedTaskIds = MutableStateFlow<Set<String>>(emptySet())
+    val sharedTaskIds = _sharedTaskIds.asStateFlow()
+
+    private fun sharedIds(cache: JSONObject?): Set<String> {
+        val ids = cache?.optJSONArray("ids") ?: return emptySet()
+        return (0 until ids.length()).mapTo(mutableSetOf()) { ids.getString(it) }
+    }
+    private suspend fun sharingCache(id: String) = dao.get("sharing-$id")?.let(::JSONObject)
     private suspend fun <T> serialized(block: suspend () -> T): T = withContext(Dispatchers.IO) { lock.withLock { block() } }
 
     // Alternating slots let the Room transaction commit the file pointer with the workspace.
@@ -75,6 +83,7 @@ class CloudAccountRepository internal constructor(
     private suspend fun workspace() = JSONObject(backup.exportJson()).apply { remove("exportedAt") }
     suspend fun load() = serialized {
         val email = dao.get("email").takeIf { dao.get("session") != null }
+        _sharedTaskIds.value = sharedIds(if (email != null) dao.get("account")?.let { sharingCache(it) } else null)
         _identity.value = AccountIdentity(true, email, email?.let { dao.get("nickname") })
     }
     private fun nicknameOf(profile: JSONObject) = if (profile.isNull("nickname")) null else profile.getString("nickname")
@@ -122,6 +131,7 @@ class CloudAccountRepository internal constructor(
             dao.put(CloudState("session",seal(auth.toString())))
         }
         _invitations.value = emptyList()
+        _sharedTaskIds.value = sharedIds(sharingCache(auth.getString("id")))
         _identity.value = AccountIdentity(true, auth.getString("email"), nickname)
         _workspaceChanges.value++
         com.zero.todo.widget.ZeroWidgetUpdater.refreshAll(context)
@@ -144,21 +154,32 @@ class CloudAccountRepository internal constructor(
         val id = dao.registeredAccount() ?: return
         val baseline = readFile("base-$id")
         val local = workspace()
+        val known = if (reset) JSONObject() else baseline?.optJSONObject("versions") ?: JSONObject()
+        known.put("_sharing", if (reset) "" else sharingCache(id)?.optString("stamp").orEmpty())
         val result = rpc("sync", JSONObject()
             .put("changes", if (reset) JSONArray() else changesSince(local,baseline))
-            .put("known", if (reset) JSONObject() else baseline?.getJSONObject("versions") ?: JSONObject())) as JSONObject
+            .put("known", known)) as JSONObject
         _invitations.value = result.optJSONArray("invitations")?.objects().orEmpty().map {
             PendingTaskInvitation(it.getString("token"), it.getString("title"), it.getString("sender"))
         }
         result.remove("invitations")
-        val rows = result.optJSONArray("rows") ?: return
-        db.withTransaction {
-            // UI and widget edits made while the request was in flight must survive.
-            check(changesSince(workspace(),JSONObject().put("rows",JSONArray()).put("local",local)).length()==0) { "cloud_retry" }
-            backup.importJson(materialize(rows).toString(),saveRestorePoint=reset)
-            writeFile("base-$id", result.put("local",workspace()))
+        val rows = result.optJSONArray("rows")
+        val shared = result.optJSONArray("sharedTaskIds")?.let {
+            JSONObject().put("ids", it).put("stamp", result.getJSONObject("versions").getString("_sharing"))
         }
-        _workspaceChanges.value++
+        if (rows == null && shared == null) return
+        result.remove("sharedTaskIds")
+        db.withTransaction {
+            if (rows != null) {
+                // UI and widget edits made while the request was in flight must survive.
+                check(changesSince(workspace(),JSONObject().put("rows",JSONArray()).put("local",local)).length()==0) { "cloud_retry" }
+                backup.importJson(materialize(rows).toString(),saveRestorePoint=reset)
+                writeFile("base-$id", result.put("local",workspace()))
+            }
+            if (shared != null) dao.put(CloudState("sharing-$id", shared.toString()))
+        }
+        if (shared != null) _sharedTaskIds.value = sharedIds(shared)
+        if (rows != null) _workspaceChanges.value++
     }
     suspend fun copyGuest() = serialized {
         check(dao.registeredAccount() != null)
@@ -186,7 +207,11 @@ class CloudAccountRepository internal constructor(
     suspend fun removeAccess(task: String, entry: SharingEntry): TaskSharing = serialized {
         require(entry.source == task)
         (rpc("remove_task_access", JSONObject().put("task_id", task).put("handle", entry.handle)
-            .put("pending", entry.pending)) as JSONObject).taskSharing()
+            .put("pending", entry.pending)) as JSONObject).taskSharing().also {
+                if (!entry.pending) try { syncLocked() }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) { /* Foreground sync retries the committed removal. */ }
+            }
     }
     suspend fun findRecipient(lookup: String): RecipientProfile = serialized {
         val person = rpc("find_recipient", JSONObject().put("lookup", lookup.trim())) as JSONObject
@@ -215,6 +240,7 @@ class CloudAccountRepository internal constructor(
                 listOf("account", "email", "session", "nickname").forEach { dao.remove(it) }
             }
             _invitations.value = emptyList()
+            _sharedTaskIds.value = emptySet()
             _identity.value = AccountIdentity(loaded = true)
             _workspaceChanges.value++
             com.zero.todo.widget.ZeroWidgetUpdater.refreshAll(context)

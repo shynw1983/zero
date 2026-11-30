@@ -32,8 +32,19 @@ export function sidebar(db,u) {
   ${sideTree(db,'folders',u)}${sideTree(db,'tags',u)}</div>
   <footer class="sidefoot"><small>${tr('section_folders')} <b>${tally(named(db.folders).length)}</b></small>${navLink('trash',tr('nav_trash'),'trash',db.tasks.filter(t=>t.isDeleted).length||null,u)}</footer></aside>`;
 }
+function taskButton(task,u,cls) {
+  const shared=u.sharedTaskIds?.has(task.id);
+  const label=shared?esc(tr('task_shared')):'';
+  return btn('task',task.title,{id:task.id,cls,art:shared?'people':'',
+    attr:shared?`aria-description="${label}" title="${label}"`:''});
+}
+function sharingMark(task,u) {
+  if(!u.sharedTaskIds?.has(task.id))return '';
+  const label=esc(tr('task_shared'));
+  return `<span class="task-sharing-mark" role="img" aria-label="${label}" title="${label}">${icon('people')}</span>`;
+}
 export function taskRow(t,db,u,{grip=false,indent=0}={}) {
-  const edit=btn('task',t.title,{id:t.id,cls:'rowtitle'});
+  const edit=taskButton(t,u,'rowtitle');
   const dateLabel=stamp=>fmtDate(stamp,{weekday:'short',month:'numeric',day:'numeric'});
   const meta=[!t.parentTaskId && t.projectStartMonth,t.plannedDate && tr('quick_plan_date',dateLabel(t.plannedDate+'T12:00')),
     t.dueDate!=null && tr('quick_deadline_date',dateLabel(t.dueDate)),t.priority<4&&priority(t.priority)].filter(Boolean).join(' · ');
@@ -93,7 +104,7 @@ export function calendarView(db,u) {
       }
       if(dueHere(task)&&!task.isAllDay){const d=new Date(task.dueDate);if(d.getHours()===hour){const m=hour*60+d.getMinutes();entries.push([m,task,clockTime(m),tr('calendar_deadline_marker')]);}}
     }
-    const lines=entries.sort((a,b)=>a[0]-b[0]).map(([,task,label,kind])=>`<button type="button" class="cal-entry" data-action="task" data-id="${esc(task.id)}"><small>${esc(kind+' · '+label)}</small>${esc(task.title)}</button>`).join('');
+    const lines=entries.sort((a,b)=>a[0]-b[0]).map(([,task,label,kind])=>`<button type="button" class="cal-entry" data-action="task" data-id="${esc(task.id)}"><small>${esc(kind+' · '+label)}</small><span class="cal-entry-title">${sharingMark(task,u)}${esc(task.title)}</span></button>`).join('');
     return `<div class="timeslot">${btn('schedule',time,{id:time,attr:`title="${esc(tr('calendar_plan_slot',time))}"`})}<div>${lines}</div></div>`;
   }).join('');
   return header+`<div class="listcontent cal-content">${grid}<section class="cal-agenda"><header><h2>${esc(mode==='day'?tr('cal_all_day_header'):fmtDate(date,{weekday:'short',month:'short',day:'numeric'}))}</h2>
@@ -123,7 +134,7 @@ function matrixView(rows,u) {
     const tasks=rows.filter(t=>t.priority===n&&!t.isCompleted);
     return `<section data-level="${n}" class="matrix-group"><header>${btn('quadrant',tr('matrix_q'+n+'_title')+' · '+tasks.length,{id:String(n),attr:`aria-expanded="${!u.collapsedQuadrants?.has(n)}"`})}
       ${btn('prioritycapture',tr('shortcut_quick_input'),{art:'plus',only:true,id:String(n)})}</header>
-      <div class="matrix-tasks ${u.collapsedQuadrants?.has(n)?'folded':''}">${tasks.map(t=>btn('task',t.title,{id:t.id,cls:t.id===u.selected?'selected':''})).join('')}</div></section>`;
+      <div class="matrix-tasks ${u.collapsedQuadrants?.has(n)?'folded':''}">${tasks.map(t=>taskButton(t,u,t.id===u.selected?'selected':'')).join('')}</div></section>`;
   }).join('')}</div>`;
 }
 function listBody(rows,db,u) {
@@ -187,6 +198,7 @@ export function detail(db,t,u) {
   <div class="detailbody">
   ${parent?btn('task',tr('task_parent_link',parent.title),{id:parent.id,cls:'parentlink'}):''}
   <div class="detailheading">
+    ${sharingMark(t,u)}
     ${input('title',t.title,'text',`class="detailtitle" aria-label="${esc(tr('web_title'))}" required maxlength="4096"`)}
     <label class="prioritypick" data-priority="${Number(t.priority)}">
       ${icon('flag')}<span>${esc(t.priority===4?tr('detail_priority'):priority(t.priority))}</span>

@@ -115,6 +115,10 @@ button.primary {color:var(--on-accent);background:var(--accent);border-color:var
 .taskrow.selected {border-color:var(--accent);background:var(--elevated)}
 .taskbody {min-width:0;flex:1;display:flex;flex-direction:column;justify-content:center;padding:5px 0}
 .rowtitle {display:block;text-align:start;background:transparent;border:0;width:100%;padding:2px 3px;min-height:36px;overflow-wrap:anywhere;font:var(--type-bodyLarge)}
+.rowtitle[aria-description] {display:flex;align-items:center;justify-content:flex-start;gap:4px}
+[data-action="task"][aria-description] > .icon,.task-sharing-mark .icon {width:16px;height:16px;flex:none;color:var(--secondary)}
+.task-sharing-mark {display:inline-flex;flex:none}
+.cal-entry-title {display:flex;align-items:center;gap:4px}
 .taskbody small {padding-left:3px;color:var(--accent);font:var(--type-dateCompact)}
 .taskrow.done .rowtitle {text-decoration:line-through;color:var(--muted)}
 .taskrow .check {position:relative;align-self:stretch;width:var(--complete-target);height:auto;border:0}

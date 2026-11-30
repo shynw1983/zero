@@ -91,6 +91,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.zero.todo.R
+import com.zero.todo.feature.tasklist.TaskSharingMark
 import com.zero.todo.core.common.RecurrenceRule
 import com.zero.todo.core.common.ZeroDateFormatter
 import com.zero.todo.core.notification.ZeroNotificationHelper
@@ -604,6 +605,7 @@ fun TaskDetailPane(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                TaskSharingMark(task.id)
                 BasicTextField(
                     value = titleDraft,
                     onValueChange = { updated ->
@@ -1008,6 +1010,7 @@ fun TaskDetailPane(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            TaskSharingMark(sub.id)
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = sub.title,

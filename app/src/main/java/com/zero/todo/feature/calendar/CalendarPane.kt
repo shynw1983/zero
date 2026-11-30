@@ -62,6 +62,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.zero.todo.R
+import com.zero.todo.feature.tasklist.TaskSharingMark
 import com.zero.todo.core.common.ZeroDateFormatter
 import com.zero.todo.core.designsystem.ZeroCardShape
 import com.zero.todo.core.designsystem.ZeroMotion
@@ -930,6 +931,7 @@ private fun TimedTaskRow(
             Text(text = kindLabel, style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
             Text(text = timeText, style = ZeroTheme.tabularTypography.dateCompact, color = colors.accent)
         }
+        TaskSharingMark(task.id)
         Text(
             text = task.title,
             style = MaterialTheme.typography.bodyMedium,

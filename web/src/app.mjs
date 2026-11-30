@@ -34,6 +34,7 @@ let removeMap,registration,applyingUpdate=false;
 function render() {
   removeMap?.(); removeMap=null;
   design();
+  u.sharedTaskIds=new Set(state.cloud?.sharedTaskIds??[]);
   const db=state.backup,isNow=u.page==='now',selected=db.tasks.find(t=>t.id===u.selected);
   const theme=state.prefs.execution, globalPalette=document.documentElement.dataset.theme;
   const palette=isNow && theme!=='atlas'?'dark':isNow && u.atlasDark!=null?(u.atlasDark?'dark':'light'):globalPalette;
@@ -292,7 +293,9 @@ async function synchronize(reset=false) {
     const identity=account.session()?.id;
     if(!identity)return;
     const local=await read();
-    const response=await account.rpc('sync',{changes:reset?[]:changesSince(local.backup,local.cloud),known:reset?{}:local.cloud?.versions??{}});
+    const known=reset?{}:{...local.cloud?.versions};
+    known._sharing??='';
+    const response=await account.rpc('sync',{changes:reset?[]:changesSince(local.backup,local.cloud),known});
     if(identity!==account.session()?.id)return;
     refreshInvitations(response.invitations??[]);
     if(response.rows) {
@@ -302,12 +305,20 @@ async function synchronize(reset=false) {
       const staleEditor=vanished.has(u.selected) || vanished.has(modalId);
       const next=await save(local.revision,s=>{
         if(vanished.has(s.timer?.taskId))s.timer=null;
-        s.backup=remote;s.cloud={rows:response.rows,versions:response.versions,local:structuredClone(remote)};
+        s.backup=remote;s.cloud={rows:response.rows,versions:response.versions,local:structuredClone(remote),
+          sharedTaskIds:response.sharedTaskIds??[]};
       },{checkpoint:reset});
       state=next;undo=null;broadcast?.postMessage(next.revision);
       if(vanished.has(modalId) || (staleEditor && modal.open))closeModal();
       if(vanished.has(u.selected))u.selected=null;
       if(staleEditor || !document.querySelector('form[data-dirty]'))render();
+    } else if(response.sharedTaskIds && local.cloud) {
+      const next=await save(local.revision,s=>{
+        s.cloud.versions=response.versions;
+        s.cloud.sharedTaskIds=response.sharedTaskIds;
+      },{checkpoint:false});
+      state=next;broadcast?.postMessage(next.revision);
+      if(!document.querySelector('form[data-dirty]'))render();
     }
     cloudStatus='cloud_synced';
     refreshAccountStatus();
@@ -364,6 +375,7 @@ async function showSharing(taskId,mutation,feedback='') {
     if(!mutation && !state.cloud?.rows?.some(r=>r.kind==='tasks'&&r.id===taskId))await synchronize();
     if(epoch!==screen)return;
     const access=mutation?await account.rpc('remove_task_access',mutation):await account.rpc('task_sharing',{task_id:taskId});
+    if(mutation && !mutation.pending)scheduleSync();
     if(epoch!==screen)return;
     sharingAccess=access;
     const back=sharingOrigin && sharingOrigin!==taskId?btn('sourceAccess',tr('cd_back_to_list'),{id:sharingOrigin}):'';

@@ -50,6 +50,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.zero.todo.feature.settings.AccountViewModel
+import com.zero.todo.feature.settings.ForegroundAccountSync
+import com.zero.todo.feature.tasklist.LocalSharedTaskIds
 import com.zero.todo.core.designsystem.ZeroTheme
 import com.zero.todo.domain.model.AppLanguage
 import com.zero.todo.domain.model.ExecuteTheme
@@ -75,7 +78,11 @@ fun ZeroAppRoot(
     onCaptureHandled: () -> Unit = {},
     viewModel: MainViewModel = hiltViewModel()
 ) {
-    if (com.zero.todo.BuildConfig.SUPABASE_URL.isNotEmpty()) com.zero.todo.feature.settings.ForegroundAccountSync(viewModel::refreshAccountWorkspace)
+    val sharedTaskIds = if (com.zero.todo.BuildConfig.SUPABASE_URL.isNotEmpty()) {
+        val accountVm: AccountViewModel = hiltViewModel()
+        ForegroundAccountSync(viewModel::refreshAccountWorkspace, accountVm)
+        accountVm.account.sharedTaskIds.collectAsStateWithLifecycle().value
+    } else emptySet()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val executeUiState by viewModel.executeUiState.collectAsStateWithLifecycle()
     val taskParentPicker by viewModel.taskParentPicker.collectAsStateWithLifecycle()
@@ -356,6 +363,7 @@ fun ZeroAppRoot(
     }
 
     CompositionLocalProvider(
+        LocalSharedTaskIds provides sharedTaskIds,
         LocalConfiguration provides localizedConfig,
         LocalContext provides localizedContext
     ) {

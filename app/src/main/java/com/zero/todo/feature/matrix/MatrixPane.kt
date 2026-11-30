@@ -42,6 +42,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.zero.todo.R
+import com.zero.todo.feature.tasklist.TaskSharingMark
 import com.zero.todo.core.designsystem.ZeroCardShape
 import com.zero.todo.core.designsystem.ZeroPriorityBadge
 import com.zero.todo.core.designsystem.ZeroSmallShape
@@ -150,11 +151,17 @@ fun MatrixPane(
                             }
                         }
                         if (priority.name !in collapsed) items(tasks, key = TaskItem::id) { task ->
-                            Text(task.title, modifier = Modifier.fillMaxWidth()
+                            Row(modifier = Modifier.fillMaxWidth()
                                 .background(if (selectedTaskId == task.id) colors.accentSubtle else colors.surface)
                                 .combinedClickable(onClick = { onSelectTask(task) },
                                     onLongClick = onOpenTaskActions?.let { open -> { open(task) } })
-                                .padding(horizontal = 12.dp, vertical = 14.dp), color = colors.textPrimary)
+                                .padding(horizontal = 12.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                TaskSharingMark(task.id)
+                                Text(task.title, color = colors.textPrimary)
+                            }
                         }
                     }
                 }
@@ -341,8 +348,10 @@ private fun QuadrantCard(
                             )
                             .heightIn(min = ZeroDimens.ToolbarControl)
                             .padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
+                        TaskSharingMark(task.id)
                         Text(
                             text = task.title,
                             style = MaterialTheme.typography.bodySmall,

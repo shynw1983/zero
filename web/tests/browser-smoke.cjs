@@ -377,8 +377,15 @@ async function checkTaskSharing(browser, mobile) {
         joins.push(req.postDataJSON());
         return route.fulfill({json:'test-project'});
       }
-      return route.fulfill({json:{rows:joins.length?[...rows,{kind:'tasks',id:incomingTask.id,body:incomingTask}]:rows,
-        versions:{owner:1}, invitations:joins.length?[]:[offered]}});
+      const known=req.postDataJSON().known??{};
+      const parentShared=grants.some(g=>!g.pending && g.source===tasks[1].id);
+      const childShared=parentShared || grants.some(g=>!g.pending && g.source===tasks[2].id);
+      const sharedTaskIds=[parentShared && tasks[1].id,childShared && tasks[2].id,joins.length && incomingTask.id].filter(Boolean);
+      const versions={owner:1+joins.length,_sharing:sharedTaskIds.join(',')};
+      const snapshot={versions,invitations:joins.length?[]:[offered]};
+      if(known.owner!==versions.owner)snapshot.rows=joins.length?[...rows,{kind:'tasks',id:incomingTask.id,body:incomingTask}]:rows;
+      if(snapshot.rows || known._sharing!==versions._sharing)snapshot.sharedTaskIds=sharedTaskIds;
+      return route.fulfill({json:snapshot});
     });
     const page = await context.newPage();
     await page.goto(origin);
@@ -404,7 +411,13 @@ async function checkTaskSharing(browser, mobile) {
       await control(detail, 'rowoptions', task.id).click();
       await control(page.locator('dialog[open]'), 'shareTask', task.id).click();
     }
+    const marked=task=>page.locator(`.listpane [data-row="${task.id}"] .rowtitle[aria-description="Shared task"]`);
+    await marked(tasks[1]).waitFor();
+    await marked(tasks[2]).waitFor();
+    assert.equal(await marked(tasks[0]).count(),0);
     await fromDetail(tasks[1]);
+    await page.locator('.detailheading').getByRole('img',{name:'Shared task'}).waitFor();
+
     const dialog = page.getByRole('dialog');
     const form=dialog.locator('form[data-form=cloudInvite]');
     const email=form.locator('[name=recipient]');
@@ -477,6 +490,8 @@ async function checkTaskSharing(browser, mobile) {
     await dialog.locator('.access-panel').waitFor();
     assert.equal(await dialog.getByText('Mina',{exact:true}).count(),0);
     assert.deepEqual(removed,['pending','member']);
+    await marked(tasks[1]).waitFor({state:'detached'});
+    assert.equal(await marked(tasks[2]).count(),1);
   } finally { await context.close(); }
 }
 
