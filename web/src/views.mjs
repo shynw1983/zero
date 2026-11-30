@@ -43,11 +43,11 @@ function sharingMark(task,u) {
   const label=esc(tr('task_shared'));
   return `<span class="task-sharing-mark" role="img" aria-label="${label}" title="${label}">${icon('people')}</span>`;
 }
-export function taskRow(t,db,u,{grip=false,indent=0}={}) {
+export function taskRow(t,db,u,{grip=false,indent=0,folderPath}={}) {
   const edit=taskButton(t,u,'rowtitle');
   const dateLabel=stamp=>fmtDate(stamp,{weekday:'short',month:'numeric',day:'numeric'});
   const meta=[!t.parentTaskId && t.projectStartMonth,t.plannedDate && tr('quick_plan_date',dateLabel(t.plannedDate+'T12:00')),
-    t.dueDate!=null && tr('quick_deadline_date',dateLabel(t.dueDate)),t.priority<4&&priority(t.priority)].filter(Boolean).join(' · ');
+    t.dueDate!=null && tr('quick_deadline_date',dateLabel(t.dueDate)),t.priority<4&&priority(t.priority),folderPath && '/'+folderPath.replaceAll(' / ','/')].filter(Boolean).join(' · ');
   const choice=u.batch ? btn('choose',tr('list_select'),{id:t.id,only:true,art:u.chosen.has(t.id)?'check':'',cls:'check'}) :
     t.isDeleted ? btn('restore',tr('action_restore'),{id:t.id,art:'trash',only:true}) : btn('complete',tr(t.isCompleted?'cd_reopen_task':'cd_complete_task'),{id:t.id,art:t.isCompleted?'check':'',only:true,cls:'check'});
   return `<div class="taskrow ${t.isCompleted?'done':''} ${u.selected===t.id?'selected':''}" data-row="${esc(t.id)}" style="--depth:${Math.min(indent,4)}">
@@ -145,8 +145,9 @@ function listBody(rows,db,u) {
     if(!children.has(parent))children.set(parent,[]);
     children.get(parent).push(row);
   }
+  const folders = u.page==='all' ? new Map(pathsFor(db.folders)) : new Map();
   function branch(parent,depth) {
-    return (children.get(parent)??[]).map(t=>taskRow(t,db,u,{grip:u.sort==='manual',indent:depth})+branch(t.id,depth+1)).join('');
+    return (children.get(parent)??[]).map(t=>taskRow(t,db,u,{grip:u.sort==='manual',indent:depth,folderPath:folders.get(t.folderId)})+branch(t.id,depth+1)).join('');
   }
   return `<div class="taskcards">${branch(null,0)}</div>`;
 }

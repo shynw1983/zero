@@ -324,6 +324,50 @@ async function scenario(browser, engine, mobile) {
   }
 }
 
+async function checkProjectFolders(browser, mobile) {
+  const context = await browser.newContext(mobile ? devices['iPhone 13'] : {viewport:{width:1280,height:900}});
+  try {
+    await signedInFixture(context);
+    const page = await context.newPage();
+    await page.goto(origin);
+    await page.locator('.shell').waitFor();
+    await page.evaluate(async () => {
+      const asset = document.querySelector('script[type=module][src]').src;
+      const {read,save} = await import(new URL('./store.mjs',asset));
+      const {newTask} = await import(new URL('./model.mjs',asset));
+      const {revision} = await read();
+      await save(revision, state => {
+        state.backup.folders.push({id:'shop',name:'新店舗'});
+        state.backup.tasks.push(
+          newTask('新店舗プロジェクト',{id:'project',folderId:'shop',sortOrder:1}),
+          newTask('仕様確認',{id:'existing',parentTaskId:'project',sortOrder:2}),
+          newTask('物件申込み',{id:'moving',sortOrder:3}),
+          newTask('資料',{id:'leaf',parentTaskId:'moving',sortOrder:4}));
+      });
+    });
+    await page.reload();
+    await control(page,'nav','all').click();
+    const row = id => page.locator('.taskcards [data-row="'+id+'"]');
+    await row('existing').getByText('/新店舗',{exact:true}).waitFor();
+    assert.equal(await row('moving').getByText('/新店舗').count(),0);
+
+    const handle = await row('moving').locator('[data-task-grip]').boundingBox();
+    const target = await row('existing').boundingBox();
+    const x = handle.x + handle.width/2;
+    await page.mouse.move(x,handle.y + handle.height/2);
+    await page.mouse.down();
+    await page.mouse.move(x,target.y + target.height/3,{steps:12});
+    await page.mouse.up();
+    await row('moving').getByText('/新店舗',{exact:true}).waitFor();
+    await row('leaf').getByText('/新店舗',{exact:true}).waitFor();
+    await storedTask(page,'物件申込み',{folderId:'shop',parentTaskId:'project'});
+    await control(page,'undo').click();
+    await storedTask(page,'物件申込み',{folderId:null,parentTaskId:null});
+    await storedTask(page,'資料',{folderId:null,parentTaskId:'moving'});
+    console.log('Verified project folders, dragging and undo on '+(mobile?'phone':'desktop'));
+  } finally { await context.close(); }
+}
+
 async function checkTaskSharing(browser, mobile) {
   const { newTask } = await import('../src/model.mjs');
   const tasks = [newTask('Private'), newTask('Team project'), newTask('Project child')];
@@ -501,6 +545,7 @@ async function main() {
     const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });
     try {
       await checkEntry(browser,false);
+      await checkProjectFolders(browser, false);
       await checkTaskSharing(browser, false);
       await scenario(browser, 'chromium', false);
       await scenario(browser, 'chromium', true);
@@ -510,6 +555,7 @@ async function main() {
     const browser = await webkit.launch();
     try {
       await checkEntry(browser,true);
+      await checkProjectFolders(browser, true);
       await checkTaskSharing(browser, true);
       await scenario(browser, 'webkit', true);
     } finally { await browser.close(); }

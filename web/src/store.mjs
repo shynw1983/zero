@@ -1,4 +1,4 @@
-import {emptyBackup} from './model.mjs';
+import {emptyBackup,repairLegacySubtaskFolders} from './model.mjs';
 const defaults = () => ({backup:emptyBackup(),prefs:{language:'system',theme:'dark',accent:'slate',execution:'monolith',capacity:240},timer:null,revision:0});
 const connect = () => new Promise((resolve,reject)=>{
   const request=indexedDB.open('zero2do',1);
@@ -18,6 +18,24 @@ export async function read(key='workspace',guest=false) {
     req.onerror=()=>reject(req.error);
   });
 }
+export async function openWorkspace() {
+  const db = await (connection ??= connect());
+  const key = workspace;
+  return new Promise((resolve,reject) => {
+    const tx = db.transaction('local','readwrite'), store = tx.objectStore('local');
+    const get = store.get(key);
+    let state;
+    get.onsuccess = () => {
+      state = get.result ?? defaults();
+      if (repairLegacySubtaskFolders(state)) {
+        state.revision++;
+        store.put(state,key);
+      }
+    };
+    tx.oncomplete = () => resolve(state);
+    tx.onabort = () => reject(tx.error);
+  });
+}
 // Validate the displayed revision inside the same IndexedDB transaction as the write.
 export async function save(expected,change,{checkpoint=false}={}) {
   const db=await (connection??=connect());
@@ -30,6 +48,7 @@ export async function save(expected,change,{checkpoint=false}={}) {
         if(next.revision!==expected) throw Error('web_conflict');
         if(checkpoint) store.put(next.backup,workspace==='workspace'?'recovery':workspace+':recovery');
         change(next);
+        repairLegacySubtaskFolders(next);
         next.revision++;
         store.put(next,workspace);
       } catch(err) {reason=err; tx.abort();}

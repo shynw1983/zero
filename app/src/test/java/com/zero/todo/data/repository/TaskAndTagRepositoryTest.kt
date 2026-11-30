@@ -288,9 +288,11 @@ class TaskAndTagRepositoryTest {
         assertFalse(taskRepository.moveTaskUnderParent(parent.id, child.id))
         val nested = taskRepository.getTaskById(task.id)!!
 
-        assertEquals(before.copy(parentTaskId = parent.id, sortOrder = nested.sortOrder, updatedAt = nested.updatedAt), nested)
+        assertEquals(before.copy(folderId = null, parentTaskId = parent.id, sortOrder = nested.sortOrder, updatedAt = nested.updatedAt), nested)
         assertEquals(task.id, taskRepository.getTaskById(child.id)?.parentTaskId)
-        assertEquals(folder.id, taskRepository.promoteSubtaskToTopLevel(task.id)?.folderId)
+        assertNull(nested.folderId)
+        assertNull(taskRepository.getTaskById(child.id)!!.folderId)
+        assertNull(taskRepository.promoteSubtaskToTopLevel(task.id)!!.folderId)
         assertEquals(task.id, taskRepository.getTaskById(child.id)?.parentTaskId)
     }
 
@@ -311,6 +313,58 @@ class TaskAndTagRepositoryTest {
         assertNull(taskRepository.getTaskById(third.id)?.parentTaskId)
         assertEquals(third.sortOrder, taskRepository.getTaskById(third.id)?.sortOrder)
         assertEquals(listOf(second.id), taskRepository.getDescendantSubtasksSnapshot(first.id).map { it.id })
+    }
+
+    @Test
+    fun `nesting files the whole branch and undo restores each folder including Inbox`() = runTest {
+        val shop = folderRepository.createFolder("新店舗")
+        val other = folderRepository.createFolder("Other")
+        val project = taskRepository.createTask("福岡麻辣湯新店舗", folderId = shop.id)
+        val moving = taskRepository.createTask("物件申込み")
+        val child = taskRepository.createTask("資料", parentTaskId = moving.id)
+        val leaf = taskRepository.createTask("Review", parentTaskId = child.id)
+        taskRepository.moveTaskToFolder(leaf.id, other.id)
+        val change = taskRepository.placeTaskInList(moving.id, project.id)!!
+        assertEquals(shop.id, taskRepository.getTaskById(moving.id)!!.folderId)
+        assertEquals(listOf(shop.id, shop.id), taskRepository.getDescendantSubtasksSnapshot(moving.id).map { it.folderId })
+        assertTrue(taskRepository.undoTaskPlacement(change))
+        assertNull(taskRepository.getTaskById(moving.id)!!.parentTaskId)
+        assertNull(taskRepository.getTaskById(moving.id)!!.folderId)
+        assertNull(taskRepository.getTaskById(child.id)!!.folderId)
+        assertEquals(other.id, taskRepository.getTaskById(leaf.id)!!.folderId)
+
+        val again = taskRepository.placeTaskInList(moving.id, project.id)!!
+        taskRepository.moveTaskToFolder(leaf.id, other.id)
+        assertFalse(taskRepository.undoTaskPlacement(again))
+        assertEquals(project.id, taskRepository.getTaskById(moving.id)!!.parentTaskId)
+        assertEquals(other.id, taskRepository.getTaskById(leaf.id)!!.folderId)
+        taskRepository.outdentTask(moving.id)
+        assertEquals(shop.id, taskRepository.getTaskById(moving.id)!!.folderId)
+        assertNull(taskRepository.getTaskById(moving.id)!!.parentTaskId)
+    }
+
+    @Test
+    fun `legacy folder repair fills only gaps from the nearest filed ancestor`() = runTest {
+        val shop = folderRepository.createFolder("新店舗")
+        val other = folderRepository.createFolder("Archive")
+        val root = taskRepository.createTask("Project", folderId = shop.id)
+        val inherited = taskRepository.createTask("仕様確認", parentTaskId = root.id)
+        assertEquals(shop.id, inherited.folderId)
+        val gap = taskRepository.createTask("物件申込み", parentTaskId = root.id)
+        val nested = taskRepository.createTask("Nested", parentTaskId = gap.id)
+        val explicit = taskRepository.createTask("Explicit", parentTaskId = nested.id)
+        taskRepository.moveTaskToFolder(explicit.id, other.id)
+        val leaf = taskRepository.createTask("Leaf", parentTaskId = explicit.id)
+        val inbox = taskRepository.createTask("Inbox")
+        database.taskDao().updateFolderForTasks(listOf(gap.id, nested.id, leaf.id), null, 1L)
+
+        database.taskDao().fillMissingSubtaskFolders(2L)
+        assertEquals(listOf(shop.id, shop.id, other.id), listOf(gap, nested, leaf).map { taskRepository.getTaskById(it.id)!!.folderId })
+        assertEquals(other.id, taskRepository.getTaskById(explicit.id)!!.folderId)
+        assertEquals(inherited, taskRepository.getTaskById(inherited.id))
+        assertNull(taskRepository.getTaskById(inbox.id)!!.folderId)
+        database.taskDao().fillMissingSubtaskFolders(3L)
+        assertEquals(2L, taskRepository.getTaskById(gap.id)!!.updatedAt)
     }
 
     @Test

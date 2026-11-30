@@ -6,5 +6,6 @@ data class TaskPlacementChange(
     val taskId: String,
     val before: TaskPlacement,
     val after: TaskPlacement,
-    val rebalancedSiblings: Map<String, Pair<TaskPlacement, TaskPlacement>> = emptyMap()
+    val rebalancedSiblings: Map<String, Pair<TaskPlacement, TaskPlacement>> = emptyMap(),
+    val descendantFoldersBefore: Map<String, String?>? = null
 )

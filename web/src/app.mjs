@@ -3,7 +3,7 @@ import {dateKey,localDay,newTask,completeTask,nextDue,skipOccurrence,treeRows,ov
 import {installTaskGestures,moveTask} from './task-gestures.mjs';
 import {installTreeDrag,moveGroup} from './tree.mjs';
 import {mountAtlas} from './maps.mjs';
-import {read,save,selectWorkspace,readGuest} from './store.mjs';
+import {openWorkspace,read,save,selectWorkspace,readGuest} from './store.mjs';
 import * as account from './cloud-api.mjs';
 import {accountView,inboxButton,inboxList,sharingView} from './cloud-account.mjs';
 import {changesSince,materialize,inviteToken,protectSharedRestore} from './cloud-sync.mjs';
@@ -827,7 +827,7 @@ function haptic() {if(state?.prefs.haptics!=='off')navigator.vibrate?.(12);}
 const scrollingOrDragging=installTaskGestures({
   getState:()=>state,getUi:()=>u,perform:guarded(action),haptic,
   move:guarded(async(id,parent,before)=>{
-    await change(s=>{if(!moveTask(s.backup.tasks,id,parent,before))throw Error('web_conflict');},{undoKey:'undo_task_moved',undoName:bracketState(id).title});
+    await change(s=>{if(!moveTask(s.backup.tasks,id,parent,before,u.page!=='folder' && u.page!=='inbox'))throw Error('web_conflict');},{undoKey:'undo_task_moved',undoName:bracketState(id).title});
   })
 });
 let hold;
@@ -983,7 +983,7 @@ setInterval(clockUpdate,30000);
 language('system');
 try {
   selectWorkspace(account.session()?.id);
-  state=await read();
+  state=await openWorkspace();
   try{Object.assign(cfg,JSON.parse(sessionStorage.getItem(connectionKey())??'{}'));}catch{}
   render();
   registerOffline().catch(()=>{});

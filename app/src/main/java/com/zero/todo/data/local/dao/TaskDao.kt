@@ -12,6 +12,8 @@ import com.zero.todo.data.local.entity.TaskAttachmentEntity
 import com.zero.todo.data.local.entity.TaskWithTags
 import kotlinx.coroutines.flow.Flow
 
+data class TaskFolder(val id: String, val folderId: String?)
+
 @Dao
 interface TaskDao {
     @Query("SELECT jpeg FROM task_attachments WHERE taskId = :taskId")
@@ -267,6 +269,33 @@ interface TaskDao {
         """
     )
     suspend fun getDescendantTaskIds(rootTaskId: String): List<String>
+
+    @Query("""
+        WITH RECURSIVE children(id) AS (
+            SELECT id FROM tasks WHERE parentTaskId = :taskId AND isDeleted = 0
+            UNION
+            SELECT t.id FROM tasks t JOIN children c ON t.parentTaskId = c.id WHERE t.isDeleted = 0
+        )
+        SELECT id, folderId FROM tasks WHERE id IN (SELECT id FROM children)
+    """)
+    suspend fun getDescendantFolders(taskId: String): List<TaskFolder>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM tasks WHERE isDeleted = 0)")
+    suspend fun hasActiveTasks(): Boolean
+
+    @Query("""
+        WITH RECURSIVE inherited(id, folder) AS (
+            SELECT t.id, t.folderId FROM tasks t JOIN folders f ON f.id = t.folderId
+            WHERE t.isDeleted = 0 AND f.isDeleted = 0
+            UNION
+            SELECT t.id, p.folder FROM tasks t JOIN inherited p ON t.parentTaskId = p.id
+            WHERE t.isDeleted = 0 AND t.folderId IS NULL
+        )
+        UPDATE tasks SET folderId = (SELECT folder FROM inherited WHERE inherited.id = tasks.id),
+            updatedAt = :now
+        WHERE folderId IS NULL AND id IN (SELECT id FROM inherited)
+    """)
+    suspend fun fillMissingSubtaskFolders(now: Long)
 
     @Query(
         """

@@ -120,18 +120,18 @@ class TaskRepositoryImpl @Inject constructor(
         require(trimmedTitle.isNotEmpty()) { "Task title must not be blank" }
 
         return database.withTransaction {
-            if (folderId != null) {
-                requireNotNull(folderDao.getFolderById(folderId)) {
-                    "Target folder does not exist or is deleted: $folderId"
-                }
-            }
-            if (parentTaskId != null) {
+            val targetFolder = if (parentTaskId == null) folderId else {
                 requireNotNull(taskDao.getTaskById(parentTaskId)) {
                     "Parent task does not exist or is deleted: $parentTaskId"
+                }.folderId
+            }
+            if (targetFolder != null) {
+                requireNotNull(folderDao.getFolderById(targetFolder)) {
+                    "Target folder does not exist or is deleted: $targetFolder"
                 }
             }
             val now = System.currentTimeMillis()
-            val maxSortOrder = taskDao.getMaxSortOrder(folderId, parentTaskId)
+            val maxSortOrder = taskDao.getMaxSortOrder(targetFolder, parentTaskId)
             val sortOrder = if (maxSortOrder == null) {
                 FractionalIndex.first()
             } else {
@@ -139,7 +139,7 @@ class TaskRepositoryImpl @Inject constructor(
             }
             val entity = TaskEntity(
                 id = id,
-                folderId = folderId,
+                folderId = targetFolder,
                 parentTaskId = parentTaskId,
                 title = trimmedTitle,
                 description = description,
@@ -366,15 +366,12 @@ class TaskRepositoryImpl @Inject constructor(
         taskId: String,
         parentTaskId: String?,
         beforeTaskId: String?,
-        rootFolderId: String?,
         acrossFolders: Boolean
     ): TaskPlacementChange? = database.withTransaction {
         val task = taskDao.getTaskById(taskId) ?: return@withTransaction null
-        val keepFolder = parentTaskId != null || (acrossFolders && (task.parentTaskId == null || rootFolderId == null))
-        val folder = if (keepFolder) task.folderId else rootFolderId
-        if (folder != null && folderDao.getFolderById(folder) == null) return@withTransaction null
         if (!canAssignParent(taskId, parentTaskId)) return@withTransaction null
-
+        val nesting = parentTaskId != null && parentTaskId != task.parentTaskId
+        val folder = if (nesting) requireNotNull(taskDao.getTaskById(parentTaskId!!)).folderId else task.folderId
         val siblings = if (parentTaskId == null && acrossFolders) taskDao.getRootTasksInManualOrder()
         else taskDao.getSiblingTasks(folder, parentTaskId)
         if (beforeTaskId != null && (beforeTaskId == taskId || siblings.none { it.id == beforeTaskId })) {
@@ -393,17 +390,24 @@ class TaskRepositoryImpl @Inject constructor(
             }.toMap()
         } else emptyMap()
         val newOrder = applyTaskOrderUpdate(taskId, folder, parentTaskId, update)
-        TaskPlacementChange(taskId, task.placement(), TaskPlacement(folder, parentTaskId, newOrder), rebalancedSiblings)
+        val descendantFolders = if (nesting) {
+            val previous = taskDao.getDescendantFolders(taskId).associate { it.id to it.folderId }
+            changeFolders(previous.filterValues { it != folder }.keys, folder)
+            previous
+        } else null
+        TaskPlacementChange(taskId, task.placement(), TaskPlacement(folder, parentTaskId, newOrder), rebalancedSiblings, descendantFolders)
     }
 
     override suspend fun outdentTask(taskId: String): TaskPlacementChange? = database.withTransaction {
         val task = taskDao.getTaskById(taskId) ?: return@withTransaction null
         val currentParentId = task.parentTaskId ?: return@withTransaction null
         val parent = taskDao.getTaskById(currentParentId) ?: return@withTransaction null
-        val siblings = taskDao.getSiblingTasks(parent.folderId, parent.parentTaskId)
+        val acrossFolders = parent.parentTaskId == null && task.folderId != parent.folderId
+        val siblings = if (acrossFolders) taskDao.getRootTasksInManualOrder()
+        else taskDao.getSiblingTasks(parent.folderId, parent.parentTaskId)
         val index = siblings.indexOfFirst { it.id == parent.id }
         if (index < 0) return@withTransaction null
-        placeTaskInList(task.id, parent.parentTaskId, siblings.getOrNull(index + 1)?.id, parent.folderId)
+        placeTaskInList(task.id, parent.parentTaskId, siblings.getOrNull(index + 1)?.id, acrossFolders)
     }
 
     override suspend fun undoTaskPlacement(change: TaskPlacementChange): Boolean = database.withTransaction {
@@ -414,6 +418,17 @@ class TaskRepositoryImpl @Inject constructor(
         if (!canAssignParent(task.id, previous.parentTaskId)) return@withTransaction false
         for ((siblingId, placements) in change.rebalancedSiblings) {
             if (taskDao.getTaskById(siblingId)?.placement() != placements.second) return@withTransaction false
+        }
+        change.descendantFoldersBefore?.let { folders ->
+            val current = taskDao.getDescendantFolders(task.id)
+            if (current.size != folders.size || current.any { it.id !in folders || it.folderId != change.after.folderId }) {
+                return@withTransaction false
+            }
+            val restore = folders.filterValues { it != change.after.folderId }.entries.groupBy({ it.value }, { it.key })
+            for (folder in restore.keys) {
+                if (folder != null && folderDao.getFolderById(folder) == null) return@withTransaction false
+            }
+            for ((folder, ids) in restore) changeFolders(ids, folder)
         }
         val now = System.currentTimeMillis()
         taskDao.updateTaskPlacement(task.id, previous.folderId, previous.parentTaskId, previous.sortOrder, now)
@@ -457,9 +472,7 @@ class TaskRepositoryImpl @Inject constructor(
                 updatedAt = now
             )
             val descendants = taskDao.getDescendantTaskIds(taskId).filter { it != taskId }
-            if (descendants.isNotEmpty()) {
-                taskDao.updateFolderForTasks(descendants, targetFolderId, now)
-            }
+            changeFolders(descendants, targetFolderId)
         }
     }
 
@@ -482,13 +495,8 @@ class TaskRepositoryImpl @Inject constructor(
     override suspend fun moveTaskUnderParent(taskId: String, parentTaskId: String): Boolean =
         database.withTransaction {
             val task = taskDao.getTaskById(taskId) ?: return@withTransaction false
-            if (!canAssignParent(taskId, parentTaskId)) return@withTransaction false
-            if (task.parentTaskId != parentTaskId) {
-                taskDao.updateTaskPlacement(
-                    taskId, task.folderId, parentTaskId, nextSortOrder(task.folderId, parentTaskId), System.currentTimeMillis()
-                )
-            }
-            true
+            if (task.parentTaskId == parentTaskId) return@withTransaction true
+            placeTaskInList(taskId, parentTaskId) != null
         }
 
     override suspend fun rescheduleTasksToDate(taskIds: List<String>, targetDate: LocalDate) {
@@ -553,17 +561,7 @@ class TaskRepositoryImpl @Inject constructor(
             val subtask = taskDao.getTaskById(subtaskId) ?: return@withTransaction null
             if (subtask.parentTaskId == null) return@withTransaction subtask.toDomain()
 
-            var cursor = subtask
-            var inheritedFolderId: String? = subtask.folderId
-            val visited = hashSetOf(subtask.id)
-            while (cursor.parentTaskId != null) {
-                val parent = taskDao.getTaskById(cursor.parentTaskId!!) ?: break
-                if (!visited.add(parent.id)) break
-                inheritedFolderId = parent.folderId
-                cursor = parent
-            }
-
-            val targetFolder = subtask.folderId ?: inheritedFolderId
+            val targetFolder = subtask.folderId
             val newOrder = nextSortOrder(targetFolder, parentTaskId = null)
             val now = System.currentTimeMillis()
             taskDao.promoteSubtaskToTopLevel(
@@ -601,6 +599,11 @@ class TaskRepositoryImpl @Inject constructor(
 
     override suspend fun emptyTrash() {
         taskDao.emptyTrash()
+    }
+
+    private suspend fun changeFolders(ids: Collection<String>, folder: String?) {
+        val now = System.currentTimeMillis()
+        for (batch in ids.chunked(900)) taskDao.updateFolderForTasks(batch, folder, now)
     }
 
     private suspend fun nextSortOrder(folderId: String?, parentTaskId: String?): Double =

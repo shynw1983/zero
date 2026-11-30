@@ -19,6 +19,33 @@ export function newTask(title, fields = {}) {
     firstStep:null, firstStepCompleted:false, estimatedMinutes:null, sortOrder:now, createdAt:now,
     updatedAt:now, isDeleted:false, placeTriggerOverride:null, projectStartMonth:null, deferCount:0, ...fields};
 }
+// Old drag operations could leave a branch unfiled under a filed parent.
+export function repairLegacySubtaskFolders(state) {
+  const {tasks, folders} = state.backup;
+  if (state.subtaskFoldersRepaired || !tasks.some(task => !task.isDeleted)) return false;
+  const validFolders = new Set(folders.filter(folder => !folder.isDeleted).map(folder => folder.id));
+  const pending = [], unfiledChildren = new Map();
+  for (const task of tasks) {
+    if (task.isDeleted) continue;
+    if (validFolders.has(task.folderId)) pending.push(task);
+    else if (task.folderId == null && task.parentTaskId) {
+      if (!unfiledChildren.has(task.parentTaskId)) unfiledChildren.set(task.parentTaskId, []);
+      unfiledChildren.get(task.parentTaskId).push(task);
+    }
+  }
+  const now = Date.now();
+  while (pending.length) {
+    const parent = pending.pop();
+    for (const child of unfiledChildren.get(parent.id) ?? []) {
+      child.folderId = parent.folderId;
+      child.updatedAt = now;
+      pending.push(child);
+    }
+  }
+  state.subtaskFoldersRepaired = true;
+  return true;
+}
+
 export function validateBackup(input) {
   const db = structuredClone(input);
   const reject = () => { throw Error('backup_invalid'); };

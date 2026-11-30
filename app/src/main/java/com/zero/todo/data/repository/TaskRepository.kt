@@ -79,7 +79,6 @@ interface TaskRepository {
         taskId: String,
         parentTaskId: String?,
         beforeTaskId: String? = null,
-        rootFolderId: String? = null,
         acrossFolders: Boolean = false
     ): TaskPlacementChange?
     suspend fun outdentTask(taskId: String): TaskPlacementChange?

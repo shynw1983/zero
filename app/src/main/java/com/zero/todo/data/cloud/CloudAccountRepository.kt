@@ -81,7 +81,16 @@ class CloudAccountRepository internal constructor(
         JSONObject(AtomicFile(File(context.noBackupFilesDir,"cloud-$name-$slot.json")).readFully().toString(Charsets.UTF_8))
     }
     private suspend fun workspace() = JSONObject(backup.exportJson()).apply { remove("exportedAt") }
+    private suspend fun repairLegacyFolders() = db.withTransaction {
+        val key = "subtask-folders-v1-" + (dao.get("account") ?: "guest")
+        if (dao.get(key) == null && db.taskDao().hasActiveTasks()) {
+            db.taskDao().fillMissingSubtaskFolders(System.currentTimeMillis())
+            dao.put(CloudState(key, "done"))
+        }
+    }
+
     suspend fun load() = serialized {
+        repairLegacyFolders()
         val email = dao.get("email").takeIf { dao.get("session") != null }
         _sharedTaskIds.value = sharedIds(if (email != null) dao.get("account")?.let { sharingCache(it) } else null)
         _identity.value = AccountIdentity(true, email, email?.let { dao.get("nickname") })
@@ -129,6 +138,7 @@ class CloudAccountRepository internal constructor(
             dao.put(CloudState("account",id))
             dao.put(CloudState("email",auth.getString("email")))
             dao.put(CloudState("session",seal(auth.toString())))
+            repairLegacyFolders()
         }
         _invitations.value = emptyList()
         _sharedTaskIds.value = sharedIds(sharingCache(auth.getString("id")))
@@ -175,6 +185,7 @@ class CloudAccountRepository internal constructor(
                 check(changesSince(workspace(),JSONObject().put("rows",JSONArray()).put("local",local)).length()==0) { "cloud_retry" }
                 backup.importJson(materialize(rows).toString(),saveRestorePoint=reset)
                 writeFile("base-$id", result.put("local",workspace()))
+                repairLegacyFolders()
             }
             if (shared != null) dao.put(CloudState("sharing-$id", shared.toString()))
         }

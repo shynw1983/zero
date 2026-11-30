@@ -1773,9 +1773,8 @@ class MainViewModel @Inject constructor(
         ) return
         val acrossFolders = dest == NavigationDestination.All ||
             (dest is NavigationDestination.FolderView && includeSubfoldersFlow.value)
-        val targetFolderId = (dest as? NavigationDestination.FolderView)?.folderId
         viewModelScope.launch {
-            val change = taskRepository.placeTaskInList(task.id, parentTaskId, beforeTaskId, targetFolderId, acrossFolders)
+            val change = taskRepository.placeTaskInList(task.id, parentTaskId, beforeTaskId, acrossFolders)
                 ?: return@launch
             showTaskPlacementUndo(task, change)
         }

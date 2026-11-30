@@ -1,22 +1,35 @@
 import {treeRows} from './model.mjs';
 
 // A drop slot describes the parent and the next sibling, as in TaskListHierarchy.kt.
-export function moveTask(tasks,id,parentId,beforeId) {
+export function moveTask(tasks,id,parentId,beforeId,acrossFolders=true) {
   const row=tasks.find(t=>t.id===id);
   const subtree=treeRows(tasks,id), inside=new Set(subtree.map(t=>t.id));
   const parent=parentId && tasks.find(t=>t.id===parentId&&!t.isDeleted);
   const before=beforeId && tasks.find(t=>t.id===beforeId&&!t.isDeleted);
   if(!row||row.isDeleted||(parentId&&!parent)||(beforeId&&!before)||inside.has(parentId)||inside.has(beforeId))return false;
   if(before && (before.parentTaskId??null)!==(parentId??null))return false;
-  const folder=parent?parent.folderId:before?before.folderId:row.folderId;
-  const peers=tasks.filter(t=>!t.isDeleted&&!inside.has(t.id)&&(t.parentTaskId??null)===(parentId??null)&&(t.folderId??null)===(folder??null))
-    .sort((a,b)=>a.sortOrder-b.sortOrder);
-  const index=before?peers.indexOf(before):peers.length;
-  if(index<0)return false;
+  const nesting = parent && row.parentTaskId !== parent.id;
+  const folder = (nesting ? parent.folderId : row.folderId) ?? null;
+  const peers = tasks.filter(t => !t.isDeleted && !inside.has(t.id) &&
+    (t.parentTaskId ?? null) === (parentId ?? null) &&
+    (parent || acrossFolders || (t.folderId ?? null) === folder))
+    .sort((a,b) => a.sortOrder-b.sortOrder || a.createdAt-b.createdAt);
+  const index = before ? peers.indexOf(before) : peers.length;
+  if (index < 0) return false;
   peers.splice(index,0,row);
-  row.parentTaskId=parentId??null;
-  const now=Date.now();
-  for(const t of subtree){t.folderId=folder??null;t.updatedAt=now;}
+  const now = Date.now();
+  if (row.parentTaskId !== (parentId ?? null)) {
+    row.parentTaskId = parentId ?? null;
+    row.updatedAt = now;
+  }
+  if (nesting) {
+    for (const task of subtree) {
+      if (!task.isDeleted && task.folderId !== folder) {
+        task.folderId = folder;
+        task.updatedAt = now;
+      }
+    }
+  }
   peers.forEach((t,i)=>{if(t.sortOrder!==i){t.sortOrder=i;t.updatedAt=now;}});
   return true;
 }
