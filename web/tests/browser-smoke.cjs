@@ -337,12 +337,14 @@ async function checkProjectFolders(browser, mobile) {
       const {newTask} = await import(new URL('./model.mjs',asset));
       const {revision} = await read();
       await save(revision, state => {
-        state.backup.folders.push({id:'shop',name:'新店舗'});
+        state.backup.folders.push({id:'shop',name:'新店舗'},{id:'other',name:'Other'});
         state.backup.tasks.push(
           newTask('新店舗プロジェクト',{id:'project',folderId:'shop',sortOrder:1}),
           newTask('仕様確認',{id:'existing',parentTaskId:'project',sortOrder:2}),
           newTask('物件申込み',{id:'moving',sortOrder:3}),
-          newTask('資料',{id:'leaf',parentTaskId:'moving',sortOrder:4}));
+          newTask('資料',{id:'leaf',parentTaskId:'moving',sortOrder:4}),
+          newTask('完了した手続き',{id:'done',parentTaskId:'existing',folderId:'other',isCompleted:true,sortOrder:5}),
+          newTask('別件',{id:'outside',folderId:'other',isCompleted:true,sortOrder:6}));
       });
     });
     await page.reload();
@@ -364,6 +366,25 @@ async function checkProjectFolders(browser, mobile) {
     await control(page,'undo').click();
     await storedTask(page,'物件申込み',{folderId:null,parentTaskId:null});
     await storedTask(page,'資料',{folderId:null,parentTaskId:'moving'});
+    if (mobile) await control(page,'drawer').click();
+    await control(page,'scope','folder:shop').click();
+    const summary = page.locator('.filter-summary');
+    for (const [status,ids] of [['',['done','existing','project']],['open',['existing','project']],['done',['done']]]) {
+      if (await control(page,'filters').isVisible()) await control(page,'filters').click();
+      else {
+        await control(page,'listmenu').click();
+        await control(page.locator('dialog[open]'),'filters').click();
+      }
+      const form = page.locator('dialog[open] form[data-form=filters]');
+      await form.locator('[name=status]').selectOption(status);
+      await form.locator('button[type=submit].primary').click();
+      await summary.waitFor();
+      assert.deepEqual(await page.locator('.taskcards [data-row]').evaluateAll(rows=>rows.map(row=>row.dataset.row).sort()),ids);
+      assert.equal(await page.locator('.vaultbar > small').textContent(),String(ids.length).padStart(2,'0'));
+    }
+    await control(summary,'clearfilters').click();
+    assert.equal(await page.locator('.vaultbar > small').textContent(),'02');
+    console.log('Verified folder filters and matching counts on '+(mobile?'phone':'desktop'));
     console.log('Verified project folders, dragging and undo on '+(mobile?'phone':'desktop'));
   } finally { await context.close(); }
 }

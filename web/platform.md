@@ -6,7 +6,9 @@ The production project is `zero2do` on Vercel. It builds the root of `shynw1983/
 
 For every Android feature or fix, port the user-visible behavior and add a cross-platform regression where semantics can drift. The web build reads the four Android string catalogs, release version, backup schema and ATLAS mainland boundary. It also generates its palettes, type scale, hairlines, corner radii and task dimensions from ZeroColors.kt, ZeroTypography.kt and ZeroModifiers.kt. Run `node --test web/tests/*.test.mjs` and `python3 web/build.py` from the repository root. For local browser testing, serve `web/dist` over localhost. Update `web/android-baseline` after reviewing the corresponding Android release. Both Vercel’s build and Android release packaging check this version. The current Compose screens define the layout and interaction for each port. Run web/tests/theme-parity.cjs in Chromium and WebKit for all three execution themes, eight palettes, 599/600 and 839/840 breakpoints, and VAULT selection. With --screenshots DIR, the test can assemble a comparison using the local Compose render report. CI checks Android application changes for a matching web implementation, test or documented platform decision. A Git push deploys implemented code. Feature code written in Kotlin still requires a browser implementation.
 
-## Platform behavior at Android v2.25.8
+## Platform behavior at Android v2.25.9
+
+- Filters in All, Inbox and folder lists include nested tasks. An applied filter counts every matching task in the header, including completed tasks.
 
 - Nesting a task moves its branch into the parent’s folder. Reordering siblings and promoting to the root preserve the current folder. The All list shows folder paths. Opening an older workspace fills missing subtask folders from the nearest filed ancestor once.
 

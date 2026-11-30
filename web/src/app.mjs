@@ -577,6 +577,7 @@ async function action(key,id,el) {
       if(u.page==='now'||['calendar','review','matrix'].includes(u.page)){navigate('all');}
       u.searchOpen=!u.searchOpen || !el;if(!u.searchOpen)u.search='';u.drawer=false;render();root.querySelector('[name=search]')?.focus();break;}
     case 'filters':dialog('filters',tr('web_filters'),filterDialog(u,state.prefs.filter));break;
+    case 'clearfilters':u.filters={};render();break;
     case 'loadfilter':Object.assign(u,structuredClone(state.prefs.filter));closeModal();render();break;
     case 'day':u.day=id;render();break;
     case 'calmode':u.calMode=id;render();break;

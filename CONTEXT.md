@@ -3,13 +3,13 @@
 > **给 AI 的强制指令**：
 > 1. **禁止全盘扫描项目**。先阅读本文件，仅根据下方列出的“当前涉及文件”按需读取代码。
 > 2. 忽略 `build/`、`app/build/`、`.gradle/`、`.kotlin/`、`.codex-attachments/` 等构建、缓存与附件目录。
-> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.25.8）。
+> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.25.9）。
 
 ---
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.25.8`（`versionCode = 86`）。Room 9，备份 v7。发布提交可用 `git rev-parse v2.25.8^{commit}` 查询。
+* **当前发布版本**：`v2.25.9`（`versionCode = 87`）。Room 9，备份 v7。发布提交可用 `git rev-parse v2.25.9^{commit}` 查询。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -103,6 +103,7 @@
 * [x] **v2.24.3 子任务协作**：可以从任意层级分享该任务及其现有和未来子任务。受邀人在自己可见的层级里编辑，同步保留所有者的原始父级。多个邀请重叠时同一任务只出现一次。
 
 * [x] **v2.25.3 折叠屏快速输入**：标题、语音和保存使用独立的输入行。今天、明天和日历在下方按栏宽换行，当前计划日期直接显示在对应按钮上。Android 和 Web 共用已有四语文案。
+* [x] **v2.25.9 整理库筛选**：当前文件夹、收集箱和全部列表先纳入项目各级子任务，再筛选状态、日期及标签。筛选标题显示匹配总数，全部状态和已完成默认展开完成项。Web / iOS 同步修正树形范围和计数。
 * [x] **v2.25.8 项目文件夹归属**：拖入或指定新父任务时整棵子树跟随新文件夹；同级排序、升到顶层保留现有归属。安卓撤销恢复各项原文件夹。旧工作区首次打开时补齐空缺，保留已有的非空分类。Web / iOS 的「全部」同步显示文件夹路径。
 * [x] **v2.25.7 安卓桌面组件**：任务组件采用固定原生 RemoteViews；日期、分页、切换列表/日历、展开第一步和备注、完成/撤销直接发送广播。桌面不启动中转 Activity，十秒撤销清理使用进程内计时和系统非唤醒闹钟。窄屏「⋯」可切视图。
 * [x] **v2.25.6 桌面组件交互**：列表、周、月和日复用操作栏和集合；导航顺序写入每个组件的持久状态。配置按实例更新，本地任务快照在事务提交后替换，撤销到期只处理匹配回执。
@@ -116,7 +117,8 @@
 
 **2026-11-29 交接。** 前端审查的 17 项改动已随 v2.23.0 发布，v2.23.1 统一了 ATLAS 任务选择器高度，v2.23.2 恢复了任务详情的直接编辑，v2.23.3 将优先级和时间安排移到顶部，v2.23.4 统一了详情的对齐、间距和录入行。待折叠屏真机验收。本机保留[原始设计审查](outputs/design-review-v2.22.1/ZERO-前端设计审查.html)和[五组新旧界面对照](outputs/design-review-v2.23.0/ZERO-界面对照.html)。
 
-* **当前进度**：v2.25.8 / code 86 已发布（`6b2824d`）。GitHub 两包签名与上版一致，大小、SHA-256 和公网下载已验证。App Labs `25341df` 已上线。正式站 Chromium 桌面和手机尺寸 WebKit 均验证了拖入已有项目、子树文件夹标签和撤销。[下载](https://github.com/shynw1983/zero/releases/tag/v2.25.8) · [发布回归](https://github.com/shynw1983/zero/actions/runs/46465764651)。
+* **当前进度**：v2.25.9 / code 87 已修复整理库视图筛选。
+* **上版文件夹修复**：v2.25.8 / code 86 已发布（`6b2824d`）。GitHub 两包签名与上版一致，大小、SHA-256 和公网下载已验证。App Labs `25341df` 已上线。正式站 Chromium 桌面和手机尺寸 WebKit 均验证了拖入已有项目、子树文件夹标签和撤销。[下载](https://github.com/shynw1983/zero/releases/tag/v2.25.8) · [发布回归](https://github.com/shynw1983/zero/actions/runs/46465764651)。
 * **上版桌面验证**：Android 11 Launcher3 的同一组件、同一批离线任务已复现 v2.25.6 日期点击启动透明 Activity 并暂停桌面。新版本验证了连续翻日、切换列表/日历、展开、完成/撤销、进程被回收后的首击和撤销自然到期。系统日志未出现桌面暂停、ZERO 包变化或组件加载错误。[桌面录屏](outputs/widget-v2.25.7/launcher.mp4) · [旧版对照](outputs/widget-v2.25.7/launcher-v2.25.6.mp4)。
 * **Web 首发记录**：`ae896b5` 已部署到 https://zero2do.vercel.app ，正式首页与本地构建一致，Vercel 已绑定 `shynw1983/zero:main`。19 项 Web 规则回归、195 项 Android 测试通过；GitHub CI 与生产浏览器验收覆盖 Chromium 桌面/手机和 WebKit 手机视口的新增、存储、计划、专注、长按、撤销与断网重载。新版本就绪后顶栏可应用更新。
 * **Web 安卓界面移植**：`8104444` 已发布到同一域名。21 项规则回归通过，正式站点经 Chromium 与 WebKit 验证三种主题、八套配色、七种宽度及录入、计划、专注、撤销、离线恢复。本地对照报告位于 `outputs/web-android-ui/index.html`。主题回归等待选择器关闭后读取舞台，并检查在配色保存期间连按返回能退出设置。偏好写入按序执行，后台完成的保存尊重当前页面。
@@ -124,6 +126,7 @@
 * **五人内测基线（v2.24.0 / code 74）**：设置内的邮箱验证码、个人跨端同步、指定邮箱项目邀请、共享任务编辑和冲突恢复。本地 Supabase Auth、Mailpit 和 PostgreSQL 已验证邮箱验证码登录、同账号个人同步、邀请和成员回写，以及重试和个人计划隔离。Android 204 项及 Web 24 项测试通过，通用 Release APK 构建通过，签名与 v2.23.5 一致；已从同一账号的 iPhone 尺寸 WebKit 读到 Android Room 写入的私人任务和共享修改。Chrome、WebKit 均通过布局及离线回归。Android 切换账号会清空上个工作区的撤销、搜索、任务选择和未确认的恢复预览。内测分支为 `codex/supabase-five-user-pilot`。
 * **托管验证码（2026-11-30）**：东京 `zero` 使用 Resend 通过 TLS SMTP 发信，发件人为 `ZERO <no-reply@foundr1.jp>`。专用密钥仅能从已验证的 `foundr1.jp` 发信。正式环境按仓库模板显示六位验证码，十分钟有效。两个内测地址各请求一次，Auth 均返回 HTTP 200，Resend 均记录为 `delivered`。
 * **当前涉及的核心文件**：
+  * 整理库筛选范围与结果计数见 `feature/tasklist/{TaskListPane,TaskListHierarchy,VaultReviewDialogs}.kt`、`web/src/{views,model,app}.mjs`。回归见 `TaskCardGestureTest.kt` 和 `web/tests/browser-smoke.cjs`。
   * 拖拽与撤销见 `data/repository/TaskRepositoryImpl.kt`、`domain/model/TaskPlacement.kt`、`data/local/dao/TaskDao.kt`。旧工作区修复见 `data/cloud/CloudAccountRepository.kt`、`web/src/{model,store}.mjs`；网页拖拽与标签见 `web/src/{task-gestures,views}.mjs`。回归见 `TaskAndTagRepositoryTest.kt`、`web/tests/{task-gestures.test.mjs,browser-smoke.cjs}`。
   * 共享图标见 `feature/tasklist/TaskSharingMark.kt`、`data/cloud/CloudAccountRepository.kt`、`web/src/{app,ui,views}.mjs` 和 `supabase/migrations/20261130061828_shared_task_indicators.sql`。
   * 快速输入布局见 `feature/tasklist/QuickInputCapsule.kt`、`web/src/{quick-input.mjs,app.mjs,app.css}`；日语双栏缩高和大字号回归见 `VaultDrawerBackTest.kt`、`web/tests/theme-parity.cjs`。
@@ -182,6 +185,7 @@
   * `feature/ai/AiAssistantDialogs.kt`（AI 提取/拆解及预编辑）
   * `feature/tasklist/QuickInputCapsule.kt`（快速输入、语音识别回填）
 * **卡点 / 已知问题**：
+  * 用户 J+ 工作区的实际任务数需在其设备上核对。
   * 旧记录没有保存文件夹为空的原因。升级仅为有可见已归类祖先的空白子任务补齐文件夹。
   * 离线时显示本账号上次同步的共享标志。
   * 快速输入已按日语折叠屏缩高布局验证，截图中第三方分体键盘的弹出动画待真机核对。
@@ -227,7 +231,7 @@
 
 ## 6. 下一步计划（新对话直接从这里开始）
 
-在日语真机升级到 v2.25.8 后，复核原有「物件申込み」的文件夹，以及跨项目拖拽和撤销。继续在用户实际使用的厂商桌面复核快速翻日/翻周、切换视图、完成与撤销。Android 11 Launcher3 已完成新旧版本对照。再在两台实体设备上复核共享图标的小字号辨识度，以及协作者接受、移除后的跨端更新。使用 v2.25.4 在日语折叠屏「今日」左栏调出分体键盘，核对输入行、日期换行与保存。另在两台真机核对日语任务详情「分享任务」直接显示已有成员和待接受邀请、父子任务分别分享、撤回邀请、从来源移除成员，以及离线设备重新同步后的任务可见性。
+在日语真机升级到 v2.25.9 后，先检查 J+ 的全部、未完成与已完成三组结果，复核原有「物件申込み」的文件夹，以及跨项目拖拽和撤销。继续在用户实际使用的厂商桌面复核快速翻日/翻周、切换视图、完成与撤销。Android 11 Launcher3 已完成新旧版本对照。再在两台实体设备上复核共享图标的小字号辨识度，以及协作者接受、移除后的跨端更新。使用 v2.25.4 在日语折叠屏「今日」左栏调出分体键盘，核对输入行、日期换行与保存。另在两台真机核对日语任务详情「分享任务」直接显示已有成员和待接受邀请、父子任务分别分享、撤回邀请、从来源移除成员，以及离线设备重新同步后的任务可见性。
 
 本轮 ZERO 功能或修复完成并通过验证后，按既有流程在同一轮发布。途中用户转向新任务时，优先按新指示处理。
 

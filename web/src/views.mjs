@@ -1,5 +1,5 @@
 import {tr,esc,icon,btn,formLabel,input,select,textArea,fmtDate,clockTime,minute,priority,named,pathsFor,checklist,lang} from './ui.mjs';
-import {dateKey,localDay,overdue,triageItems,treeRows} from './model.mjs';
+import {dateKey,localDay,overdue,triageItems,treeRows,treeRowsFrom} from './model.mjs';
 import {quickCapsule} from './quick-input.mjs';
 export const pages={now:['web_now','now'],all:['nav_all_tasks','all'],inbox:['nav_inbox','inbox'],today:['nav_today','today'],tomorrow:['nav_tomorrow','cal'],week:['nav_next_7_days','cal'],calendar:['nav_calendar','cal'],matrix:['nav_matrix','matrix'],review:['weekly_review_title','review'],trash:['nav_trash','trash']};
 export const priorityChoices=[1,2,3,4].map(i=>[i,()=>priority(i)]);
@@ -61,9 +61,14 @@ export function listTasks(db,u) {
   const tagNames=search?new Map(pathsFor(db.tags)):new Map(),folderNames=search?new Map(pathsFor(db.folders)):new Map();
   const tagsFor=new Map();
   if(search)for(const ref of db.taskTagCrossRefs){if(!tagsFor.has(ref.taskId))tagsFor.set(ref.taskId,[]);tagsFor.get(ref.taskId).push('#'+(tagNames.get(ref.tagId)??''));}
-  return db.tasks.filter(t=>Boolean(t.isDeleted)===(u.page==='trash')).filter(t=>{
-    if(u.page==='inbox' && (t.folderId||t.parentTaskId)) return false;
-    if(u.page==='folder' && t.folderId!==u.scope || u.page==='tag' && !tags.has(t.id)) return false;
+  let source = db.tasks.filter(t => Boolean(t.isDeleted) === (u.page === 'trash'));
+  if (u.page === 'folder' || u.page === 'inbox') {
+    const folder = u.page === 'folder' ? u.scope : null;
+    const roots = source.filter(t => !t.parentTaskId && (t.folderId ?? null) === folder);
+    source = treeRowsFrom(source,roots.map(t => t.id));
+  }
+  return source.filter(t=>{
+    if(u.page==='tag' && !tags.has(t.id)) return false;
     if(u.page==='today' && !(t.plannedDate===today || (t.dueDate!=null && dateKey(t.dueDate)===today) || overdue(t))) return false;
     if(u.page==='tomorrow' || u.page==='week'){
       const start=dateKey(localDay(u.page==='tomorrow'?1:0)),end=dateKey(localDay(u.page==='tomorrow'?2:7));
@@ -138,7 +143,7 @@ function matrixView(rows,u) {
   }).join('')}</div>`;
 }
 function listBody(rows,db,u) {
-  if(!rows.length) return `<div class="empty-list"><strong>00</strong><span>${tr(u.search?'search_empty_hint':u.page==='trash'?'trash_empty_hint':'empty_tasks_hint')}</span></div>`;
+  if(!rows.length) return `<div class="empty-list"><strong>00</strong><span>${tr(u.search?'search_empty_hint':u.page==='trash'?'trash_empty_hint':Object.keys(u.filters??{}).length?'vault_filter_no_results':'empty_tasks_hint')}</span></div>`;
   const ids=new Set(rows.map(t=>t.id)),children=new Map();
   for(const row of rows) {
     const parent=ids.has(row.parentTaskId)?row.parentTaskId:null;
@@ -154,13 +159,24 @@ function listBody(rows,db,u) {
 export function vault(state,u) {
   const db=state.backup,rows=listTasks(db,u);
   const standard=!['calendar','matrix','trash','review'].includes(u.page);
-  const total=rows.filter(t=>!t.isCompleted).length;
+  const filtered=Object.keys(u.filters??{}).length>0;
+  const total=filtered?rows.length:rows.filter(t=>!t.isCompleted).length;
+  let filterBar='';
+  if (standard && filtered) {
+    const {status,date,priority:level}=u.filters;
+    const terms=[tr('vault_filter_current'),
+      tr(status==='done'?'section_completed_tasks':status==='open'?'vault_filter_open':'vault_filter_any_status'),
+      tr(date==='late'?'vault_filter_overdue':date==='none'?'vault_filter_no_date':'vault_filter_any_date')];
+    if (level) terms.push(priority(Number(level)));
+    filterBar='<div class="toolbar filter-summary">'+btn('filters',terms.join(' · '),{cls:'flat'})+
+      btn('clearfilters',tr('action_clear'),{art:'close',only:true,cls:'flat'})+'</div>';
+  }
   const head=`<header class="vaulthead"><div class="vaultbar">${btn('drawer',tr('cd_open_drawer'),{art:'menu',only:true,cls:'mobilemenu'})}<h1>${esc(titleOf(db,u))}</h1>
     ${standard?`<small>${tally(total)}</small>`:''}<div class="spacer"></div>
     ${standard?btn('filters',tr('list_filter'),{cls:'wide-action flat'})+btn('focus',tr('cd_enter_focus'),{art:'clock',only:true,cls:'wide-action'}):''}
     ${btn('search',tr('cd_search_tasks'),{art:u.searchOpen?'close':'search',only:true})}
     ${btn('listmenu',tr('more_options'),{art:'more',only:true})}</div>
-    ${u.searchOpen?`<label class="searchbox">${icon('search')}${input('search',u.search,'search',`aria-label="${esc(tr('cd_search_tasks'))}" placeholder="${esc(tr('search_placeholder'))}"`)}</label>`:''}</header>`;
+    ${filterBar}${u.searchOpen?`<label class="searchbox">${icon('search')}${input('search',u.search,'search',`aria-label="${esc(tr('cd_search_tasks'))}" placeholder="${esc(tr('search_placeholder'))}"`)}</label>`:''}</header>`;
   let content;
   if(u.page==='calendar')return calendarView(db,u)+`<div class="capture-dock">${quickCapsule(u)}</div>`;
   else if(u.page==='review')content=weeklyView(db,u);

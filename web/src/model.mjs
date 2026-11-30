@@ -133,7 +133,10 @@ export function runway(tasks,{now=Date.now(),temporary,skipped=[]}={}) {
   return {queue,scheduled,overdue:past,todayActionIds:new Set(today.map(r=>r.t.id))};
 }
 export function treeRows(items,id,parent='parentTaskId') {
-  const rows=[],pending=[id],seen=new Set(),byId=new Map(items.map(t=>[t.id,t])),children=new Map();
+  return treeRowsFrom(items,[id],parent);
+}
+export function treeRowsFrom(items,roots,parent='parentTaskId') {
+  const rows=[],pending=[...roots].reverse(),seen=new Set(),byId=new Map(items.map(t=>[t.id,t])),children=new Map();
   for(const t of items) {
     if(!children.has(t[parent])) children.set(t[parent],[]);
     children.get(t[parent]).push(t.id);

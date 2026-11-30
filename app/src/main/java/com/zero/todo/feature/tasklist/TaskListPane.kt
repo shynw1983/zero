@@ -191,14 +191,24 @@ fun TaskListPane(
     var more by remember { mutableStateOf(false) }
     val filter = remember(activeFilter) { VaultFilter.decode(activeFilter) }
     var showCompletedSection by rememberSaveable(selectedDestination.toStorageKey(), filter?.status) {
-        mutableStateOf(filter?.status == FilterStatus.COMPLETE)
+        mutableStateOf(filter != null && filter.status != FilterStatus.OPEN)
     }
     val schedule = remember(scheduleNowMillis) { TaskSchedule(scheduleNowMillis) }
-    val visibleTasks = remember(tasks, allActiveTasks, filter, allTags, schedule, searchQuery, isSearchOpen, taskSortMode) {
-        if (filter == null) tasks else {
-            val source = if (filter.currentListOnly || (isSearchOpen && searchQuery.isNotBlank())) tasks else applyTaskSort(allActiveTasks, taskSortMode)
-            filter.matching(source, schedule, allTags.mapTo(hashSetOf()) { it.id })
+    val allById = remember(allActiveTasks) { allActiveTasks.associateBy { it.id } }
+    val filtering = isSearchOpen && searchQuery.isNotBlank()
+    val treeDestination = selectedDestination.showsTaskHierarchy && !filtering
+    val source = remember(tasks, allActiveTasks, filter?.currentListOnly, treeDestination, filtering, taskSortMode) {
+        when {
+            filter == null || filtering -> tasks
+            !filter.currentListOnly -> applyTaskSort(allActiveTasks, taskSortMode)
+            treeDestination -> applyTaskSort(
+                buildTaskListRows(tasks, allById, includeDescendants = true).map { it.task }, taskSortMode
+            )
+            else -> tasks
         }
+    }
+    val visibleTasks = remember(source, filter, allTags, schedule) {
+        filter?.matching(source, schedule, allTags.mapTo(hashSetOf()) { it.id }) ?: source
     }
     var showWeekReview by rememberSaveable { mutableStateOf(false) }
     var editingProjectMonthId by rememberSaveable(selectedDestination.toStorageKey()) { mutableStateOf<String?>(null) }
@@ -258,10 +268,8 @@ fun TaskListPane(
         }
     }
     val completedTasks = remember(visibleTasks) { visibleTasks.filter { it.isCompleted } }
-    val incompleteCount = activeTasks.size
-    val allById = remember(allActiveTasks) { allActiveTasks.associateBy { it.id } }
-    val filtering = isSearchOpen && searchQuery.isNotBlank()
-    val hierarchical = filter == null && !filtering && selectedDestination.showsTaskHierarchy
+    val headerCount = if (filter != null) visibleTasks.size else activeTasks.size
+    val hierarchical = filter == null && treeDestination
     val reorderEnabled = hierarchical && taskSortMode == TaskSortMode.MANUAL
 
     val overdueRows = remember(overdueTasks, allById) { buildTaskListRows(overdueTasks, allById, false) }
@@ -340,7 +348,7 @@ fun TaskListPane(
                             horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text(title, modifier = Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleLarge,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(incompleteCount.toString().padStart(2, '0'), style = tabular.counter, color = colors.textSecondary)
+                            Text(headerCount.toString().padStart(2, '0'), style = tabular.counter, color = colors.textSecondary)
                         }
                         if (wide) {
                             TextButton(onClick = { showFilter = true }, modifier = Modifier.height(ZeroDimens.ToolbarControl)) {

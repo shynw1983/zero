@@ -199,6 +199,8 @@ button.primary {color:var(--on-accent);background:var(--accent);border-color:var
 [data-dirty] .detail-save {display:inline-flex}
 .wrap,.toolbar {flex-wrap:wrap}
 .toolbar,.panelhead {padding:8px 12px}
+.filter-summary {flex-wrap:nowrap}
+.filter-summary button:first-child {flex:1;white-space:normal}
 .panel {margin:12px;border:var(--hairline) solid var(--line);border-radius:var(--card-radius);background:var(--surface);min-width:0}
 .panel.pad {padding:12px}
 .panelhead h2 {flex:1;font:var(--type-titleMedium)}
