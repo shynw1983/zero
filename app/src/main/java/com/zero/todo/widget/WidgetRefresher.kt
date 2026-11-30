@@ -7,12 +7,15 @@ import javax.inject.Singleton
 
 interface WidgetRefresher {
     suspend fun refreshAll()
+    suspend fun refreshTasks() = refreshAll()
 }
 
 @Singleton
 class GlanceWidgetRefresher @Inject constructor(
     @ApplicationContext private val context: Context
 ) : WidgetRefresher {
+    override suspend fun refreshTasks() = ZeroWidgetUpdater.refreshTasks(context)
+
     override suspend fun refreshAll() {
         ZeroWidgetUpdater.refreshAll(context)
     }

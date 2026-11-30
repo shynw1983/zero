@@ -95,7 +95,7 @@ class CloudAccountRepository internal constructor(
         dao.put(CloudState("nickname", name))
         _identity.value = AccountIdentity(true, dao.get("email"), name)
         _workspaceChanges.value++
-        com.zero.todo.widget.ZeroWidgetUpdater.refreshAll(context)
+        com.zero.todo.widget.ZeroWidgetUpdater.refreshIdentity(context)
     }
     suspend fun registerProfile(name: String) = serialized {
         saveNickname(rpc("register_profile", JSONObject().put("nickname", name.trim())) as String)
@@ -134,7 +134,7 @@ class CloudAccountRepository internal constructor(
         _sharedTaskIds.value = sharedIds(sharingCache(auth.getString("id")))
         _identity.value = AccountIdentity(true, auth.getString("email"), nickname)
         _workspaceChanges.value++
-        com.zero.todo.widget.ZeroWidgetUpdater.refreshAll(context)
+        com.zero.todo.widget.ZeroWidgetUpdater.refreshIdentity(context)
     }
 
     private suspend fun auth(): JSONObject {
@@ -179,7 +179,10 @@ class CloudAccountRepository internal constructor(
             if (shared != null) dao.put(CloudState("sharing-$id", shared.toString()))
         }
         if (shared != null) _sharedTaskIds.value = sharedIds(shared)
-        if (rows != null) _workspaceChanges.value++
+        if (rows != null) {
+            _workspaceChanges.value++
+            com.zero.todo.widget.ZeroWidgetUpdater.refreshTasks(context)
+        }
     }
     suspend fun copyGuest() = serialized {
         check(dao.registeredAccount() != null)
@@ -193,6 +196,7 @@ class CloudAccountRepository internal constructor(
             }
             backup.importJson(local.toString())
         }
+        com.zero.todo.widget.ZeroWidgetUpdater.refreshTasks(context)
         syncLocked()
     }
     suspend fun sharing(task: String): TaskSharing = serialized {
@@ -243,7 +247,7 @@ class CloudAccountRepository internal constructor(
             _sharedTaskIds.value = emptySet()
             _identity.value = AccountIdentity(loaded = true)
             _workspaceChanges.value++
-            com.zero.todo.widget.ZeroWidgetUpdater.refreshAll(context)
+            com.zero.todo.widget.ZeroWidgetUpdater.refreshIdentity(context)
             access
         }
         if (token != null) withContext(Dispatchers.IO) {

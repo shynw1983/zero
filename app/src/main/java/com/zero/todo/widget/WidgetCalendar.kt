@@ -14,13 +14,10 @@ import androidx.glance.GlanceModifier
 import androidx.glance.LocalSize
 import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
-import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.action.ActionCallback
-import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.lazy.LazyColumn
-import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.background
 import androidx.glance.currentState
 import androidx.glance.layout.Alignment
@@ -63,19 +60,16 @@ internal val CALENDAR_DAY_OPEN = booleanPreferencesKey("calendar_day_open")
 private val DATE_PARAM = ActionParameters.Key<Long>("date")
 private val DAY_PARAM = ActionParameters.Key<Boolean>("day")
 
-private fun navigate(date: LocalDate?, day: Boolean = false) =
-    actionRunCallback<WidgetCalendarNavigation>(actionParametersOf(
-        DATE_PARAM to (date?.toEpochDay() ?: Long.MIN_VALUE), DAY_PARAM to day))
-
+// Retain the callback used by launcher frames created before v2.25.6.
 class WidgetCalendarNavigation : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val date = parameters[DATE_PARAM] ?: return
-        updateAppWidgetState(context, glanceId) { state ->
+        val changed = editWidgetState(context, glanceId) { state ->
             if (date == Long.MIN_VALUE) state.remove(CALENDAR_DATE) else state[CALENDAR_DATE] = date
             state.remove(TASK_PAGE)
             state[CALENDAR_DAY_OPEN] = parameters[DAY_PARAM] == true
         }
-        TodayTasksWidget().update(context, glanceId)
+        if (changed) TodayTasksWidget().update(context, glanceId)
     }
 }
 
@@ -140,18 +134,18 @@ internal fun WeekNavigation(context: Context, palette: WidgetVisualPalette, modi
     val format = DateTimeFormatter.ofPattern("M/d", locale)
     val period = context.getString(R.string.weekly_review_dates, week.first().format(format), week.last().format(format))
     val currentWeek = LocalDate.now() in week
-    val periodAction = if (currentWeek) openList else navigate(null)
+    val periodAction = if (currentWeek) openList else widgetMove(WidgetMove.TODAY)
     val destination = if (currentWeek) scopeTitle else context.getString(R.string.nav_today)
     val style = TextStyle(color = ColorProvider(palette.textPrimary), fontSize = 12.sp)
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        CalendarArrow("‹", context.getString(R.string.cd_prev_period), navigate(anchor.minusWeeks(1)), style)
+        CalendarArrow("‹", context.getString(R.string.cd_prev_period), widgetMove(WidgetMove.WEEK, -1), style)
         Box(GlanceModifier.defaultWeight().height(44.dp).clickable(periodAction)
             .semantics { contentDescription = "$period · $destination" },
             contentAlignment = Alignment.Center) {
             val label = if (LocalSize.current.width < 280.dp) week.first().format(format) else period
             Text(label, style = style, maxLines = 1)
         }
-        CalendarArrow("›", context.getString(R.string.cd_next_period), navigate(anchor.plusWeeks(1)), style)
+        CalendarArrow("›", context.getString(R.string.cd_next_period), widgetMove(WidgetMove.WEEK, 1), style)
     }
 }
 
@@ -169,11 +163,12 @@ private fun WeekColumns(
     val titleLines = if (size.height.value >= 200 * scale) 2 else 1
     val titleHeight = ceil((3 + 13 * titleLines) * scale).toInt().coerceAtLeast(1)
     // The shared toolbar, divider and outer padding occupy 55dp. Allow for the transient undo bar.
-    val available = size.height.value - 55 - ceil(34 * scale) - (if (undoVisible) 20 + ceil(20 * scale) else 0f)
+    val bodyHeight = (size.height.value - 55 - (if (undoVisible) 20 + ceil(20 * scale) else 0f)).coerceAtLeast(1f)
+    val available = bodyHeight - ceil(34 * scale)
     val slots = (available / titleHeight).toInt().coerceIn(1, 7)
     val titleStyle = TextStyle(color = ColorProvider(palette.textPrimary), fontSize = 10.sp)
     val secondary = titleStyle.copy(color = ColorProvider(palette.textSecondary))
-    Row(GlanceModifier.fillMaxSize()) {
+    Row(GlanceModifier.fillMaxWidth().height(bodyHeight.dp)) {
         week.forEach { date ->
             val entries = agenda[date].orEmpty()
             val shown = if (entries.size > slots) (slots - 1).coerceAtLeast(1) else entries.size
@@ -183,7 +178,7 @@ private fun WeekColumns(
             val titles = entries.take(shown).map { it.task.title }
             Column(GlanceModifier.defaultWeight().fillMaxHeight().padding(horizontal = 1.dp)
                 .background(if (date == today) palette.cardSurface else palette.background)
-                .cornerRadius(5.dp).clickable(navigate(date, day = true))
+                .cornerRadius(5.dp).clickable(widgetMove(WidgetMove.SELECT, date.toEpochDay()))
                 .semantics { contentDescription = (listOf(description) + titles).joinToString("\n") }
                 .padding(horizontal = 1.dp)) {
                 Column(GlanceModifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -227,7 +222,9 @@ internal fun WidgetCalendarBody(context: Context, mode: WidgetViewMode, palette:
     val zone = ZoneId.systemDefault()
     val agenda = remember(tasks, start, end, zone) { widgetAgenda(tasks, start, end, zone) }
     if (!day && !month) {
-        WeekColumns(context, week, agenda, today, palette, undoVisible)
+        LazyColumn(GlanceModifier.fillMaxSize()) {
+            item(itemId = -20L) { WeekColumns(context, week, agenda, today, palette, undoVisible) }
+        }
         return
     }
     val primary = TextStyle(color = ColorProvider(palette.textPrimary), fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -237,32 +234,29 @@ internal fun WidgetCalendarBody(context: Context, mode: WidgetViewMode, palette:
         day -> ZeroDateFormatter.formatMonthDayWeekday(anchor, locale)
         else -> ZeroDateFormatter.formatProjectMonth(monthDates, locale)
     }
-    fun shift(n: Long) = when {
-        day -> anchor.plusDays(n)
-        else -> anchor.plusMonths(n)
-    }
+    val step = if (day) WidgetMove.DAY else WidgetMove.MONTH
 
     LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
-        item {
+        item(itemId = -21L) {
             Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                CalendarArrow("‹", context.getString(R.string.cd_prev_period), navigate(shift(-1), day), primary)
+                CalendarArrow("‹", context.getString(R.string.cd_prev_period), widgetMove(step, -1), primary)
                 Box(modifier = GlanceModifier.defaultWeight().height(44.dp)
-                    .clickable(navigate(null)).semantics { contentDescription = "$period · ${context.getString(R.string.nav_today)}" },
+                    .clickable(widgetMove(WidgetMove.TODAY)).semantics { contentDescription = "$period · ${context.getString(R.string.nav_today)}" },
                     contentAlignment = Alignment.Center) {
                     Text(period, style = primary, maxLines = 1)
                 }
-                CalendarArrow("›", context.getString(R.string.cd_next_period), navigate(shift(1), day), primary)
+                CalendarArrow("›", context.getString(R.string.cd_next_period), widgetMove(step, 1), primary)
             }
         }
         if (day || today !in start..end) {
-            item {
+            item(itemId = -22L) {
                 Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if (day) {
-                        Box(GlanceModifier.defaultWeight().height(44.dp).clickable(navigate(anchor)), contentAlignment = Alignment.Center) {
+                        Box(GlanceModifier.defaultWeight().height(44.dp).clickable(widgetMove(WidgetMove.OVERVIEW)), contentAlignment = Alignment.Center) {
                             Text(context.getString(if (month) R.string.widget_month else R.string.widget_week), style = accent)
                         }
                     }
-                    Box(GlanceModifier.defaultWeight().height(44.dp).clickable(navigate(null)), contentAlignment = Alignment.Center) {
+                    Box(GlanceModifier.defaultWeight().height(44.dp).clickable(widgetMove(WidgetMove.TODAY)), contentAlignment = Alignment.Center) {
                         Text(context.getString(R.string.nav_today), style = accent)
                     }
                 }
@@ -270,13 +264,13 @@ internal fun WidgetCalendarBody(context: Context, mode: WidgetViewMode, palette:
         }
         if (day) {
             val entries = agenda[anchor].orEmpty()
-            if (entries.isEmpty()) item { Text(context.getString(R.string.widget_day_empty), style = muted,
+            if (entries.isEmpty()) item(itemId = -23L) { Text(context.getString(R.string.widget_day_empty), style = muted,
                 modifier = GlanceModifier.padding(8.dp)) }
             taskPages(entries, state[TASK_PAGE] ?: 0, context, palette, key = { widgetRowId(it.task.id) }) {
                 WidgetTaskRow(context, destination, palette, it.task, workspaceId, scheduleLabel = it.label(context))
             }
         } else {
-            item {
+            item(itemId = -24L) {
                 Row(GlanceModifier.fillMaxWidth()) {
                     DayOfWeek.entries.forEach { weekday ->
                         Box(GlanceModifier.defaultWeight().height(22.dp), contentAlignment = Alignment.Center) {
@@ -286,7 +280,7 @@ internal fun WidgetCalendarBody(context: Context, mode: WidgetViewMode, palette:
                 }
             }
             widgetMonth(anchor).forEach { dates ->
-                item(itemId = dates.first().toEpochDay()) {
+                item(itemId = widgetRowId("calendar-week:${dates.first()}")) {
                     Row(GlanceModifier.fillMaxWidth()) {
                         dates.forEach { date ->
                             if (date.month != anchor.month) Spacer(GlanceModifier.defaultWeight().height(44.dp))
@@ -296,7 +290,7 @@ internal fun WidgetCalendarBody(context: Context, mode: WidgetViewMode, palette:
                                 val description = context.getString(R.string.widget_date_count, dateLabel, count)
                                 Column(GlanceModifier.defaultWeight().height(44.dp)
                                     .background(if (date == today) palette.cardSurface else palette.background).cornerRadius(6.dp)
-                                    .clickable(navigate(date, day = true)).semantics { contentDescription = description },
+                                    .clickable(widgetMove(WidgetMove.SELECT, date.toEpochDay())).semantics { contentDescription = description },
                                     horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
                                     Text(date.dayOfMonth.toString(), style = if (date == today) accent else primary)
                                     if (count > 0) Text(count.toString(), style = muted)

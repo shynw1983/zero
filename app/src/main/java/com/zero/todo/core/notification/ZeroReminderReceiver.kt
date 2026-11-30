@@ -92,7 +92,7 @@ class ZeroReminderReceiver : BroadcastReceiver() {
                         val copies = ep.taskRepository().completeTask(taskId)
                         scheduler.cancelTaskReminder(taskId)
                         copies?.forEach(scheduler::syncTaskReminder)
-                        ZeroWidgetUpdater.refreshAll(context)
+                        ZeroWidgetUpdater.refreshTasks(context)
                     } finally {
                         pendingResult.finish()
                     }

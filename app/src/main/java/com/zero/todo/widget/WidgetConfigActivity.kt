@@ -1,5 +1,6 @@
 package com.zero.todo.widget
 
+import kotlinx.coroutines.sync.withLock
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
@@ -176,23 +177,27 @@ class WidgetConfigActivity : ComponentActivity() {
                     loadTags = { tagDao.getActiveTagsSnapshot() },
                     onCancel = { finish() },
                     onSave = { finalConfig ->
-                        WidgetConfigStore.save(this@WidgetConfigActivity, appWidgetId, finalConfig)
-                        val glanceManager = GlanceAppWidgetManager(this@WidgetConfigActivity)
-                        runCatching {
-                            val glanceId = glanceManager.getGlanceIdBy(appWidgetId)
-                            if (isQuickCapture) {
-                                QuickCaptureWidget().update(this@WidgetConfigActivity, glanceId)
-                            } else {
-                                androidx.glance.appwidget.state.updateAppWidgetState(this@WidgetConfigActivity, glanceId) {
-                                    it[WIDGET_CONFIG_REVISION] = (it[WIDGET_CONFIG_REVISION] ?: 0) + 1
-                                    it.remove(TASK_PAGE)
-                                    it.remove(CALENDAR_DATE)
-                                    it.remove(CALENDAR_DAY_OPEN)
+                        val host = this@WidgetConfigActivity
+                        if (finalConfig != initialConfig || !WidgetConfigStore.contains(host, appWidgetId)) {
+                            val id = try {
+                                GlanceAppWidgetManager(host).getGlanceIdBy(appWidgetId)
+                            } catch (_: IllegalArgumentException) {
+                                // The launcher removed this instance while its settings were open.
+                                finish()
+                                return@WidgetConfigScreen
+                            }
+                            WidgetEventLocks.forId(appWidgetId).withLock {
+                                WidgetConfigStore.save(host, appWidgetId, finalConfig)
+                                editWidgetState(host, id) { state ->
+                                    state[WIDGET_CONFIG_REVISION] = (state[WIDGET_CONFIG_REVISION] ?: 0) + 1
+                                    if (initialConfig.viewMode != finalConfig.viewMode) state.remove(CALENDAR_DAY_OPEN)
+                                    if (initialConfig.copy(themeMode = finalConfig.themeMode, accentOption = finalConfig.accentOption) != finalConfig) {
+                                        state.remove(TASK_PAGE)
+                                    }
                                 }
-                                TodayTasksWidget().update(this@WidgetConfigActivity, glanceId)
+                                if (isQuickCapture) QuickCaptureWidget().update(host, id) else TodayTasksWidget().update(host, id)
                             }
                         }
-                        ZeroWidgetUpdater.refreshAll(this@WidgetConfigActivity)
                         setResult(
                             RESULT_OK,
                             Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)

@@ -1,7 +1,8 @@
 package com.zero.todo.widget
 
-import androidx.room.invalidationTrackerFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
@@ -14,8 +15,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.glance.currentState
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -27,6 +26,8 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,6 +38,8 @@ import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.semantics.contentDescription
 import androidx.glance.semantics.semantics
 import androidx.glance.GlanceId
+import androidx.glance.Visibility
+import androidx.glance.visibility
 import androidx.glance.LocalSize
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
@@ -106,6 +109,8 @@ internal fun completionReceipt(raw: String?): CompletionReceipt? = raw?.let {
     }.getOrNull()
 }
 
+internal fun GlanceModifier.shown(show: Boolean) = visibility(if (show) Visibility.Visible else Visibility.Gone)
+
 class TodayTasksWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
 
@@ -116,74 +121,72 @@ class TodayTasksWidget : GlanceAppWidget() {
 
         val entryPoint = ZeroWidgetUpdater.entryPoint(context)
         val db = entryPoint.database()
-        val initial = db.widgetWorkspace()
-
-        provideContent {
-            val state = currentState<Preferences>()
-            val config = remember(state[WIDGET_CONFIG_REVISION]) {
-                WidgetConfigStore.load(context, appWidgetId, defaultScope = WidgetFilterScope.TODAY)
-            }
-            val locContext = localizedWidgetContext(context)
-            val (appDark, appAccent) = readAppThemePrefs(context)
-            val palette = resolveWidgetPalette(config, appDark, appAccent)
-            val workspace by remember(db) {
-                db.invalidationTrackerFlow("tasks", "task_tag_cross_ref", "folders", "tags", "cloud_state")
-                    .map { db.widgetWorkspace() }
-            }.collectAsState(initial)
-            if (workspace.id == GUEST_WORKSPACE) {
-                val signIn = Intent(context, MainActivity::class.java)
-                Box(GlanceModifier.fillMaxSize().background(palette.background).cornerRadius(16.dp)
-                    .clickable(actionStartActivity(signIn)).padding(8.dp), contentAlignment = Alignment.Center) {
-                    Text(locContext.getString(R.string.cloud_welcome),
-                        style = TextStyle(color = ColorProvider(palette.textPrimary), fontSize = 15.sp))
+        ZeroWidgetUpdater.observing(id) {
+            coroutineScope {
+                // Await one real frame, then share this observer across every launcher size.
+                val snapshots = db.widgetWorkspaces().stateIn(this)
+                provideContent {
+                    val state = currentState<Preferences>()
+                    val config = remember(state[WIDGET_CONFIG_REVISION]) {
+                        WidgetConfigStore.load(context, appWidgetId, defaultScope = WidgetFilterScope.TODAY)
+                    }
+                    val appearance = entryPoint.userPreferencesRepository().preferences.value
+                    val locContext = remember(appearance.appLanguage, context.resources.configuration.locales) {
+                        localizedWidgetContext(context)
+                    }
+                    val palette = remember(config, appearance.isDarkTheme, appearance.accent) {
+                        resolveWidgetPalette(config, appearance.isDarkTheme, appearance.accent)
+                    }
+                    val source = snapshots.collectAsState()
+                    val today = LocalDate.now()
+                    val model by remember(source, config, today, locContext, appearance.folderPathDisplayMode) {
+                        derivedStateOf(structuralEqualityPolicy()) {
+                            val workspace = source.value
+                            val folderName = config.folderId?.let { id ->
+                                val index = FolderPathFormatter.buildIndex(workspace.folders.map { it.toDomain() })
+                                index.badgeFor(id, appearance.folderPathDisplayMode)?.fullText
+                                    ?: workspace.folders.firstOrNull { it.id == id }?.name
+                            }
+                            val tagName = config.tagId?.let { id -> WidgetTaskQueryEngine.buildTagPathMap(workspace.tags)[id] }
+                            WidgetContentData(workspace.id, resolveWidgetHeaderTitle(locContext, config, folderName, tagName),
+                                WidgetTaskQueryEngine.filterTasks(workspace.tasks, workspace.folders, config, today, workspace.tags))
+                        }
+                    }
+                    if (model.workspace == GUEST_WORKSPACE) {
+                        val signIn = Intent(context, MainActivity::class.java)
+                        Box(GlanceModifier.fillMaxSize().background(palette.background).cornerRadius(16.dp)
+                            .clickable(actionStartActivity(signIn)).padding(8.dp), contentAlignment = Alignment.Center) {
+                            Text(locContext.getString(R.string.cloud_welcome),
+                                style = TextStyle(color = ColorProvider(palette.textPrimary), fontSize = 15.sp))
+                        }
+                        return@provideContent
+                    }
+                    val rawUndo = state[UNDO_STATE]?.takeIf { state[UNDO_WORKSPACE] == model.workspace }
+                    val receipt = remember(rawUndo) { completionReceipt(rawUndo) }
+                    val showUndo = receipt != null && System.currentTimeMillis() < receipt.completedAt + UNDO_MILLIS
+                    LaunchedEffect(rawUndo) {
+                        if (receipt != null) {
+                            delay((receipt.completedAt + UNDO_MILLIS - System.currentTimeMillis()).coerceAtLeast(0L))
+                            expireWidgetUndo(context, id, receipt.key)
+                        }
+                    }
+                    ZeroTasksWidgetContent(
+                        context = locContext,
+                        appWidgetId = appWidgetId,
+                        config = config,
+                        palette = palette,
+                        headerTitle = model.header,
+                        undoToken = receipt?.key?.takeIf { showUndo },
+                        tasks = model.tasks,
+                        workspaceId = model.workspace
+                    )
                 }
-                return@provideContent
             }
-            val folders = workspace.folders
-            val tags = workspace.tags
-            val tagPaths = WidgetTaskQueryEngine.buildTagPathMap(tags)
-            val pathMode = entryPoint.userPreferencesRepository().preferences.value.folderPathDisplayMode
-            val folderIndex = FolderPathFormatter.buildIndex(folders.map { it.toDomain() })
-
-            val headerTitle = resolveWidgetHeaderTitle(
-                locContext = locContext,
-                config = config,
-                folderName = config.folderId?.let { fid ->
-                    folderIndex.badgeFor(fid, pathMode)?.fullText
-                        ?: folders.firstOrNull { it.id == fid }?.name
-                },
-                tagName = config.tagId?.let { tid -> tagPaths[tid] ?: tags.firstOrNull { it.id == tid }?.name }
-            )
-            val rawUndo = state[UNDO_STATE]?.takeIf { state[UNDO_WORKSPACE] == workspace.id }
-            val receipt = remember(rawUndo) { completionReceipt(rawUndo) }
-            var showUndo by remember(rawUndo) { mutableStateOf(receipt != null && System.currentTimeMillis() < receipt.completedAt + UNDO_MILLIS) }
-            LaunchedEffect(rawUndo) {
-                if (receipt != null) {
-                    delay((receipt.completedAt + UNDO_MILLIS - System.currentTimeMillis()).coerceAtLeast(0L))
-                    showUndo = false
-                    updateAppWidgetState(context, id) { prefs -> if (prefs[UNDO_STATE] == rawUndo) prefs.remove(UNDO_STATE) }
-                }
-            }
-            val filteredTasks = WidgetTaskQueryEngine.filterTasks(
-                allTasks = workspace.tasks,
-                allFolders = folders,
-                config = config,
-                today = LocalDate.now(),
-                allTags = tags
-            )
-            ZeroTasksWidgetContent(
-                context = locContext,
-                appWidgetId = appWidgetId,
-                config = config,
-                palette = palette,
-                headerTitle = headerTitle,
-                undoToken = receipt?.key?.takeIf { showUndo },
-                tasks = filteredTasks,
-                workspaceId = workspace.id
-            )
         }
     }
 }
+
+private data class WidgetContentData(val workspace: String, val header: String, val tasks: List<TaskEntity>)
 
 internal fun resolveWidgetHeaderTitle(
     locContext: Context,
@@ -251,47 +254,20 @@ internal fun ZeroTasksWidgetContent(
             modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (weekOverview) {
-                WeekNavigation(context, palette, GlanceModifier.defaultWeight(), actionStartActivity(openListIntent), headerTitle)
+            WeekNavigation(context, palette, GlanceModifier.defaultWeight().shown(weekOverview),
+                actionStartActivity(openListIntent), headerTitle)
+            val showScope = !weekOverview || size.width >= 390.dp
+            Row(modifier = GlanceModifier.defaultWeight().shown(showScope).clickable(actionStartActivity(openListIntent)),
+                verticalAlignment = Alignment.CenterVertically) {
+                Box(GlanceModifier.size(7.dp).background(palette.accent).cornerRadius(4.dp)) {}
+                Spacer(GlanceModifier.width(8.dp))
+                Text(headerTitle, modifier = GlanceModifier.defaultWeight(), maxLines = 1,
+                    style = TextStyle(color = ColorProvider(palette.textPrimary), fontSize = 13.sp, fontWeight = FontWeight.Medium))
+                Spacer(GlanceModifier.width(6.dp).shown(!config.viewMode.isCalendar))
+                Text(activeIncompleteCount.toString().padStart(2, '0'), modifier = GlanceModifier.shown(!config.viewMode.isCalendar),
+                    style = TextStyle(color = ColorProvider(palette.accent), fontSize = 13.sp, fontWeight = FontWeight.Medium))
             }
-            if (!weekOverview || size.width >= 390.dp) {
-                Row(
-                    modifier = (if (weekOverview) GlanceModifier.width(84.dp) else GlanceModifier.defaultWeight())
-                        .clickable(actionStartActivity(openListIntent)),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = GlanceModifier
-                            .size(7.dp)
-                            .background(palette.accent)
-                            .cornerRadius(4.dp)
-                    ) {}
-                    Spacer(modifier = GlanceModifier.width(8.dp))
-                    Text(
-                        text = headerTitle,
-                        maxLines = 1,
-                        style = TextStyle(
-                            color = ColorProvider(palette.textPrimary),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        modifier = GlanceModifier.defaultWeight()
-                    )
-                    if (!config.viewMode.isCalendar) {
-                        Spacer(modifier = GlanceModifier.width(6.dp))
-                        Text(
-                            text = activeIncompleteCount.toString().padStart(2, '0'),
-                            style = TextStyle(
-                                color = ColorProvider(palette.accent),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        )
-                    }
-                }
-
-                Spacer(modifier = GlanceModifier.width(8.dp))
-            }
+            Spacer(modifier = GlanceModifier.width(8.dp).shown(showScope))
 
             if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
                 Box(
@@ -340,12 +316,10 @@ internal fun ZeroTasksWidgetContent(
         ) {}
         Spacer(modifier = GlanceModifier.height(2.dp))
 
-        if (undoToken != null) {
-            Text(text = context.getString(R.string.widget_undo_completion),
-                style = TextStyle(color = ColorProvider(palette.accent), fontSize = 14.sp),
-                modifier = GlanceModifier.fillMaxWidth().clickable(actionRunCallback<UndoWidgetCompletion>(
-                    actionParametersOf(PARAM_COMPLETION to undoToken, PARAM_WORKSPACE to workspaceId))).padding(vertical = 10.dp))
-        }
+        Text(text = context.getString(R.string.widget_undo_completion),
+            style = TextStyle(color = ColorProvider(palette.accent), fontSize = 14.sp),
+            modifier = GlanceModifier.fillMaxWidth().shown(undoToken != null).clickable(actionRunCallback<UndoWidgetCompletion>(
+                    actionParametersOf(PARAM_COMPLETION to undoToken.orEmpty(), PARAM_WORKSPACE to workspaceId))).padding(vertical = 10.dp))
         if (config.viewMode.isCalendar) {
             WidgetCalendarBody(context, config.viewMode, palette, destinationKey, tasks, workspaceId, undoToken != null)
         } else if (tasks.isEmpty()) {
@@ -354,29 +328,33 @@ internal fun ZeroTasksWidgetContent(
             } else {
                 context.getString(R.string.widget_empty_filtered)
             }
-            Box(
-                modifier = GlanceModifier
-                    .fillMaxSize()
-                    .clickable(actionStartActivity(quickCaptureIntent)),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "00",
-                        style = TextStyle(
-                            color = ColorProvider(palette.textMuted),
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    )
-                    Spacer(modifier = GlanceModifier.height(4.dp))
-                    Text(
-                        text = emptyText,
-                        style = TextStyle(
-                            color = ColorProvider(palette.textSecondary),
-                            fontSize = 11.sp
-                        )
-                    )
+            LazyColumn(GlanceModifier.fillMaxSize()) {
+                item(itemId = -25L) {
+                    Box(
+                        modifier = GlanceModifier
+                            .fillMaxWidth().height((size.height - 55.dp).coerceAtLeast(44.dp))
+                            .clickable(actionStartActivity(quickCaptureIntent)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "00",
+                                style = TextStyle(
+                                    color = ColorProvider(palette.textMuted),
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            )
+                            Spacer(modifier = GlanceModifier.height(4.dp))
+                            Text(
+                                text = emptyText,
+                                style = TextStyle(
+                                    color = ColorProvider(palette.textSecondary),
+                                    fontSize = 11.sp
+                                )
+                            )
+                        }
+                    }
                 }
             }
         } else if (config.viewMode == WidgetViewMode.FOCUS_NOW) {
@@ -487,7 +465,7 @@ private fun WidgetFocusNowBody(
             }
         }
         if (tasks.size > 1) {
-            item {
+            item(itemId = -26L) {
                 Text(context.getString(R.string.widget_up_next),
                     modifier = GlanceModifier.fillMaxWidth().clickable(actionStartActivity(openListIntent)).padding(6.dp),
                     style = TextStyle(color = ColorProvider(palette.textMuted), fontSize = 11.sp))
@@ -566,15 +544,18 @@ private fun formatTaskMeta(context: Context, task: TaskEntity): String? {
 
 private val CompletionReceipt.key get() = "$taskId:$completedAt"
 
+private suspend fun expireWidgetUndo(context: Context, id: GlanceId, key: String) {
+    if (editWidgetState(context, id) { prefs ->
+        if (completionReceipt(prefs[UNDO_STATE])?.key == key) prefs.remove(UNDO_STATE)
+    }) TodayTasksWidget().update(context, id)
+}
+
 class ExpireWidgetUndo(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val widgetId = inputData.getInt("widget", AppWidgetManager.INVALID_APPWIDGET_ID)
         val key = inputData.getString("key") ?: return Result.success()
         val id = runCatching { GlanceAppWidgetManager(applicationContext).getGlanceIdBy(widgetId) }.getOrNull() ?: return Result.success()
-        updateAppWidgetState(applicationContext, id) { prefs ->
-            if (completionReceipt(prefs[UNDO_STATE])?.key == key) prefs.remove(UNDO_STATE)
-        }
-        TodayTasksWidget().update(applicationContext, id)
+        expireWidgetUndo(applicationContext, id, key)
         return Result.success()
     }
 }
@@ -588,22 +569,25 @@ class CompleteTaskWidgetAction : ActionCallback {
         val taskId = parameters[PARAM_TASK_ID] ?: return
         val entryPoint = ZeroWidgetUpdater.entryPoint(context)
         val workspaceId = parameters[PARAM_WORKSPACE] ?: return
-        val receipt = entryPoint.database().inWidgetWorkspace(workspaceId) {
-            val (completed, copies) = entryPoint.taskRepository().completeWithReceipt(taskId) ?: return@inWidgetWorkspace null
-            val scheduler = entryPoint.reminderScheduler()
-            scheduler.cancelTaskReminder(taskId)
-            copies.forEach(scheduler::syncTaskReminder)
-            completed
-        } ?: return
-        updateAppWidgetState(context, glanceId) {
-            it[UNDO_WORKSPACE] = workspaceId
-            it[UNDO_STATE] = receipt.encode()
-        }
         val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(glanceId)
-        val expiry = OneTimeWorkRequestBuilder<ExpireWidgetUndo>().setInitialDelay(UNDO_MILLIS, TimeUnit.MILLISECONDS)
-            .setInputData(workDataOf("widget" to widgetId, "key" to receipt.key)).build()
-        WorkManager.getInstance(context).enqueueUniqueWork("zero-widget-undo-$widgetId", ExistingWorkPolicy.REPLACE, expiry)
-        ZeroWidgetUpdater.refreshAll(context)
+        WidgetEventLocks.forId(widgetId).withLock {
+            val receipt = entryPoint.database().inWidgetWorkspace(workspaceId) {
+                val (completed, copies) = entryPoint.taskRepository().completeWithReceipt(taskId) ?: return@inWidgetWorkspace null
+                val scheduler = entryPoint.reminderScheduler()
+                scheduler.cancelTaskReminder(taskId)
+                copies.forEach(scheduler::syncTaskReminder)
+                completed
+            } ?: return
+            updateAppWidgetState(context, glanceId) {
+                it[UNDO_WORKSPACE] = workspaceId
+                it[UNDO_STATE] = receipt.encode()
+            }
+            val expiry = OneTimeWorkRequestBuilder<ExpireWidgetUndo>().setInitialDelay(UNDO_MILLIS, TimeUnit.MILLISECONDS)
+                .setInputData(workDataOf("widget" to widgetId, "key" to receipt.key)).build()
+            WorkManager.getInstance(context).enqueueUniqueWork("zero-widget-undo-$widgetId", ExistingWorkPolicy.REPLACE, expiry)
+            TodayTasksWidget().update(context, glanceId)
+            ZeroWidgetUpdater.refreshTasks(context, except = glanceId)
+        }
     }
 }
 
@@ -611,23 +595,30 @@ class UndoWidgetCompletion : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val token = parameters[PARAM_COMPLETION] ?: return
         val workspaceId = parameters[PARAM_WORKSPACE] ?: return
-        var claimed: CompletionReceipt? = null
-        updateAppWidgetState(context, glanceId) { prefs ->
-            val saved = completionReceipt(prefs[UNDO_STATE])
-            if (prefs[UNDO_WORKSPACE] == workspaceId && saved?.key == token) { prefs.remove(UNDO_STATE); claimed = saved }
-        }
-        val receipt = claimed ?: return
-        if (System.currentTimeMillis() >= receipt.completedAt + UNDO_MILLIS) return
-        val services = ZeroWidgetUpdater.entryPoint(context)
-        val repository = services.taskRepository()
-        services.database().inWidgetWorkspace(workspaceId) {
-            if (repository.undoCompletion(receipt)) {
-                val scheduler = services.reminderScheduler()
-                receipt.spawnedVersions.keys.forEach(scheduler::cancelTaskReminder)
-                repository.getTaskById(receipt.taskId)?.let(scheduler::syncTaskReminder)
+        val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(glanceId)
+        WidgetEventLocks.forId(widgetId).withLock {
+            var claimed: CompletionReceipt? = null
+            updateAppWidgetState(context, glanceId) { prefs ->
+                val saved = completionReceipt(prefs[UNDO_STATE])
+                if (prefs[UNDO_WORKSPACE] == workspaceId && saved?.key == token) { prefs.remove(UNDO_STATE); claimed = saved }
             }
+            val receipt = claimed ?: return
+            if (System.currentTimeMillis() >= receipt.completedAt + UNDO_MILLIS) {
+                TodayTasksWidget().update(context, glanceId)
+                return
+            }
+            val services = ZeroWidgetUpdater.entryPoint(context)
+            val repository = services.taskRepository()
+            services.database().inWidgetWorkspace(workspaceId) {
+                if (repository.undoCompletion(receipt)) {
+                    val scheduler = services.reminderScheduler()
+                    receipt.spawnedVersions.keys.forEach(scheduler::cancelTaskReminder)
+                    repository.getTaskById(receipt.taskId)?.let(scheduler::syncTaskReminder)
+                }
+            }
+            TodayTasksWidget().update(context, glanceId)
+            ZeroWidgetUpdater.refreshTasks(context, except = glanceId)
         }
-        ZeroWidgetUpdater.refreshAll(context)
     }
 }
 
@@ -636,6 +627,7 @@ class TodayTasksWidgetReceiver : GlanceAppWidgetReceiver() {
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
+        appWidgetIds.forEach(WidgetEventLocks::remove)
         WidgetConfigStore.delete(context, appWidgetIds)
     }
 }

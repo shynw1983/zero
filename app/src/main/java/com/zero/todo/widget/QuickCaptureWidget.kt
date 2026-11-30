@@ -4,6 +4,9 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.runtime.remember
+import androidx.datastore.preferences.core.Preferences
+import androidx.glance.currentState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -41,19 +44,19 @@ class QuickCaptureWidget : GlanceAppWidget() {
         val appWidgetId = runCatching { manager.getAppWidgetId(id) }
             .getOrDefault(AppWidgetManager.INVALID_APPWIDGET_ID)
 
-        val config = WidgetConfigStore.load(context, appWidgetId, defaultScope = WidgetFilterScope.INBOX)
-        val (appDark, appAccent) = readAppThemePrefs(context)
-        val palette = resolveWidgetPalette(config, appDark, appAccent)
-        val destinationKey = WidgetTaskQueryEngine.destinationStorageKey(config)
-
-        val launchIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            data = Uri.parse("zero://widget-quick/$appWidgetId")
-            putExtra(ZeroWidgetIntents.EXTRA_DESTINATION_KEY, destinationKey)
-            putExtra(ZeroWidgetIntents.EXTRA_LAUNCH_QUICK_INPUT, true)
-        }
-
+        val preferences = ZeroWidgetUpdater.entryPoint(context).userPreferencesRepository().preferences
         provideContent {
+            val revision = currentState<Preferences>()[WIDGET_CONFIG_REVISION]
+            val config = remember(revision) { WidgetConfigStore.load(context, appWidgetId, WidgetFilterScope.INBOX) }
+            val appearance = preferences.value
+            val palette = resolveWidgetPalette(config, appearance.isDarkTheme, appearance.accent)
+            val destinationKey = WidgetTaskQueryEngine.destinationStorageKey(config)
+            val launchIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                data = Uri.parse("zero://widget-quick/$appWidgetId")
+                putExtra(ZeroWidgetIntents.EXTRA_DESTINATION_KEY, destinationKey)
+                putExtra(ZeroWidgetIntents.EXTRA_LAUNCH_QUICK_INPUT, true)
+            }
             Box(
                 modifier = GlanceModifier
                     .fillMaxSize()

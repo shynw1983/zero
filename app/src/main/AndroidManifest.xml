@@ -143,6 +143,8 @@
             android:name=".core.geofence.ZeroGeofenceReceiver"
             android:exported="false" />
 
+        <receiver android:name=".widget.WidgetNavigationReceiver" android:exported="false" />
+
         <receiver
             android:name=".widget.TodayTasksWidgetReceiver"
             android:exported="true"

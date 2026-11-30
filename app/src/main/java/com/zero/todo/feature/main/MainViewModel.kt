@@ -1109,7 +1109,7 @@ class MainViewModel @Inject constructor(
     fun planTask(task: TaskItem, date: LocalDate?, startMinute: Int? = null) {
         viewModelScope.launch {
             saveTaskPlan(task.id, date, startMinute)
-            widgetRefresher.refreshAll()
+            widgetRefresher.refreshTasks()
         }
     }
 
@@ -1202,7 +1202,7 @@ class MainViewModel @Inject constructor(
             }
             // A save can finish after the user has closed or reopened the deck.
             triageSessionFlow.compareAndSet(filing, finished)
-            if (saved) widgetRefresher.refreshAll()
+            if (saved) widgetRefresher.refreshTasks()
         }
     }
 
@@ -1210,7 +1210,7 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch {
             if (TagTreeBuilder.parseTagPathSegments(name).isEmpty()) return@launch
             tagRepository.createTag(name = name, parentId = parentId)
-            widgetRefresher.refreshAll()
+            widgetRefresher.refreshTasks()
         }
     }
 
@@ -1223,7 +1223,7 @@ class MainViewModel @Inject constructor(
     fun placeTag(tagId: String, parentId: String?, precedingId: String?, followingId: String?) {
         viewModelScope.launch {
             if (tagRepository.moveTagBetween(tagId, parentId, precedingId, followingId)) {
-                widgetRefresher.refreshAll()
+                widgetRefresher.refreshTasks()
                 geofenceController.syncAllGeofences()
             }
         }
@@ -1232,7 +1232,7 @@ class MainViewModel @Inject constructor(
     fun renameTag(tagId: String, newName: String) {
         viewModelScope.launch {
             tagRepository.renameTag(tagId, newName)
-            widgetRefresher.refreshAll()
+            widgetRefresher.refreshTasks()
         }
     }
 
@@ -1250,7 +1250,7 @@ class MainViewModel @Inject constructor(
                 selectDestination(NavigationDestination.Inbox)
             }
             geofenceController.syncAllGeofences()
-            widgetRefresher.refreshAll()
+            widgetRefresher.refreshTasks()
         }
     }
 
@@ -1258,7 +1258,7 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch {
             tagRepository.updateTagPlaceConfig(tagId, isPlaceTag, triggerMode)
             geofenceController.syncAllGeofences()
-            widgetRefresher.refreshAll()
+            widgetRefresher.refreshTasks()
         }
     }
 
@@ -1284,7 +1284,7 @@ class MainViewModel @Inject constructor(
                 radiusMeters = radiusMeters
             )
             geofenceController.syncAllGeofences()
-            widgetRefresher.refreshAll()
+            widgetRefresher.refreshTasks()
         }
     }
 
@@ -1292,7 +1292,7 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch {
             tagRepository.updateTagPlace(place)
             geofenceController.syncAllGeofences()
-            widgetRefresher.refreshAll()
+            widgetRefresher.refreshTasks()
         }
     }
 
@@ -1300,7 +1300,7 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch {
             tagRepository.deleteTagPlace(placeId)
             geofenceController.syncAllGeofences()
-            widgetRefresher.refreshAll()
+            widgetRefresher.refreshTasks()
         }
     }
 
@@ -1421,7 +1421,7 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch {
             rescheduleAllUpcomingReminders()
             geofenceController.syncAllGeofences()
-            widgetRefresher.refreshAll()
+            widgetRefresher.refreshTasks()
         }
     }
 
@@ -1484,7 +1484,7 @@ class MainViewModel @Inject constructor(
                 selectDestination(NavigationDestination.Inbox)
                 rescheduleAllUpcomingReminders()
                 geofenceController.syncAllGeofences()
-                widgetRefresher.refreshAll()
+                widgetRefresher.refreshTasks()
                 backupStatusFlow.value = BackupUiStatus.ImportSuccess(summary)
                 if (fromWebDav) webDavStatusFlow.value = WebDavUiStatus.PullSuccess(summary)
             } catch (error: CancellationException) {
@@ -1535,7 +1535,7 @@ class MainViewModel @Inject constructor(
         savedStateHandle[KEY_QUICK_INPUT_PLAN] = null
         viewModelScope.launch {
             createStructuredTaskFromText(raw, destination, plan)
-            widgetRefresher.refreshAll()
+            widgetRefresher.refreshTasks()
         }
     }
 
@@ -1631,14 +1631,14 @@ class MainViewModel @Inject constructor(
 
     suspend fun moveVaultTasks(taskIds: List<String>, folderId: String?) {
         taskRepository.moveTasksToFolder(taskIds, folderId)
-        widgetRefresher.refreshAll()
+        widgetRefresher.refreshTasks()
     }
 
     suspend fun tagVaultTasks(taskIds: List<String>, tagId: String) {
         val activeIds = taskIds.filter { taskRepository.getTaskById(it)?.isDeleted == false }
         tagRepository.attachTagToTasks(activeIds, tagId)
         geofenceController.syncAllGeofences()
-        widgetRefresher.refreshAll()
+        widgetRefresher.refreshTasks()
     }
 
     suspend fun rescheduleVaultTasks(taskIds: List<String>, date: LocalDate) =
@@ -1648,7 +1648,7 @@ class MainViewModel @Inject constructor(
         taskRepository.rescheduleTasksToDate(taskIds, date)
         val updated = taskIds.mapNotNull { taskRepository.getTaskById(it) }
         reviewRescheduledReminders(updated)
-        widgetRefresher.refreshAll()
+        widgetRefresher.refreshTasks()
     }
 
     private fun reviewRescheduledReminders(tasks: List<TaskItem>) {
@@ -1688,14 +1688,14 @@ class MainViewModel @Inject constructor(
                     }
                 }?.let(::syncTaskReminder)
             }
-            widgetRefresher.refreshAll()
+            widgetRefresher.refreshTasks()
         }
     }
 
     fun moveTaskToFolder(taskId: String, targetFolderId: String?) {
         viewModelScope.launch {
             taskRepository.moveTaskToFolder(taskId, targetFolderId)
-            widgetRefresher.refreshAll()
+            widgetRefresher.refreshTasks()
         }
     }
 
@@ -1706,7 +1706,7 @@ class MainViewModel @Inject constructor(
             if (currentDest is NavigationDestination.FolderView && currentDest.folderId == folderId) {
                 selectDestination(NavigationDestination.Inbox)
             }
-            widgetRefresher.refreshAll()
+            widgetRefresher.refreshTasks()
         }
     }
 
@@ -1716,7 +1716,7 @@ class MainViewModel @Inject constructor(
         if (overdueIds.isEmpty()) return
         viewModelScope.launch {
             taskRepository.planOverdueTasksForToday(overdueIds, schedule)
-            widgetRefresher.refreshAll()
+            widgetRefresher.refreshTasks()
         }
     }
 
@@ -1747,7 +1747,7 @@ class MainViewModel @Inject constructor(
                 undoType = if (newCompleted) UndoType.REVERT_COMPLETE else UndoType.REVERT_UNCOMPLETE,
                 spawnedTaskId = spawned.firstOrNull()?.id
             )
-            widgetRefresher.refreshAll()
+            widgetRefresher.refreshTasks()
         }
     }
 
@@ -1788,7 +1788,7 @@ class MainViewModel @Inject constructor(
             undoType = UndoType.RESTORE_TASK_PLACEMENT,
             placementChange = change
         )
-        widgetRefresher.refreshAll()
+        widgetRefresher.refreshTasks()
     }
 
     fun updateTaskTitleAndDescription(task: TaskItem, title: String, description: String) {
@@ -1796,14 +1796,14 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch {
             taskRepository.updateTask(task.id) { it.copy(title = title, description = description) }
                 ?.let(::syncTaskReminder)
-            widgetRefresher.refreshAll()
+            widgetRefresher.refreshTasks()
         }
     }
 
     fun updateTaskPriority(task: TaskItem, priority: TaskPriority) {
         viewModelScope.launch {
             taskRepository.updateTask(task.id) { it.copy(priority = priority) }
-            widgetRefresher.refreshAll()
+            widgetRefresher.refreshTasks()
         }
     }
 
@@ -1830,7 +1830,7 @@ class MainViewModel @Inject constructor(
                     }
                 )
             }?.let { reviewRescheduledReminders(listOf(it)) }
-            widgetRefresher.refreshAll()
+            widgetRefresher.refreshTasks()
         }
     }
 
@@ -1876,7 +1876,7 @@ class MainViewModel @Inject constructor(
                 tagRepository.attachTagToTask(created.id, tag.id)
             }
             syncTaskReminder(created)
-            widgetRefresher.refreshAll()
+            widgetRefresher.refreshTasks()
         }
     }
 
@@ -1903,7 +1903,7 @@ class MainViewModel @Inject constructor(
             if (_taskParentPicker.value == saving) {
                 _taskParentPicker.value = if (moved) null else picker.copy(failed = true)
             }
-            if (moved) widgetRefresher.refreshAll()
+            if (moved) widgetRefresher.refreshTasks()
         }
     }
 
@@ -1912,7 +1912,7 @@ class MainViewModel @Inject constructor(
             val promoted = taskRepository.promoteSubtaskToTopLevel(subtaskId)
             if (promoted != null) {
                 selectTask(promoted.id)
-                widgetRefresher.refreshAll()
+                widgetRefresher.refreshTasks()
             }
         }
     }
@@ -1947,7 +1947,7 @@ class MainViewModel @Inject constructor(
                 undoType = UndoType.RESTORE_TASK_OCCURRENCE,
                 occurrenceChange = change
             )
-            widgetRefresher.refreshAll()
+            widgetRefresher.refreshTasks()
         }
     }
 
@@ -1970,14 +1970,14 @@ class MainViewModel @Inject constructor(
                 taskTitle = task.title,
                 undoType = UndoType.RESTORE_DELETED_TASK
             )
-            widgetRefresher.refreshAll()
+            widgetRefresher.refreshTasks()
         }
     }
 
     fun restoreDeletedTask(taskId: String) {
         viewModelScope.launch {
             restoreTaskAndReminders(taskId)
-            widgetRefresher.refreshAll()
+            widgetRefresher.refreshTasks()
         }
     }
 
@@ -2029,7 +2029,7 @@ class MainViewModel @Inject constructor(
                     }
                 }
             }
-            widgetRefresher.refreshAll()
+            widgetRefresher.refreshTasks()
         }
     }
 
@@ -2252,7 +2252,7 @@ class MainViewModel @Inject constructor(
                 val saved = taskRepository.createSharedTask(title, originalText, jpeg)
                 savedStateHandle["last_offline_share"] = captureId
                 _sharedCaptureReceipt.value = saved.id
-                widgetRefresher.refreshAll()
+                widgetRefresher.refreshTasks()
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -2428,7 +2428,7 @@ class MainViewModel @Inject constructor(
                 }
                 closeAiCapture()
             }
-            widgetRefresher.refreshAll()
+            widgetRefresher.refreshTasks()
         }
     }
 
@@ -2554,7 +2554,7 @@ class MainViewModel @Inject constructor(
             }
 
             if (_aiBreakdownState.value.sessionId == sessionId) closeAiBreakdown()
-            widgetRefresher.refreshAll()
+            widgetRefresher.refreshTasks()
         }
     }
 

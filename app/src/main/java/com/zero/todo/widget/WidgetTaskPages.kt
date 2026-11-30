@@ -8,13 +8,10 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.action.ActionParameters
-import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.action.ActionCallback
-import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.lazy.LazyListScope
 import androidx.glance.appwidget.lazy.items
-import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.fillMaxWidth
@@ -37,15 +34,14 @@ internal fun <T> LazyListScope.taskPages(
     val last = tasks.lastIndex / PAGE_SIZE
     val page = requestedPage.coerceIn(0, last)
     val start = page * PAGE_SIZE
-    if (page > 0) item { PageButton(context.getString(R.string.widget_previous_tasks), page - 1, palette) }
+    if (page > 0) item(itemId = -11L) { PageButton(context.getString(R.string.widget_previous_tasks), -1, last, palette) }
     items(tasks.subList(start, minOf(start + PAGE_SIZE, tasks.size)), itemId = key) { row(it) }
-    if (page < last) item { PageButton(context.getString(R.string.widget_next_tasks), page + 1, palette) }
+    if (page < last) item(itemId = -12L) { PageButton(context.getString(R.string.widget_next_tasks), 1, last, palette) }
 }
 
 @Composable
-private fun PageButton(label: String, page: Int, palette: WidgetVisualPalette) {
-    Box(GlanceModifier.fillMaxWidth().height(44.dp).clickable(actionRunCallback<WidgetTaskPageAction>(
-        actionParametersOf(PAGE_PARAM to page))), contentAlignment = Alignment.Center) {
+private fun PageButton(label: String, direction: Long, last: Int, palette: WidgetVisualPalette) {
+    Box(GlanceModifier.fillMaxWidth().height(44.dp).clickable(widgetMove(WidgetMove.PAGE, direction, last)), contentAlignment = Alignment.Center) {
         Text(label, style = TextStyle(color = ColorProvider(palette.accent), fontSize = 13.sp))
     }
 }
@@ -53,7 +49,6 @@ private fun PageButton(label: String, page: Int, palette: WidgetVisualPalette) {
 class WidgetTaskPageAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val page = parameters[PAGE_PARAM] ?: return
-        updateAppWidgetState(context, glanceId) { it[TASK_PAGE] = page }
-        TodayTasksWidget().update(context, glanceId)
+        if (editWidgetState(context, glanceId) { it[TASK_PAGE] = page }) TodayTasksWidget().update(context, glanceId)
     }
 }

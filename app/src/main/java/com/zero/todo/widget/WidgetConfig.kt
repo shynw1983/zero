@@ -108,6 +108,9 @@ object WidgetConfigStore {
 
     private fun prefix(appWidgetId: Int): String = "w_${appWidgetId}_"
 
+    fun contains(context: Context, appWidgetId: Int) =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).contains(prefix(appWidgetId) + KEY_FILTER_SCOPE)
+
     fun load(
         context: Context,
         appWidgetId: Int,
