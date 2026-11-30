@@ -900,4 +900,19 @@
     <string name="cloud_nickname_taken">このニックネームは使用されています。別の名前を入力してください。</string>
     <string name="cloud_find">ユーザーを検索</string>
     <string name="cloud_entry_error">接続できませんでした。通信環境を確認してもう一度お試しください。</string>
+    <string name="cloud_manage">共有を管理</string>
+    <string name="cloud_members">アクセスできるユーザー</string>
+    <string name="cloud_pending">承認待ちの招待</string>
+    <string name="cloud_owner">オーナー</string>
+    <string name="cloud_editor">編集可</string>
+    <string name="cloud_my_access">あなたの権限は編集可です</string>
+    <string name="cloud_inherited">「%1$s」から継承</string>
+    <string name="cloud_at_source">共有元で管理</string>
+    <string name="cloud_remove">アクセス権を削除</string>
+    <string name="cloud_retract">招待を取り消す</string>
+    <string name="cloud_remove_prompt">%1$s さんの「%2$s」とそのサブタスクへの直接のアクセス権を削除しますか？他の共有元からの権限は引き続き有効です。</string>
+    <string name="cloud_retract_prompt">%1$s さんへの「%2$s」の招待を取り消しますか？</string>
+    <string name="cloud_add_person">ユーザーを招待</string>
+    <string name="cloud_load_sharing_error">共有情報を取得できません。接続を確認して再試行してください。</string>
+    <string name="cloud_refresh_access">共有情報を更新</string>
 </resources>

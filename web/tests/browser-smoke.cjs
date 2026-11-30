@@ -321,6 +321,12 @@ async function checkTaskSharing(browser, mobile) {
   const token = '6cdad953-698a-419b-b005-8091b33515e4';
   const invites = [];
   const joins = [];
+  const grants=[
+    {handle:'member',name:'Mina',source:tasks[1].id,sourceTitle:tasks[1].title,pending:false},
+    {handle:'pending',name:'Ken',source:tasks[2].id,sourceTitle:tasks[2].title,pending:true},
+  ];
+  const removed=[];
+
   const incomingTask = newTask('Incoming task');
   const offered = {token, title:incomingTask.title, sender:'Aiko'};
   const context = await browser.newContext({
@@ -335,6 +341,14 @@ async function checkTaskSharing(browser, mobile) {
     },origin);
     await context.route('**/rest/v1/rpc/zero_*', async route => {
       const req=route.request(), op=req.url().split('/').pop();
+      if(op==='zero_task_sharing' || op==='zero_remove_task_access'){
+        const args=req.postDataJSON();
+        if(op==='zero_remove_task_access'){
+          const i=grants.findIndex(row=>row.handle===args.handle&&row.pending===args.pending&&row.source===args.task_id);
+          assert.ok(i>=0);grants.splice(i,1);removed.push(args.handle);
+        }
+        return route.fulfill({json:{owner:'Robin',canManage:true,entries:grants.filter(row=>row.source===args.task_id||args.task_id===tasks[2].id)}});
+      }
       if(op==='zero_find_recipient')return route.fulfill({json:{id:'recipient-id',nickname:'Mina'}});
       if(op==='zero_invite_person') {
         invites.push(req.postDataJSON());
@@ -401,6 +415,26 @@ async function checkTaskSharing(browser, mobile) {
     assert.equal(await result.textContent(),'Invitation sent. Mina can accept in ZERO.');
     assert.deepEqual(invites[1], {task_id:tasks[2].id, recipient_id:'recipient-id'});
     assert.equal(invites.length, 2);
+    await control(dialog,'close').click();
+    await control(detail,'rowoptions',tasks[2].id).click();
+    await control(dialog,'manageSharing',tasks[2].id).click();
+    await dialog.getByText('From “Team project”',{exact:true}).waitFor();
+    await dialog.getByText('Ken',{exact:true}).waitFor();
+    await control(dialog,'changeAccess','pending').click();
+    await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
+    await dialog.getByText('Ken',{exact:true}).waitFor();
+    assert.equal(removed.length,0);
+    await control(dialog,'changeAccess','pending').click();
+    await control(dialog,'confirm').click();
+    await dialog.locator('.access-panel').waitFor();
+    assert.equal(await dialog.getByText('Ken',{exact:true}).count(),0);
+    await control(dialog,'sourceAccess',tasks[1].id).click();
+    await control(dialog,'changeAccess','member').click();
+    await dialog.getByText(/Mina.*Team project/).waitFor();
+    await control(dialog,'confirm').click();
+    await dialog.locator('.access-panel').waitFor();
+    assert.equal(await dialog.getByText('Mina',{exact:true}).count(),0);
+    assert.deepEqual(removed,['pending','member']);
   } finally { await context.close(); }
 }
 

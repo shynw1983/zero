@@ -71,13 +71,19 @@ class LocalSupabaseAccountTest {
             signIn("native-a")
             val seed=JSONObject(backup.exportJson())
             seed.getJSONArray("tasks").put(JSONObject().put("id",privateId).put("title","Personal project"))
-                .put(JSONObject().put("id",id).put("title","Letter Pack").put("parentTaskId",privateId).put("plannedDate","2026-12-01"))
+                .put(JSONObject().put("id",id).put("title","Letter Pack $id").put("parentTaskId",privateId).put("plannedDate","2026-12-01"))
             backup.importJson(seed.toString())
-            assertTrue(service.sendInvitation(id,service.findRecipient("native-b").id))
+            val recipient = service.findRecipient("native-b").id
+            assertTrue(service.sendInvitation(id,recipient))
+            val pending = service.sharing(id).entries.single()
+            assertTrue(pending.pending)
+            assertTrue(service.removeAccess(id,pending).entries.isEmpty())
+            assertTrue(service.sendInvitation(id,recipient))
             service.logout()
             signIn("native-b")
-            val invitation = service.invitations.value.single { it.title == "Letter Pack" && it.sender == "native-a" }
+            val invitation = service.invitations.value.single { it.title == "Letter Pack $id" && it.sender == "native-a" }
             service.join(invitation.token)
+            assertFalse(service.sharing(id).canManage)
             assertTrue(service.invitations.value.none { it.token == invitation.token })
             val received=JSONObject(backup.exportJson())
             val rows=received.getJSONArray("tasks").objects()
@@ -99,6 +105,15 @@ class LocalSupabaseAccountTest {
             assertEquals(id,ownerTasks.single {it.getString("id")==childId}.getString("parentTaskId"))
             assertEquals("Edited on Android",result.getString("title"))
             assertEquals("2026-12-01",result.getString("plannedDate"))
+            val member = service.sharing(id).entries.single()
+            assertFalse(member.pending)
+            assertEquals("native-b",member.name)
+            assertEquals(id,service.sharing(childId).entries.single().source)
+            assertTrue(service.removeAccess(id,member).entries.isEmpty())
+            service.logout()
+            signIn("native-b")
+            val remaining = JSONObject(backup.exportJson()).getJSONArray("tasks").objects()
+            assertTrue(remaining.none { it.getString("id") in setOf(id,childId) })
         } finally {db.close()}
     }
 }

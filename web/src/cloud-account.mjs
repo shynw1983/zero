@@ -27,3 +27,21 @@ export function accountView(status,invitations) {
     (sessionStorage.getItem('zero-pending-invite')?'<form data-form="cloudJoin">'+input('invite',sessionStorage.getItem('zero-pending-invite'),'hidden')+'<button type="submit">'+esc(tr('cloud_join'))+'</button></form>':'')+
     btn('cloudLogout',tr('cloud_logout'));
 }
+
+export function sharingView(task,access) {
+  const person=(name,role,button='')=>'<div class="access-person"><div><strong>'+esc(name)+'</strong>'+
+    (role?'<small>'+esc(role)+'</small>':'')+'</div>'+button+'</div>';
+  const rows=pending=>access.entries.filter(entry=>entry.pending===pending).map(entry=>{
+    const direct=entry.source===task.id;
+    const role=direct?(pending?'':tr('cloud_editor')):tr('cloud_inherited',entry.sourceTitle);
+    const action=direct?btn('changeAccess',tr(pending?'cloud_retract':'cloud_remove'),{id:entry.handle}):
+      btn('sourceAccess',tr('cloud_at_source'),{id:entry.source});
+    return person(entry.name,role,action);
+  }).join('');
+  const pending=rows(true);
+  return '<section class="access-panel"><h3>'+esc(task.title)+'</h3><h4>'+esc(tr('cloud_members'))+'</h4>'+
+    person(access.owner,tr('cloud_owner'))+(access.canManage?rows(false):'<p>'+esc(tr('cloud_my_access'))+'</p>')+
+    (pending?'<h4>'+esc(tr('cloud_pending'))+'</h4>'+pending:'')+
+    '<div class="wrap">'+(access.canManage?btn('shareTask',tr('cloud_add_person'),{id:task.id}):'')+
+    btn('refreshAccess',tr('cloud_refresh_access'),{id:task.id})+'</div></section>';
+}

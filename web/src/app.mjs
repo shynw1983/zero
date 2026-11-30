@@ -5,7 +5,7 @@ import {installTreeDrag,moveGroup} from './tree.mjs';
 import {mountAtlas} from './maps.mjs';
 import {read,save,selectWorkspace,readGuest} from './store.mjs';
 import * as account from './cloud-api.mjs';
-import {accountView,taskShareView,inboxButton,inboxList} from './cloud-account.mjs';
+import {accountView,taskShareView,inboxButton,inboxList,sharingView} from './cloud-account.mjs';
 import {changesSince,materialize,inviteToken,protectSharedRestore} from './cloud-sync.mjs';
 import {executionView,executionTaskActions,mountExecution,updateExecutionClock} from './execution.mjs';
 import {mountAndroidOverlay,updateOverlayClock} from './overlays.mjs';
@@ -85,6 +85,7 @@ function closeModal() {
 }
 function dialog(key,title,html,id='') {
   request?.abort(); request=null; epoch++; modalKey=key; modalId=id;
+  delete modal.dataset.returnAccess;
   modal.dataset.view=key;
   modal.dataset.palette=key==='settings'?document.documentElement.dataset.theme:root.querySelector('.shell').dataset.palette;
   modal.dataset.accent=state.prefs.accent;
@@ -98,6 +99,7 @@ function dialog(key,title,html,id='') {
   tickTimer();
 }
 function dismissDialog() {
+  if(modalKey==='shareTask' && modal.dataset.returnAccess){showSharing(modal.dataset.returnAccess);return;}
   const returned=modalKey==='confirm'?cancelConfirmation:null;
   if(modalKey==='settings'&&modalId){showSettings();return;}
   closeModal();cancelConfirmation=null;returned?.();
@@ -296,11 +298,17 @@ async function synchronize(reset=false) {
     refreshInvitations(response.invitations??[]);
     if(response.rows) {
       const remote=materialize(response.rows);
+      const visibleIds=new Set(remote.tasks.map(task=>task.id));
+      const vanished=new Set((local.cloud?.rows??[]).filter(row=>row.kind==='tasks' && row.project && !visibleIds.has(row.id)).map(row=>row.id));
+      const staleEditor=vanished.has(u.selected) || vanished.has(modalId);
       const next=await save(local.revision,s=>{
+        if(vanished.has(s.timer?.taskId))s.timer=null;
         s.backup=remote;s.cloud={rows:response.rows,versions:response.versions,local:structuredClone(remote)};
       },{checkpoint:reset});
       state=next;undo=null;broadcast?.postMessage(next.revision);
-      if(!document.querySelector('form[data-dirty]'))render();
+      if(vanished.has(modalId) || (staleEditor && modal.open))closeModal();
+      if(vanished.has(u.selected))u.selected=null;
+      if(staleEditor || !document.querySelector('form[data-dirty]'))render();
     }
     cloudStatus='cloud_synced';
     refreshAccountStatus();
@@ -329,8 +337,41 @@ function refreshAccountStatus() {
   const resolution=modal.querySelector('[data-cloud-resolution]');
   if(resolution)resolution.hidden=!['cloud_conflict','cloud_scope_error'].includes(cloudStatus);
 }
-function autoSync() {
-  if(!document.hidden && !cloudWork && account.session() && !document.querySelector('form[data-dirty]'))synchronize().catch(()=>{});
+let probingAccess=false;
+async function autoSync() {
+  if(document.hidden || cloudWork || probingAccess || !account.session())return;
+  const dirty=document.querySelector('form[data-dirty]');
+  if(!dirty){await synchronize().catch(()=>{});return;}
+  // A shared task can be revoked while its editor is open. Check visibility
+  // without replacing an authorized editor's unsaved draft.
+  const id=dirty.dataset.id;
+  if(!state.cloud?.rows.some(row=>row.kind==='tasks' && row.id===id && row.project))return;
+  probingAccess=true;
+  try {
+    const snapshot=await account.rpc('sync',{changes:[],known:state.cloud.versions});
+    if(snapshot.rows && !snapshot.rows.some(row=>row.kind==='tasks' && row.id===id))await synchronize();
+  } catch { /* Retry on the next foreground sync. */ }
+  finally {probingAccess=false;}
+}
+let sharingAccess,sharingOrigin;
+async function showSharing(taskId,mutation) {
+  const task=bracketState(taskId);
+  if(!task || task.isDeleted)return;
+  sharingAccess=null;
+  dialog('manageSharing',tr('cloud_manage'),'<p aria-busy="true">'+esc(task.title)+'</p>',taskId);
+  const screen=epoch;
+  try {
+    if(!mutation && !state.cloud?.rows?.some(r=>r.kind==='tasks'&&r.id===taskId))await synchronize();
+    if(epoch!==screen)return;
+    const access=mutation?await account.rpc('remove_task_access',mutation):await account.rpc('task_sharing',{task_id:taskId});
+    if(epoch!==screen)return;
+    sharingAccess=access;
+    const back=sharingOrigin && sharingOrigin!==taskId?btn('sourceAccess',tr('cd_back_to_list'),{id:sharingOrigin}):'';
+    dialog('manageSharing',tr('cloud_manage'),back+sharingView(task,access),taskId);
+  } catch(error) {
+    if(epoch===screen)dialog('manageSharing',tr('cloud_manage'),'<p>'+esc(tr('cloud_load_sharing_error'))+'</p>'+
+      btn('refreshAccess',tr('cloud_refresh_access'),{id:taskId}),taskId);
+  }
 }
 function showSettings(page='') {
   if(page==='account'){dialog('settings',tr('cloud_title'),'<div class="pref-body" data-settings-page="account">'+accountView(cloudStatus,cloudInvitations)+'</div>',page);return;}
@@ -406,9 +447,26 @@ async function action(key,id,el) {
       if(matchMedia('(min-width:600px) and (max-width:839px)').matches&&!u.selected)u.treeHidden=!u.treeHidden;
       else u.drawer=!u.drawer;
       render();break;
+    case 'manageSharing':sharingOrigin=id;await showSharing(id);break;
+    case 'refreshAccess':
+    case 'sourceAccess':await showSharing(id);break;
+    case 'changeAccess': {
+      const taskId=modalId;
+      const entry=sharingAccess?.entries.find(row=>row.source===taskId && row.handle===id);
+      if(!sharingAccess?.canManage || !entry)break;
+      const label=entry.pending?'cloud_retract':'cloud_remove';
+      const prompt=tr(entry.pending?'cloud_retract_prompt':'cloud_remove_prompt',entry.name,bracketState(taskId).title);
+      confirmChange(tr(label),prompt,()=>showSharing(taskId,{task_id:taskId,handle:entry.handle,pending:entry.pending}),label);
+      cancelConfirmation=()=>showSharing(taskId);
+      break;
+    }
     case 'shareTask': {
       const task=bracketState(id);
-      if(task && !task.isDeleted) dialog('shareTask',tr('cloud_share_task'),taskShareView(task),id);
+      if(task && !task.isDeleted) {
+        const fromManager=modalKey==='manageSharing';
+        dialog('shareTask',tr('cloud_share_task'),taskShareView(task),id);
+        if(fromManager)modal.dataset.returnAccess=id;
+      }
       break;
     }
     case 'cloudInbox':
@@ -488,7 +546,7 @@ async function action(key,id,el) {
       ['filters','list_filter','','sort'],['batch','list_select','','check'],['focus','cd_enter_focus','','clock'],
       ['review','weekly_review_title','','review'],['triage','triage_title','','triage'],['settings','cd_open_settings','','gear']]));break;
     case 'rowoptions':dialog('rowoptions',bracketState(id).title,menu([
-      ['shareTask','cloud_share_task',id],['task','cd_open_task_detail',id,'all'],['donow','plan_start_now',id,'play'],['plantoday','plan_do_today',id,'today'],
+      ['shareTask','cloud_share_task',id],['manageSharing','cloud_manage',id],['task','cd_open_task_detail',id,'all'],['donow','plan_start_now',id,'play'],['plantoday','plan_do_today',id,'today'],
       ['orderrow','web_move_up',id+':-1','up'],['orderrow','web_move_down',id+':1','down'],['delete','cd_delete_task',id,'trash']]));break;
     case 'orderrow':{const cut=id.lastIndexOf(':'),tid=id.slice(0,cut),step=Number(id.slice(cut+1));
       await change(s=>{const t=s.backup.tasks.find(t=>t.id===tid);

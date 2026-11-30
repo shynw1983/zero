@@ -900,4 +900,19 @@
     <string name="cloud_nickname_taken">这个昵称已被使用，请换一个。</string>
     <string name="cloud_find">查找用户</string>
     <string name="cloud_entry_error">暂时无法连接，请检查网络后重试。</string>
+    <string name="cloud_manage">管理共享</string>
+    <string name="cloud_members">有权访问的人</string>
+    <string name="cloud_pending">待接受的邀请</string>
+    <string name="cloud_owner">所有者</string>
+    <string name="cloud_editor">可编辑</string>
+    <string name="cloud_my_access">你的权限为可编辑</string>
+    <string name="cloud_inherited">继承自「%1$s」</string>
+    <string name="cloud_at_source">前往来源管理</string>
+    <string name="cloud_remove">移除权限</string>
+    <string name="cloud_retract">撤回邀请</string>
+    <string name="cloud_remove_prompt">移除 %1$s 对「%2$s」及其子任务的直接访问权限？通过其他任务获得的权限仍然有效。</string>
+    <string name="cloud_retract_prompt">撤回发给 %1$s 的「%2$s」邀请？</string>
+    <string name="cloud_add_person">邀请协作者</string>
+    <string name="cloud_load_sharing_error">无法读取共享权限，请检查网络后重试。</string>
+    <string name="cloud_refresh_access">刷新权限</string>
 </resources>

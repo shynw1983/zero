@@ -900,4 +900,19 @@
     <string name="cloud_nickname_taken">This nickname is in use. Choose another.</string>
     <string name="cloud_find">Find person</string>
     <string name="cloud_entry_error">Could not connect. Check your connection and try again.</string>
+    <string name="cloud_manage">Manage sharing</string>
+    <string name="cloud_members">People with access</string>
+    <string name="cloud_pending">Pending invitations</string>
+    <string name="cloud_owner">Owner</string>
+    <string name="cloud_editor">Can edit</string>
+    <string name="cloud_my_access">Your access: can edit</string>
+    <string name="cloud_inherited">From “%1$s”</string>
+    <string name="cloud_at_source">Manage at source</string>
+    <string name="cloud_remove">Remove access</string>
+    <string name="cloud_retract">Withdraw invitation</string>
+    <string name="cloud_remove_prompt">Remove %1$s’s direct access to “%2$s” and its subtasks? Access from other shares still applies.</string>
+    <string name="cloud_retract_prompt">Withdraw the invitation to “%2$s” for %1$s?</string>
+    <string name="cloud_add_person">Invite someone</string>
+    <string name="cloud_load_sharing_error">Could not load sharing details. Check your connection and try again.</string>
+    <string name="cloud_refresh_access">Refresh access</string>
 </resources>

@@ -264,7 +264,11 @@ fun TaskDetailPane(
     var showTaskActions by rememberSaveable(task.id) { mutableStateOf(false) }
     var showShare by rememberSaveable(task.id) { mutableStateOf(false) }
     if (showShare && !task.isDeleted) {
-        TaskShareDialog(task, onDismiss = { showShare = false })
+        TaskShareDialog(task.id, task.title, onDismiss = { showShare = false })
+    }
+    var manageSharing by rememberSaveable(task.id) { mutableStateOf(false) }
+    if (manageSharing && !task.isDeleted) {
+        com.zero.todo.feature.settings.ManageTaskSharing(task.id, task.title, onDismiss = { manageSharing = false })
     }
     var newTagDraft by rememberSaveable(task.id) { mutableStateOf("") }
     var showCustomRruleEditor by rememberSaveable(task.id) { mutableStateOf(false) }
@@ -483,6 +487,10 @@ fun TaskDetailPane(
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.cloud_share_task)) },
                                 onClick = { showTaskActions = false; showShare = true }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.cloud_manage)) },
+                                onClick = { showTaskActions = false; manageSharing = true }
                             )
                         }
                         if (!task.isCompleted) {

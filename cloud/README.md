@@ -14,6 +14,8 @@ Sign in with the same email on each device to access the private workspace. Sett
 
 Open a task’s **⋯ → Share task**, find a registered person by their exact nickname or email, check the displayed name and send. The recipient sees the sender’s nickname in **Task invitations** and accepts in ZERO. Grants include the selected task and its current and future descendants. Personal plans, reminders, tags, locations and attachments remain account-specific.
 
+Open **⋯ → Manage sharing** to see the owner, members, pending invitations and inherited access. The owner can withdraw an invitation or remove a membership at its source task. Old invitation tokens cannot restore a removed grant. A separate invitation to another branch still applies.
+
 ## Verification
 
 Run the SQL regressions in `supabase/tests/` on a disposable migrated database. Each script rolls back its fixtures. For real OTP and sync integration, use a local Supabase API on port 54321 with Mailpit on port 54324 and set `ZERO_LOCAL_TEST_PUBLISHABLE_KEY`. Configure a one-second resend interval, both OTP templates, and sufficient local email quota. Run `node supabase/tests/local-pilot.mjs` for two new registrations and second-device sync. Android’s `LocalSupabaseAccountTest` exercises existing confirmed local fixtures `native-a@zero.example.test` and `native-b@zero.example.test`.

@@ -58,3 +58,9 @@ dialog[data-view=shareTask] .pref-form,
 .pending-invite p {margin:4px 0 8px}
 [data-account-inbox]:empty {display:none}
 dialog[data-view=shareTask] [hidden] {display:none}
+
+.access-panel {display:grid;gap:10px}
+.access-panel h4 {margin:8px 0 0;font:var(--type-labelLarge);color:var(--secondary)}
+.access-person {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;padding:7px 0;border-bottom:var(--hairline) solid var(--line)}
+.access-person>div {min-width:0;overflow-wrap:anywhere}
+.access-person small {display:block;color:var(--secondary)}

@@ -24,6 +24,14 @@ data class PendingTaskInvitation(val token: String, val title: String, val sende
 data class AccountIdentity(val loaded: Boolean = false, val email: String? = null, val nickname: String? = null)
 data class RecipientProfile(val id: String, val nickname: String)
 
+data class SharingEntry(val handle: String, val name: String, val pending: Boolean, val source: String, val sourceTitle: String)
+data class TaskSharing(val owner: String, val canManage: Boolean, val entries: List<SharingEntry>)
+
+private fun JSONObject.taskSharing(): TaskSharing = TaskSharing(getString("owner"), getBoolean("canManage"),
+    getJSONArray("entries").objects().map {
+        SharingEntry(it.getString("handle"), it.getString("name"), it.getBoolean("pending"), it.getString("source"), it.getString("sourceTitle"))
+    })
+
 @Singleton
 class CloudAccountRepository internal constructor(
     private val db: ZeroDatabase,
@@ -165,6 +173,20 @@ class CloudAccountRepository internal constructor(
             backup.importJson(local.toString())
         }
         syncLocked()
+    }
+    suspend fun sharing(task: String): TaskSharing = serialized {
+        val args = JSONObject().put("task_id", task)
+        val result = try { rpc("task_sharing", args) } catch (failure: IllegalStateException) {
+            if (failure.message != "cloud_scope_error") throw failure
+            syncLocked()
+            rpc("task_sharing", args)
+        }
+        (result as JSONObject).taskSharing()
+    }
+    suspend fun removeAccess(task: String, entry: SharingEntry): TaskSharing = serialized {
+        require(entry.source == task)
+        (rpc("remove_task_access", JSONObject().put("task_id", task).put("handle", entry.handle)
+            .put("pending", entry.pending)) as JSONObject).taskSharing()
     }
     suspend fun findRecipient(lookup: String): RecipientProfile = serialized {
         val person = rpc("find_recipient", JSONObject().put("lookup", lookup.trim())) as JSONObject

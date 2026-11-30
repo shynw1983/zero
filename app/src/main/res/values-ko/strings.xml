@@ -900,4 +900,19 @@
     <string name="cloud_nickname_taken">이미 사용 중인 닉네임입니다. 다른 이름을 입력하세요.</string>
     <string name="cloud_find">사용자 찾기</string>
     <string name="cloud_entry_error">연결할 수 없습니다. 네트워크를 확인하고 다시 시도하세요.</string>
+    <string name="cloud_manage">공유 관리</string>
+    <string name="cloud_members">접근 권한이 있는 사용자</string>
+    <string name="cloud_pending">대기 중인 초대</string>
+    <string name="cloud_owner">소유자</string>
+    <string name="cloud_editor">편집 가능</string>
+    <string name="cloud_my_access">내 권한은 편집 가능입니다</string>
+    <string name="cloud_inherited">‘%1$s’에서 상속</string>
+    <string name="cloud_at_source">공유한 작업에서 관리</string>
+    <string name="cloud_remove">권한 삭제</string>
+    <string name="cloud_retract">초대 취소</string>
+    <string name="cloud_remove_prompt">%1$s 님의 ‘%2$s’ 및 하위 작업에 대한 직접 권한을 삭제할까요? 다른 작업에서 부여된 권한은 계속 적용됩니다.</string>
+    <string name="cloud_retract_prompt">%1$s 님에게 보낸 ‘%2$s’ 초대를 취소할까요?</string>
+    <string name="cloud_add_person">사용자 초대</string>
+    <string name="cloud_load_sharing_error">공유 정보를 불러올 수 없습니다. 연결을 확인하고 다시 시도하세요.</string>
+    <string name="cloud_refresh_access">권한 새로고침</string>
 </resources>

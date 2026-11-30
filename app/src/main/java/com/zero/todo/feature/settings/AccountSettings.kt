@@ -21,7 +21,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.zero.todo.BuildConfig
 import com.zero.todo.R
 import com.zero.todo.data.cloud.CloudAccountRepository
-import com.zero.todo.domain.model.TaskItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -155,24 +154,25 @@ fun InvitationInbox(vm: AccountViewModel = hiltViewModel()) {
 
 @Composable
 fun TaskShareDialog(
-    task: TaskItem,
+    taskId: String,
+    title: String,
     onDismiss: () -> Unit,
     vm: AccountViewModel = hiltViewModel()
 ) {
     val identity by vm.account.identity.collectAsStateWithLifecycle()
     val current = identity.email
     val scope = rememberCoroutineScope()
-    var recipient by rememberSaveable(task.id, current) { mutableStateOf("") }
-    var result by remember(task.id, current) { mutableIntStateOf(0) }
-    var busy by remember(task.id, current) { mutableStateOf(false) }
-    var error by remember(task.id, current) { mutableIntStateOf(0) }
-    var person by remember(task.id, current) { mutableStateOf<com.zero.todo.data.cloud.RecipientProfile?>(null) }
+    var recipient by rememberSaveable(taskId, current) { mutableStateOf("") }
+    var result by remember(taskId, current) { mutableIntStateOf(0) }
+    var busy by remember(taskId, current) { mutableStateOf(false) }
+    var error by remember(taskId, current) { mutableIntStateOf(0) }
+    var person by remember(taskId, current) { mutableStateOf<com.zero.todo.data.cloud.RecipientProfile?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.cloud_share_task)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(task.title, style = MaterialTheme.typography.titleMedium)
+                Text(title, style = MaterialTheme.typography.titleMedium)
                 when {
                     BuildConfig.SUPABASE_URL.isEmpty() -> Text(stringResource(R.string.cloud_unconfigured))
                     else -> {
@@ -196,7 +196,7 @@ fun TaskShareDialog(
                                     try {
                                         val selected = person
                                         if (selected == null) person = vm.account.findRecipient(recipient)
-                                        else result = if (vm.account.sendInvitation(task.id, selected.id)) R.string.cloud_invite_sent else R.string.cloud_already_joined
+                                        else result = if (vm.account.sendInvitation(taskId, selected.id)) R.string.cloud_invite_sent else R.string.cloud_already_joined
                                     } catch (cancelled: CancellationException) {
                                         throw cancelled
                                     } catch (failure: Exception) {
