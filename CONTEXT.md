@@ -3,7 +3,7 @@
 > **给 AI 的强制指令**：
 > 1. **禁止全盘扫描项目**。先阅读本文件，仅根据下方列出的“当前涉及文件”按需读取代码。
 > 2. 忽略 `build/`、`app/build/`、`.gradle/`、`.kotlin/`、`.codex-attachments/` 等构建、缓存与附件目录。
-> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.25.10）。
+> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.25.11）。
 
 ---
 
@@ -47,6 +47,7 @@
 * **测试**：`app/src/test/java/com/zero/todo/`（含 `LocalizationCompletenessTest`、`MainViewModelStateTest`、`core/geofence/PlaceGeofenceTest.kt`）
 
 ## 3. 已完成功能（默认不要改动）
+* [x] **v2.25.11 卡片归属**：整理库列表和日历日程的子任务显示顶层项目，顶层任务和独立任务显示文件夹；两者使用不同图标。当前文件夹省略，跨文件夹同名项目在同一结果中才补文件夹。
 * [x] **v2.25.10 整理库已完成任务显示**：Android 和 Web / iOS 整理库列表右上角「···」首项可切换「隐藏已完成任务」，默认开启，重启后保留。明确应用的状态筛选优先，清除或切换文件夹后恢复全局偏好。项目详情可临时展开已完成的后代，未完成的子任务在其父任务隐藏时仍可见。
 * [x] **ZERO2DO 界面移植**：按 Compose 布局实现 MONOLITH 单任务、RUNWAY 刻度、ATLAS 地图舞台和 VAULT 三档分栏，移植清仓、专注和设置界面。构建直接读取安卓配色、字号、圆角、细边框及任务控件尺寸。浏览器回归覆盖三主题、八套配色和七种视口。
 * [x] **ZERO2DO Web / iOS 首版**：基于 Android v2.23.1，NOW、VAULT、专注、计划、循环、清单、分层归类、月/周/日日历、优先级看板、清仓、回顾和回收站。四语文案与区域边界直接来自 Android。支持 IndexedDB、离线重启、JSON v1–v7 导入、v7 导出及恢复点、手动 WebDAV、兼容接口的 AI 和地点导航。
@@ -128,6 +129,7 @@
 * **五人内测基线（v2.24.0 / code 74）**：设置内的邮箱验证码、个人跨端同步、指定邮箱项目邀请、共享任务编辑和冲突恢复。本地 Supabase Auth、Mailpit 和 PostgreSQL 已验证邮箱验证码登录、同账号个人同步、邀请和成员回写，以及重试和个人计划隔离。Android 204 项及 Web 24 项测试通过，通用 Release APK 构建通过，签名与 v2.23.5 一致；已从同一账号的 iPhone 尺寸 WebKit 读到 Android Room 写入的私人任务和共享修改。Chrome、WebKit 均通过布局及离线回归。Android 切换账号会清空上个工作区的撤销、搜索、任务选择和未确认的恢复预览。内测分支为 `codex/supabase-five-user-pilot`。
 * **托管验证码（2026-11-30）**：东京 `zero` 使用 Resend 通过 TLS SMTP 发信，发件人为 `ZERO <no-reply@foundr1.jp>`。专用密钥仅能从已验证的 `foundr1.jp` 发信。正式环境按仓库模板显示六位验证码，十分钟有效。两个内测地址各请求一次，Auth 均返回 HTTP 200，Resend 均记录为 `delivered`。
 * **当前涉及的核心文件**：
+  * 卡片归属计算与展示：`feature/tasklist/{TaskCardLocation,TaskListPane,AntiMisclickTaskCard}.kt`、`feature/calendar/CalendarPane.kt`、`web/src/{model,views,ui}.mjs`、`web/src/app.css`。回归覆盖 Android `TaskCardLocationTest`、`TaskCardGestureTest` 及 Web `model.test.mjs`、`browser-smoke.cjs`。
   * 已完成可见性：`data/preferences/UserPreferencesRepository.kt`、`feature/main/{MainViewModel,ZeroAppRoot,ZeroAdaptiveShell}.kt`、`feature/tasklist/{TaskListHierarchy,TaskListPane}.kt`、`feature/taskdetail/TaskDetailPane.kt`、`web/src/{views,app}.mjs`。回归见 `VaultVisibilityPreferencesTest.kt`、`TaskCardGestureTest.kt`、`web/tests/browser-smoke.cjs`。
 
   * 整理库筛选范围与结果计数见 `feature/tasklist/{TaskListPane,TaskListHierarchy,VaultReviewDialogs}.kt`、`web/src/{views,model,app}.mjs`。回归见 `TaskCardGestureTest.kt` 和 `web/tests/browser-smoke.cjs`。

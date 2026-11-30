@@ -66,7 +66,8 @@ class TaskCardGestureTest {
             val root = view.getChildAt(0) as ViewRootForTest
             val semantics = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false)
             fun titleCenterY(task: TaskItem) = semantics.single { node ->
-                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == task.title } == true
+                node.config.getOrNull(SemanticsProperties.TestTag) == "task-card-title" &&
+                    node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == task.title } == true
             }.boundsInRoot.center.y
 
             val x = view.width / 2f
@@ -124,8 +125,8 @@ class TaskCardGestureTest {
                 })
                 val count = if (filter == null) expected.count { !it.isCompleted } else expected.size
                 assertEquals(count.toString().padStart(2, '0'), text(header))
-                val taskTitles = all.map { it.title }.toSet()
-                assertEquals(expected.map { it.title }.sorted(), nodes.mapNotNull(::text).filter { it in taskTitles }.sorted())
+                val titles = nodes.filter { it.config.getOrNull(SemanticsProperties.TestTag) == "task-card-title" }
+                assertEquals(expected.map { it.title }.sorted(), titles.mapNotNull(::text).sorted())
             }
             assertMatches(null, roots + remaining)
             hideCompleted = false
@@ -135,6 +136,20 @@ class TaskCardGestureTest {
             assertMatches(FilterStatus.OPEN, roots + remaining)
             assertMatches(FilterStatus.COMPLETE, listOf(child, leaf))
             assertMatches(null, roots + remaining)
+        }
+    }
+
+    @Test
+    fun `today card identifies its project even if the project has no date`() {
+        val project = TaskItem(id = "project", title = "福岡麻辣湯新店舗")
+        val child = TaskItem(id = "task", title = "仕様確認", parentTaskId = project.id)
+        withContent({
+            ListPaneFixture(listOf(child), listOf(project, child), NavigationDestination.Today)
+        }, height = 960) { view ->
+            val root = view.getChildAt(0) as ViewRootForTest
+            val labels = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false)
+                .flatMap { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
+            assertTrue(view.context.getString(com.zero.todo.R.string.task_card_project, project.title) in labels)
         }
     }
 
@@ -272,7 +287,6 @@ class TaskCardGestureTest {
                     isListScrolling = false,
                     isDragging = dragging,
                     dragOffsetY = if (dragging) dragY else 0f,
-                    folderBadgeName = null,
                     swipeActions = TaskSwipeActions(),
                     onToggleComplete = { events.swipes++ },
                     onDeleteTask = { events.swipes++ },

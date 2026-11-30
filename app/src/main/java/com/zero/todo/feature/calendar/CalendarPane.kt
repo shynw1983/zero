@@ -78,6 +78,8 @@ import com.zero.todo.domain.model.AntiMisclickMode
 import com.zero.todo.domain.model.FolderBadgeDisplay
 import com.zero.todo.domain.model.TaskSwipeActions
 import com.zero.todo.domain.model.TaskItem
+import com.zero.todo.feature.tasklist.TaskCardLocation
+import com.zero.todo.feature.tasklist.taskCardLocations
 import com.zero.todo.feature.tasklist.AntiMisclickTaskCard
 import com.zero.todo.feature.tasklist.FolderPathSuggestion
 import com.zero.todo.feature.tasklist.QuickInputCapsule
@@ -173,6 +175,10 @@ fun CalendarPane(
         tasksByDate[selectedDate].orEmpty()
     }
 
+    val locations = remember(allActiveTasks, selectedDayTasks, folderBadgeById, folderNameById) {
+        taskCardLocations(allActiveTasks, selectedDayTasks, folderBadgeById, folderNameById)
+    }
+
     val headerLabel = remember(selectedDate, viewMode) {
         when (viewMode) {
             CalendarViewMode.MONTH -> selectedDate.format(DateTimeFormatter.ofPattern("yyyy.MM"))
@@ -228,8 +234,7 @@ fun CalendarPane(
                         tasks = selectedDayTasks,
                         googleCalendar = googleCalendar,
                         zoneId = zoneId,
-                        folderNameById = folderNameById,
-                        folderBadgeById = folderBadgeById,
+                        locations = locations,
                         selectedTaskId = selectedTaskId,
                         antiMisclickMode = antiMisclickMode,
                         taskSwipeActions = taskSwipeActions,
@@ -250,8 +255,7 @@ fun CalendarPane(
                         allActiveTasks = allActiveTasks,
                         onPlanTask = onPlanTask,
                         googleCalendar = googleCalendar,
-                        folderNameById = folderNameById,
-                        folderBadgeById = folderBadgeById,
+                        locations = locations,
                         selectedTaskId = selectedTaskId,
                         antiMisclickMode = antiMisclickMode,
                         taskSwipeActions = taskSwipeActions,
@@ -551,8 +555,7 @@ private fun SelectedDayAgenda(
     tasks: List<TaskItem>,
     googleCalendar: GoogleCalendarConnection,
     zoneId: ZoneId,
-    folderNameById: Map<String, String>,
-    folderBadgeById: Map<String, FolderBadgeDisplay> = emptyMap(),
+    locations: Map<String, TaskCardLocation>,
     selectedTaskId: String?,
     antiMisclickMode: AntiMisclickMode,
     taskSwipeActions: TaskSwipeActions,
@@ -609,7 +612,6 @@ private fun SelectedDayAgenda(
         }
 
         items(items = tasks, key = { it.id }) { task ->
-            val badge = task.folderId?.let { folderBadgeById[it] }
             AntiMisclickTaskCard(
                 scheduleNowMillis = scheduleNowMillis,
                 task = task,
@@ -617,9 +619,7 @@ private fun SelectedDayAgenda(
                 isListScrolling = listState.isScrollInProgress,
                 isDragging = false,
                 dragOffsetY = 0f,
-                folderBadgeName = badge?.leaf ?: task.folderId?.let { folderNameById[it] },
-                folderBadgePrefix = badge?.prefix,
-                folderBadgeColorHex = badge?.colorHex,
+                location = locations[task.id],
                 antiMisclickMode = antiMisclickMode,
                 swipeActions = taskSwipeActions,
                 onToggleComplete = onToggleTaskComplete,
@@ -661,8 +661,7 @@ private fun DayTimelineSection(
     allActiveTasks: List<TaskItem>,
     onPlanTask: (TaskItem, LocalDate?, Int?) -> Unit,
     googleCalendar: GoogleCalendarConnection,
-    folderNameById: Map<String, String>,
-    folderBadgeById: Map<String, FolderBadgeDisplay> = emptyMap(),
+    locations: Map<String, TaskCardLocation>,
     selectedTaskId: String?,
     antiMisclickMode: AntiMisclickMode,
     taskSwipeActions: TaskSwipeActions,
@@ -791,7 +790,6 @@ private fun DayTimelineSection(
                 } else {
                     allDayEvents.forEach { event -> GoogleCalendarEventCard(event, selectedDate, zoneId) }
                     allDayTasks.forEach { (task, marker) ->
-                        val badge = task.folderId?.let { folderBadgeById[it] }
                         Column {
                             Text(
                                 marker.joinToString(" · ") { context.getString(it) },
@@ -806,9 +804,7 @@ private fun DayTimelineSection(
                                 isListScrolling = listState.isScrollInProgress,
                                 isDragging = false,
                                 dragOffsetY = 0f,
-                                folderBadgeName = badge?.leaf ?: task.folderId?.let { folderNameById[it] },
-                                folderBadgePrefix = badge?.prefix,
-                                folderBadgeColorHex = badge?.colorHex,
+                                location = locations[task.id],
                                 antiMisclickMode = antiMisclickMode,
                                 swipeActions = taskSwipeActions,
                                 onToggleComplete = onToggleTaskComplete,

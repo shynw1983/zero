@@ -54,6 +54,8 @@
 
     <!-- Task List, Anti-Misclick & Quick Input -->
     <string name="empty_tasks_hint">Clear your mind. Capture below anytime.</string>
+    <string name="task_card_project">Project %1$s</string>
+    <string name="task_card_folder">Folder %1$s</string>
     <string name="vault_hide_completed">Hide completed tasks</string>
     <string name="vault_hide_completed_scope">Applies to all task lists in VAULT</string>
     <string name="vault_project_completed_count">Completed (%1$d)</string>

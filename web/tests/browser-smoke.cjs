@@ -334,24 +334,27 @@ async function checkProjectFolders(browser, mobile) {
     await page.evaluate(async () => {
       const asset = document.querySelector('script[type=module][src]').src;
       const {read,save} = await import(new URL('./store.mjs',asset));
-      const {newTask} = await import(new URL('./model.mjs',asset));
+      const {newTask,dateKey} = await import(new URL('./model.mjs',asset));
       const {revision} = await read();
       await save(revision, state => {
         state.backup.folders.push({id:'shop',name:'新店舗'},{id:'other',name:'Other'});
         state.backup.tasks.push(
           newTask('新店舗プロジェクト',{id:'project',folderId:'shop',sortOrder:1}),
-          newTask('仕様確認',{id:'existing',parentTaskId:'project',sortOrder:2}),
+          newTask('仕様確認',{id:'existing',parentTaskId:'project',plannedDate:dateKey(),sortOrder:2}),
           newTask('物件申込み',{id:'moving',sortOrder:3}),
           newTask('資料',{id:'leaf',parentTaskId:'moving',sortOrder:4}),
           newTask('完了した手続き',{id:'done',parentTaskId:'existing',folderId:'other',isCompleted:true,sortOrder:5}),
-          newTask('別件',{id:'outside',folderId:'other',isCompleted:true,sortOrder:6}));
+          newTask('別件',{id:'outside',folderId:'other',isCompleted:true,sortOrder:6}),
+          newTask('新店舗プロジェクト',{id:'second-project',folderId:'other',sortOrder:7}),
+          newTask('納品確認',{id:'delivery',parentTaskId:'second-project',folderId:'other',plannedDate:dateKey(),sortOrder:8}));
       });
     });
     await page.reload();
     await control(page,'nav','all').click();
     const row = id => page.locator('.taskcards [data-row="'+id+'"]');
-    await row('existing').getByText('/新店舗',{exact:true}).waitFor();
-    assert.equal(await row('moving').getByText('/新店舗').count(),0);
+    await row('project').locator('[data-location=folder]').getByText('新店舗',{exact:true}).waitFor();
+    await row('existing').locator('[data-location=project]').getByText('新店舗プロジェクト',{exact:true}).waitFor();
+    assert.equal(await row('moving').locator('[data-location]').count(),0);
 
     const handle = await row('moving').locator('[data-task-grip]').boundingBox();
     const target = await row('existing').boundingBox();
@@ -360,14 +363,26 @@ async function checkProjectFolders(browser, mobile) {
     await page.mouse.down();
     await page.mouse.move(x,target.y + target.height/3,{steps:12});
     await page.mouse.up();
-    await row('moving').getByText('/新店舗',{exact:true}).waitFor();
-    await row('leaf').getByText('/新店舗',{exact:true}).waitFor();
+    await row('moving').locator('[data-location=project]').getByText('新店舗プロジェクト',{exact:true}).waitFor();
+    await row('leaf').locator('[data-location=project]').getByText('新店舗プロジェクト',{exact:true}).waitFor();
     await storedTask(page,'物件申込み',{folderId:'shop',parentTaskId:'project'});
     await control(page,'undo').click();
     await storedTask(page,'物件申込み',{folderId:null,parentTaskId:null});
     await storedTask(page,'資料',{folderId:null,parentTaskId:'moving'});
+    await row('leaf').locator('[data-location=project]').getByText('物件申込み',{exact:true}).waitFor();
+    if (mobile) await control(page,'drawer').click();
+    await control(page,'nav','today').click();
+    await row('existing').locator('[data-location=project]').getByText('新店舗プロジェクト',{exact:true}).waitFor();
+    await row('existing').locator('[data-location=folder]').getByText('新店舗',{exact:true}).waitFor();
+    await row('delivery').locator('[data-location=folder]').getByText('Other',{exact:true}).waitFor();
+    assert.equal(await row('project').count(),0);
+
     if (mobile) await control(page,'drawer').click();
     await control(page,'scope','folder:shop').click();
+    assert.equal(await row('project').locator('[data-location]').count(),0);
+    await row('existing').locator('[data-location=project]').getByText('新店舗プロジェクト',{exact:true}).waitFor();
+
+    assert.equal(await row('existing').locator('[data-location=folder]').count(),0);
     const summary = page.locator('.filter-summary');
     async function applyStatus(status) {
       if (await control(page,'filters').isVisible()) await control(page,'filters').click();

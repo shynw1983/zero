@@ -42,7 +42,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.material.icons.rounded.AccountTree
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.Undo
@@ -75,6 +79,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -126,7 +131,7 @@ private const val SWIPE_POST_THRESHOLD_DAMPING = 0.35f
  * - Configurable swipe actions: Left or right drag >= 30% width with spring resistance
  *   and crisp haptic snap
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun AntiMisclickTaskCard(
     task: TaskItem,
@@ -136,9 +141,7 @@ fun AntiMisclickTaskCard(
     isListScrolling: Boolean,
     isDragging: Boolean,
     dragOffsetY: Float,
-    folderBadgeName: String?,
-    folderBadgePrefix: String? = null,
-    folderBadgeColorHex: String? = null,
+    location: TaskCardLocation? = null,
     antiMisclickMode: AntiMisclickMode = AntiMisclickMode.BOTH,
     swipeActions: TaskSwipeActions,
     onToggleComplete: (TaskItem) -> Unit,
@@ -530,18 +533,20 @@ fun AntiMisclickTaskCard(
 
                 val hasMetadata = task.dueDate != null ||
                     task.priority != TaskPriority.NONE ||
-                    folderBadgeName != null ||
+                    location != null ||
                     task.tags.isNotEmpty()
 
                 if (hasMetadata) {
-                    Row(
+                    FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
+                        val aligned = Modifier.align(Alignment.CenterVertically)
                         if (task.priority != TaskPriority.NONE) {
                             ZeroPriorityBadge(
                                 priority = task.priority,
-                                color = priorityColor
+                                color = priorityColor,
+                                modifier = aligned
                             )
                         }
 
@@ -557,6 +562,7 @@ fun AntiMisclickTaskCard(
                                     locale = activeLocale
                                 ),
                                 style = tabular.dateCompact,
+                                modifier = aligned,
                                 color = if (overdue) colors.priorityUrgent else colors.textSecondary
                             )
                         }
@@ -566,47 +572,16 @@ fun AntiMisclickTaskCard(
                                 imageVector = Icons.Rounded.NotificationsActive,
                                 contentDescription = null,
                                 tint = colors.accent,
-                                modifier = Modifier.size(12.dp)
+                                modifier = aligned.size(12.dp)
                             )
                         }
 
-                        if (!folderBadgeName.isNullOrBlank()) {
-                            val badgeDotColor = parseFolderColorHex(folderBadgeColorHex)
-                            Row(
-                                modifier = Modifier.weight(1f, fill = false),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                if (badgeDotColor != null) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(badgeDotColor)
-                                    )
-                                }
-                                val formattedBadge = buildAnnotatedString {
-                                    val dimColor = colors.textMuted.copy(alpha = 0.65f)
-                                    if (badgeDotColor == null && folderBadgePrefix.isNullOrBlank()) {
-                                        append("/$folderBadgeName")
-                                    } else {
-                                        if (badgeDotColor == null) {
-                                            withStyle(SpanStyle(color = dimColor)) { append("/") }
-                                        }
-                                        if (!folderBadgePrefix.isNullOrBlank()) {
-                                            withStyle(SpanStyle(color = dimColor)) { append(folderBadgePrefix) }
-                                        }
-                                        withStyle(SpanStyle(color = colors.textMuted)) { append(folderBadgeName) }
-                                    }
-                                }
-                                Text(
-                                    text = formattedBadge,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.textMuted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                        location?.project?.let { title ->
+                            TaskLocationBadge(title, isProject = true, modifier = aligned)
+                        }
+                        location?.folder?.let { folder ->
+                            TaskLocationBadge(folder.leaf, isProject = false, modifier = aligned,
+                                prefix = folder.prefix, colorHex = folder.colorHex)
                         }
 
                         task.tags.take(2).forEach { tag ->
@@ -614,7 +589,7 @@ fun AntiMisclickTaskCard(
                                 text = "#${tag.name}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.textSecondary,
-                                modifier = Modifier
+                                modifier = aligned
                                     .clip(ZeroSmallShape)
                                     .background(colors.surfaceElevated)
                                     .then(
@@ -669,6 +644,37 @@ fun AntiMisclickTaskCard(
 }
 
 @Composable
+private fun TaskLocationBadge(
+    name: String,
+    isProject: Boolean,
+    modifier: Modifier,
+    prefix: String? = null,
+    colorHex: String? = null
+) {
+    val colors = ZeroTheme.colors
+    val description = stringResource(if (isProject) R.string.task_card_project else R.string.task_card_folder,
+        prefix.orEmpty() + name)
+    Row(
+        modifier = modifier.clearAndSetSemantics { contentDescription = description },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Icon(
+            if (isProject) Icons.Rounded.AccountTree else Icons.Outlined.Folder,
+            contentDescription = null,
+            tint = parseFolderColorHex(colorHex) ?: colors.textMuted,
+            modifier = Modifier.size(13.dp)
+        )
+        val label = buildAnnotatedString {
+            withStyle(SpanStyle(color = colors.textMuted.copy(alpha = 0.65f))) { append(prefix.orEmpty()) }
+            append(name)
+        }
+        Text(label, style = MaterialTheme.typography.labelSmall, color = colors.textMuted,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
 private fun TaskCardTitle(task: TaskItem, modifier: Modifier = Modifier) {
     val colors = ZeroTheme.colors
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -681,7 +687,7 @@ private fun TaskCardTitle(task: TaskItem, modifier: Modifier = Modifier) {
             color = if (task.isCompleted) colors.textMuted else colors.textPrimary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false)
+            modifier = Modifier.weight(1f, fill = false).testTag("task-card-title")
         )
     }
 }

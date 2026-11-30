@@ -132,6 +132,44 @@ export function runway(tasks,{now=Date.now(),temporary,skipped=[]}={}) {
     a.t.sortOrder-b.t.sortOrder).map(r=>r.t);
   return {queue,scheduled,overdue:past,todayActionIds:new Set(today.map(r=>r.t.id))};
 }
+// Use the full workspace for ancestry, but only displayed projects for name collisions.
+export function taskCardLocations(tasks,visible,folderPaths,currentFolderId=null) {
+  const children=new Map(), projectByTask=new Map();
+  for(const task of tasks){
+    if(task.isDeleted)continue;
+    const parent=task.parentTaskId??null;
+    if(!children.has(parent))children.set(parent,[]);
+    children.get(parent).push(task);
+  }
+  for(const root of children.get(null)??[]){
+    if(!root.title?.trim() || (!children.has(root.id) && !root.projectStartMonth))continue;
+    const pending=[root];
+    while(pending.length){
+      const task=pending.pop();
+      projectByTask.set(task.id,root);
+      for(const child of children.get(task.id)??[])pending.push(child);
+    }
+  }
+  const foldersByName=new Map();
+  for(const task of visible){
+    const root=projectByTask.get(task.id);
+    if(!root)continue;
+    const key=root.title.trim().toLowerCase();
+    if(!foldersByName.has(key))foldersByName.set(key,new Set());
+    foldersByName.get(key).add(root.folderId??null);
+  }
+  const locations=new Map();
+  for(const task of visible){
+    const root=projectByTask.get(task.id);
+    const project=root && root.id!==task.id?root:null;
+    let folderId=task.folderId;
+    if(project)folderId=foldersByName.get(project.title.trim().toLowerCase()).size>1?project.folderId:null;
+    const folder=folderId && folderId!==currentFolderId?folderPaths.get(folderId):null;
+    if(project || folder)locations.set(task.id,{project:project?.title??null,folder:folder??null});
+  }
+  return locations;
+}
+
 export function treeRows(items,id,parent='parentTaskId') {
   return treeRowsFrom(items,[id],parent);
 }

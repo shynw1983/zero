@@ -1,5 +1,5 @@
 import {tr,esc,icon,btn,formLabel,input,select,textArea,fmtDate,clockTime,minute,priority,named,pathsFor,checklist,lang} from './ui.mjs';
-import {dateKey,localDay,overdue,triageItems,treeRows,treeRowsFrom} from './model.mjs';
+import {dateKey,localDay,overdue,triageItems,treeRows,treeRowsFrom,taskCardLocations} from './model.mjs';
 import {quickCapsule} from './quick-input.mjs';
 export const pages={now:['web_now','now'],all:['nav_all_tasks','all'],inbox:['nav_inbox','inbox'],today:['nav_today','today'],tomorrow:['nav_tomorrow','cal'],week:['nav_next_7_days','cal'],calendar:['nav_calendar','cal'],matrix:['nav_matrix','matrix'],review:['weekly_review_title','review'],trash:['nav_trash','trash']};
 export const priorityChoices=[1,2,3,4].map(i=>[i,()=>priority(i)]);
@@ -43,15 +43,21 @@ function sharingMark(task,u) {
   const label=esc(tr('task_shared'));
   return `<span class="task-sharing-mark" role="img" aria-label="${label}" title="${label}">${icon('people')}</span>`;
 }
-export function taskRow(t,db,u,{grip=false,indent=0,folderPath}={}) {
+function locationBadge(type,name) {
+  if(!name)return '';
+  const description=esc(tr(type==='project'?'task_card_project':'task_card_folder',name));
+  return `<span class="row-location" data-location="${type}" role="img" aria-label="${description}" title="${description}">${icon(type)}<span>${esc(name)}</span></span>`;
+}
+
+export function taskRow(t,db,u,{grip=false,indent=0,location}={}) {
   const edit=taskButton(t,u,'rowtitle');
   const dateLabel=stamp=>fmtDate(stamp,{weekday:'short',month:'numeric',day:'numeric'});
   const meta=[!t.parentTaskId && t.projectStartMonth,t.plannedDate && tr('quick_plan_date',dateLabel(t.plannedDate+'T12:00')),
-    t.dueDate!=null && tr('quick_deadline_date',dateLabel(t.dueDate)),t.priority<4&&priority(t.priority),folderPath && '/'+folderPath.replaceAll(' / ','/')].filter(Boolean).join(' · ');
+    t.dueDate!=null && tr('quick_deadline_date',dateLabel(t.dueDate)),t.priority<4&&priority(t.priority)].filter(Boolean).join(' · ');
   const choice=u.batch ? btn('choose',tr('list_select'),{id:t.id,only:true,art:u.chosen.has(t.id)?'check':'',cls:'check'}) :
     t.isDeleted ? btn('restore',tr('action_restore'),{id:t.id,art:'trash',only:true}) : btn('complete',tr(t.isCompleted?'cd_reopen_task':'cd_complete_task'),{id:t.id,art:t.isCompleted?'check':'',only:true,cls:'check'});
   return `<div class="taskrow ${t.isCompleted?'done':''} ${u.selected===t.id?'selected':''}" data-row="${esc(t.id)}" style="--depth:${Math.min(indent,4)}">
-    ${choice}<div class="taskbody">${edit}${meta?`<small>${esc(meta)}</small>`:''}</div>
+    ${choice}<div class="taskbody">${edit}${meta || location?`<small class="taskmeta">${meta?`<span>${esc(meta)}</span>`:''}${locationBadge('project',location?.project)}${locationBadge('folder',location?.folder)}</small>`:''}</div>
     ${t.isDeleted?btn('purge',tr('action_delete_forever'),{id:t.id,art:'close',only:true}):grip?btn('rowoptions',tr('cd_task_actions'),{id:t.id,art:'grip',cls:'rowgrip',only:true,attr:'data-task-grip'}):''}</div>`;
 }
 
@@ -104,7 +110,8 @@ export function calendarView(db,u) {
   const grid=mode==='day'?'':`<div class="calendar">${Array.from({length:7},(_,i)=>`<small>${esc(fmtDate(localDay(i,start),{weekday:'narrow'}))}</small>`).join('')}${days}</div>`;
   const dueHere=t=>t.dueDate!=null && dateKey(t.dueDate)===u.day;
   const agenda=mode==='day'?selected.filter(t=>(dueHere(t)&&t.isAllDay)||(t.plannedDate===u.day&&t.plannedStartMinute==null)):selected;
-  const agendaRows=agenda.map(t=>taskRow(t,db,u)).join('');
+  const locations=taskCardLocations(items,selected,new Map(pathsFor(db.folders)));
+  const agendaRows=agenda.map(t=>taskRow(t,db,u,{location:locations.get(t.id)})).join('');
   const slots=mode!=='day'?'':Array.from({length:24},(_,hour)=>{
     const time=clockTime(hour*60),entries=[];
     for(const task of selected){
@@ -162,9 +169,10 @@ function listBody(rows,db,u,hideCompleted) {
     if(!children.has(parent))children.set(parent,[]);
     children.get(parent).push(row);
   }
-  const folders = u.page==='all' ? new Map(pathsFor(db.folders)) : new Map();
+  const folderScope=u.page==='folder' && !u.search?u.scope:null;
+  const locations=isTaskList(u.page)?taskCardLocations(db.tasks,rows,new Map(pathsFor(db.folders)),folderScope):new Map();
   function branch(parent,depth) {
-    return (children.get(parent)??[]).map(t=>taskRow(t,db,u,{grip:u.sort==='manual',indent:depth,folderPath:folders.get(t.folderId)})+branch(t.id,depth+1)).join('');
+    return (children.get(parent)??[]).map(t=>taskRow(t,db,u,{grip:u.sort==='manual',indent:depth,location:locations.get(t.id)})+branch(t.id,depth+1)).join('');
   }
   return `<div class="taskcards">${branch(null,0)}</div>`;
 }

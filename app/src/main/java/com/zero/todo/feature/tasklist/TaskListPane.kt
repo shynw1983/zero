@@ -286,6 +286,12 @@ fun TaskListPane(
     }
     val completedTasks = remember(visibleTasks) { visibleTasks.filter { it.isCompleted } }
     val headerCount = if (filter != null) visibleTasks.size else activeTasks.size
+    val contextTasks = if (hierarchical || showCompletedSection) visibleTasks else activeTasks
+    val currentFolderId = (selectedDestination as? NavigationDestination.FolderView)?.folderId
+        ?.takeUnless { filtering || filter?.currentListOnly == false }
+    val locations = remember(allActiveTasks, contextTasks, folderBadgeById, folderNameById, currentFolderId, folderPaths) {
+        taskCardLocations(allActiveTasks, contextTasks, folderBadgeById, folderNameById, currentFolderId, folderPaths)
+    }
     val reorderEnabled = hierarchical && taskSortMode == TaskSortMode.MANUAL
 
     val overdueRows = remember(overdueTasks, allById) { buildTaskListRows(overdueTasks, allById, false) }
@@ -673,7 +679,6 @@ fun TaskListPane(
                             key = { _, row -> "overdue_${row.task.id}" }
                         ) { _, row ->
                             val task = row.task
-                            val badge = task.folderId?.let { folderBadgeById[it] }
                             AntiMisclickTaskCard(
                                 scheduleNowMillis = scheduleNowMillis,
                                 task = task,
@@ -681,9 +686,7 @@ fun TaskListPane(
                                 isListScrolling = lazyListState.isScrollInProgress,
                                 isDragging = false,
                                 dragOffsetY = 0f,
-                                folderBadgeName = badge?.leaf ?: task.folderId?.let { folderNameById[it] },
-                                folderBadgePrefix = badge?.prefix,
-                                folderBadgeColorHex = badge?.colorHex,
+                                location = locations[task.id],
                                 antiMisclickMode = antiMisclickMode,
                                 swipeActions = taskSwipeActions,
                                 onToggleComplete = onToggleTaskComplete,
@@ -731,14 +734,10 @@ fun TaskListPane(
                         val task = row.task
                         val isDragging = draggingTaskId == task.id
                         val pinnable = LocalPinnableContainer.current
-                        val showFolderBadge = isSearchOpen ||
-                            selectedDestination !is NavigationDestination.FolderView ||
-                            task.folderId != selectedDestination.folderId
                         val showBeforeMarker = dropSlot?.beforeTaskId == task.id
                         val showAfterMarker = dropSlot != null && dropSlot.beforeTaskId == null &&
                             dragTargets?.lastId == task.id
 
-                        val badge = if (showFolderBadge) task.folderId?.let { folderBadgeById[it] } else null
                         AntiMisclickTaskCard(
                             scheduleNowMillis = scheduleNowMillis,
                             task = task,
@@ -746,9 +745,7 @@ fun TaskListPane(
                             isListScrolling = !isDragging && (lazyListState.isScrollInProgress || draggingId != null),
                             isDragging = isDragging,
                             dragOffsetY = if (isDragging) dragDistance + dragScrollDistance else 0f,
-                            folderBadgeName = if (showFolderBadge) (badge?.leaf ?: task.folderId?.let { folderNameById[it] }) else null,
-                            folderBadgePrefix = badge?.prefix,
-                            folderBadgeColorHex = badge?.colorHex,
+                            location = locations[task.id],
                             antiMisclickMode = antiMisclickMode,
                             swipeActions = taskSwipeActions,
                             onToggleComplete = onToggleTaskComplete,
@@ -851,10 +848,6 @@ fun TaskListPane(
                                 key = { _, row -> row.task.id }
                             ) { _, row ->
                                 val task = row.task
-                                val showFolderBadge = isSearchOpen ||
-                                    selectedDestination !is NavigationDestination.FolderView ||
-                                    (includeSubfolders && task.folderId != selectedDestination.folderId)
-                                val badge = if (showFolderBadge) task.folderId?.let { folderBadgeById[it] } else null
                                 AntiMisclickTaskCard(
                                     scheduleNowMillis = scheduleNowMillis,
                                     task = task,
@@ -862,9 +855,7 @@ fun TaskListPane(
                                     isListScrolling = lazyListState.isScrollInProgress,
                                     isDragging = false,
                                     dragOffsetY = 0f,
-                                    folderBadgeName = if (showFolderBadge) (badge?.leaf ?: task.folderId?.let { folderNameById[it] }) else null,
-                                    folderBadgePrefix = badge?.prefix,
-                                    folderBadgeColorHex = badge?.colorHex,
+                                    location = locations[task.id],
                                     antiMisclickMode = antiMisclickMode,
                                     swipeActions = taskSwipeActions,
                                     onToggleComplete = onToggleTaskComplete,

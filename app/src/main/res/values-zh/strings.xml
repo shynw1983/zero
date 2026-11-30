@@ -54,6 +54,8 @@
 
     <!-- Task List, Anti-Misclick & Quick Input -->
     <string name="empty_tasks_hint">清空思绪，在下方胶囊随时捕捉</string>
+    <string name="task_card_project">项目 %1$s</string>
+    <string name="task_card_folder">文件夹 %1$s</string>
     <string name="vault_hide_completed">隐藏已完成任务</string>
     <string name="vault_hide_completed_scope">适用于整理库的所有任务列表</string>
     <string name="vault_project_completed_count">已完成 %1$d 项</string>

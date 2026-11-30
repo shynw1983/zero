@@ -54,6 +54,8 @@
 
     <!-- Task List, Anti-Misclick & Quick Input -->
     <string name="empty_tasks_hint">思考を空にして、下のカプセルからいつでも記録</string>
+    <string name="task_card_project">プロジェクト %1$s</string>
+    <string name="task_card_folder">フォルダ %1$s</string>
     <string name="vault_hide_completed">完了したタスクを隠す</string>
     <string name="vault_hide_completed_scope">整理庫のすべてのタスクリストに適用</string>
     <string name="vault_project_completed_count">完了済み %1$d 件</string>

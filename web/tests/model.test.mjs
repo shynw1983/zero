@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  completeTask, dateKey, emptyBackup, newTask, overdue, runway, validateBackup,
+  completeTask, dateKey, emptyBackup, newTask, overdue, runway, taskCardLocations, validateBackup,
 } from '../src/model.mjs'
 
 // Construct local calendar times so the same examples work in Tokyo, UTC and DST zones.
@@ -131,3 +131,19 @@ test('incomplete, foreign and future backups are rejected', () => {
     { ...backup, tagPlaces: null },
   ]) assert.throws(() => validateBackup(broken))
 })
+
+test('card locations resolve the top-level project and qualify only visible names in different folders', () => {
+  const project=task('p',{title:'Shop',folderId:'a'}), nested=task('child',{parentTaskId:'p'});
+  const leaf=task('leaf',{parentTaskId:'child',folderId:'b'}), orphan=task('orphan',{parentTaskId:'missing',folderId:'b'});
+  const other=task('q',{title:'Shop',folderId:'b'}), sub=task('sub',{parentTaskId:'q'}), unfiled=task('unfiled');
+  const all=[project,nested,leaf,orphan,other,sub,unfiled], folders=new Map([['a','J+'],['b','Daily']]);
+  const mixed=taskCardLocations(all,[leaf,orphan,unfiled],folders);
+  assert.deepEqual(mixed.get('leaf'),{project:'Shop',folder:null});
+  assert.deepEqual(mixed.get('orphan'),{project:null,folder:'Daily'});
+  assert.equal(mixed.has('unfiled'),false);
+  const both=taskCardLocations(all,[leaf,other,sub],folders);
+  assert.deepEqual(both.get('leaf'),{project:'Shop',folder:'J+'});
+  assert.deepEqual(both.get('sub'),{project:'Shop',folder:'Daily'});
+  assert.deepEqual(both.get('q'),{project:null,folder:'Daily'});
+  assert.equal(taskCardLocations(all,[project,leaf],folders,'a').has('p'),false);
+});
