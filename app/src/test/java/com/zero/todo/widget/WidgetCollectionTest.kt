@@ -119,7 +119,9 @@ class WidgetCollectionTest {
                 assertTrue(position(day, true) <= position(title, true))
             }
             val extraTitles = text.count { it.text.startsWith("Task ") }
-            val overflow = text.single { it.text == context.getString(R.string.widget_week_overflow, 32 - extraTitles) }
+            val expectedOverflow = context.getString(R.string.widget_week_overflow, 32 - extraTitles)
+            val overflow = text.firstOrNull { it.text.toString() == expectedOverflow }
+                ?: error("Missing $expectedOverflow at ${width}dp: ${text.map { it.text }}")
             assertTrue("Overflow clipped at ${width}dp", position(overflow, false) + overflow.height <= height)
             if (height >= 160) assertTrue(extraTitles > 0)
         }
