@@ -78,4 +78,26 @@ class CloudAccountTest {
         assertEquals("Updated",changes.first().getJSONObject("after").getString("title"))
         assertEquals("team",changes.first().getString("project"))
     }
+
+    @Test fun invalidStoredSessionMapsToCloudAuthError() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, ZeroDatabase::class.java).build()
+        val backup = ZeroBackupManager(db, db.folderDao(), db.taskDao(), db.tagDao(), db.focusSessionDao(), context)
+        var corrupt = false
+        val service = CloudAccountRepository(db, backup, context, { path, args, _ ->
+            when (path) {
+                "/auth/v1/verify" -> JSONObject()
+                    .put("user", JSONObject().put("id", UUID.randomUUID().toString()).put("email", args.getString("email")))
+                    .put("access_token", "access").put("refresh_token", "refresh").put("expires_in", 3600)
+                "/rest/v1/rpc/zero_profile" -> JSONObject().put("nickname", "Mina")
+                else -> JSONObject()
+            }
+        }, { it }, { if (corrupt) throw javax.crypto.AEADBadTagException("Key invalidated") else it })
+        try {
+            service.verify("a@example.test", "123456")
+            corrupt = true
+            val failure = runCatching { service.sync() }.exceptionOrNull()
+            assertEquals("cloud_auth_error", failure?.message)
+        } finally { db.close() }
+    }
 }

@@ -148,7 +148,9 @@ class CloudAccountRepository internal constructor(
     }
 
     private suspend fun auth(): JSONObject {
-        val session = JSONObject(open(checkNotNull(dao.get("session")) { "cloud_auth_error" }))
+        val session = runCatching {
+            JSONObject(open(checkNotNull(dao.get("session")) { "cloud_auth_error" }))
+        }.getOrElse { error("cloud_auth_error") }
         if (session.getLong("expires") > System.currentTimeMillis()+60000) return session
         val fresh = prepare(request("/auth/v1/token?grant_type=refresh_token",
             JSONObject().put("refresh_token",session.getString("refresh")), null) as JSONObject)

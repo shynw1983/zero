@@ -350,6 +350,8 @@ function refreshAccountStatus() {
   const status=modal.querySelector('[data-cloud-status]');
   if(!status)return;
   status.textContent=tr(cloudStatus);
+  if(cloudStatus && cloudStatus!=='cloud_synced')status.dataset.error='true';
+  else delete status.dataset.error;
   const resolution=modal.querySelector('[data-cloud-resolution]');
   if(resolution)resolution.hidden=!['cloud_conflict','cloud_scope_error'].includes(cloudStatus);
 }
@@ -389,7 +391,9 @@ async function showSharing(taskId,mutation,feedback='') {
     if(feedback)message(feedback);
   } catch(error) {
     if(epoch!==screen)return;
-    dialog('manageSharing',heading,'<p>'+esc(tr('cloud_load_sharing_error'))+'</p>'+
+    const msg=error?.message?.startsWith('cloud_') && error.message!=='cloud_service_error'
+      ? error.message : 'cloud_load_sharing_error';
+    dialog('manageSharing',heading,'<p>'+esc(tr(msg))+'</p>'+
       btn('refreshAccess',tr('cloud_refresh_access'),{id:taskId}),taskId);
     if(feedback)message(feedback);
   }

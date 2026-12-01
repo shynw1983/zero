@@ -39,6 +39,7 @@ internal object CloudTransport {
                     "zero_conflict" -> "cloud_conflict"
                     "zero_scope" -> "cloud_scope_error"
                     "zero_access" -> "cloud_access"
+                    "zero_profile_required" -> "cloud_auth_error"
                     "zero_invitation" -> "cloud_invite_invalid"
                     "zero_recipient" -> "cloud_recipient_error"
                     else -> when {

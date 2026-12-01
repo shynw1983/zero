@@ -18,12 +18,16 @@ export function inboxList(invitations) {
 export function accountView(status,invitations) {
   if(!configured)return '<p>'+esc(tr('cloud_unconfigured'))+'</p>';
   const s=session();
-  return '<h3>'+esc(s.nickname)+'</h3><p>'+esc(s.email)+'</p><div data-account-inbox>'+inboxButton(invitations)+'</div>'+btn('cloudSync',tr('cloud_sync'))+
-    '<p role="status" data-cloud-status>'+esc(status?tr(status):'')+'</p>'+
-    '<span data-cloud-resolution '+(['cloud_conflict','cloud_scope_error'].includes(status)?'':'hidden')+'>'+btn('cloudResolve',tr('cloud_resolve'))+'</span>'+
+  const isError=status && status!=='cloud_synced';
+  return '<section class="pref-card"><h3>'+esc(s.nickname)+'</h3><p class="pref-hint">'+esc(s.email)+'</p>'+
+    '<div data-account-inbox>'+inboxButton(invitations)+'</div>'+
+    '<p role="status" class="pref-hint" data-cloud-status'+(isError?' data-error="true"':'')+'>'+esc(status?tr(status):'')+'</p></section>'+
+    '<section class="pref-card"><div class="pref-ops">'+
+    btn('cloudSync',tr('cloud_sync'),{cls:'tinted'})+
+    '<span data-cloud-resolution '+(['cloud_conflict','cloud_scope_error'].includes(status)?'':'hidden')+'>'+btn('cloudResolve',tr('cloud_resolve'),{cls:'danger'})+'</span>'+
     btn('cloudCopyLocal',tr('cloud_copy_guest'))+
     (sessionStorage.getItem('zero-pending-invite')?'<form data-form="cloudJoin">'+input('invite',sessionStorage.getItem('zero-pending-invite'),'hidden')+'<button type="submit">'+esc(tr('cloud_join'))+'</button></form>':'')+
-    btn('cloudLogout',tr('cloud_logout'));
+    btn('cloudLogout',tr('cloud_logout'),{cls:'danger'})+'</div></section>';
 }
 
 export function sharingView(task,access) {

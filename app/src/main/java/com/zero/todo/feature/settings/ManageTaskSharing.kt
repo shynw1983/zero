@@ -1,17 +1,25 @@
 package com.zero.todo.feature.settings
 
+import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.annotation.StringRes
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.zero.todo.R
+import com.zero.todo.core.designsystem.ZeroDimens
+import com.zero.todo.core.designsystem.ZeroSmallShape
+import com.zero.todo.core.designsystem.ZeroTheme
+import com.zero.todo.core.designsystem.hairlineBorder
 import com.zero.todo.data.cloud.RecipientProfile
 import com.zero.todo.data.cloud.SharingEntry
 import com.zero.todo.data.cloud.TaskSharing
@@ -20,6 +28,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun ManageTaskSharing(taskId: String, title: String, @StringRes heading: Int, onDismiss: () -> Unit, vm: AccountViewModel = hiltViewModel()) {
+    val zc = ZeroTheme.colors
     var source by rememberSaveable(taskId) { mutableStateOf(taskId) }
     var sourceTitle by rememberSaveable(taskId) { mutableStateOf(title) }
     var inviting by rememberSaveable(source) { mutableStateOf(false) }
@@ -35,7 +44,10 @@ fun ManageTaskSharing(taskId: String, title: String, @StringRes heading: Int, on
         error = 0
         try { details = vm.account.sharing(source) }
         catch (cancel: CancellationException) { throw cancel }
-        catch (failure: Exception) { details = null; error = R.string.cloud_load_sharing_error }
+        catch (failure: Exception) {
+            details = null
+            error = accountError(failure).takeUnless { it == R.string.cloud_service_error } ?: R.string.cloud_load_sharing_error
+        }
         finally { busy = false }
     }
     val entry = selected
@@ -43,7 +55,7 @@ fun ManageTaskSharing(taskId: String, title: String, @StringRes heading: Int, on
         val label = if (entry.pending) R.string.cloud_retract else R.string.cloud_remove
         AlertDialog(onDismissRequest = { selected = null }, title = { Text(stringResource(label)) },
             text = { Text(stringResource(if (entry.pending) R.string.cloud_retract_prompt else R.string.cloud_remove_prompt, entry.name, sourceTitle)) },
-            dismissButton = { TextButton(onClick = { selected = null }) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = { TextButton(onClick = { selected = null }) { Text(stringResource(R.string.action_cancel), color = zc.textSecondary) } },
             confirmButton = {
                 TextButton(onClick = {
                     if (busy) return@TextButton
@@ -57,42 +69,62 @@ fun ManageTaskSharing(taskId: String, title: String, @StringRes heading: Int, on
                         catch (failure: Exception) { error = accountError(failure) }
                         finally { busy = false }
                     }
-                }) { Text(stringResource(label), color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(label), color = zc.priorityUrgent) }
             })
         return
     }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(if (source == taskId) heading else R.string.cloud_manage)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(sourceTitle, style = MaterialTheme.typography.titleMedium)
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text(sourceTitle, style = MaterialTheme.typography.titleMedium, color = zc.textPrimary)
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = zc.accent, trackColor = zc.surfaceElevated)
                 val access = details
                 if (access != null) {
-                    Text(stringResource(R.string.cloud_members), style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.cloud_members), style = MaterialTheme.typography.labelLarge, color = zc.textSecondary)
                     SharingPerson(access.owner, stringResource(R.string.cloud_owner))
-                    if (!access.canManage) Text(stringResource(R.string.cloud_my_access))
-                    listOf(false,true).forEach { pending ->
-                        val entries = access.entries.filter { it.pending == pending }
-                        if (pending && entries.isNotEmpty()) Text(stringResource(R.string.cloud_pending), style = MaterialTheme.typography.labelLarge)
-                        entries.forEach { person ->
-                            HorizontalDivider(thickness = 0.5.dp)
-                            val direct = source == person.source
-                            SharingPerson(person.name, when {
-                                !direct -> stringResource(R.string.cloud_inherited, person.sourceTitle)
-                                pending -> null
-                                else -> stringResource(R.string.cloud_editor)
-                            })
-                            TextButton(enabled = !busy, onClick = {
-                                if (direct) selected = person
-                                else { source = person.source; sourceTitle = person.sourceTitle }
-                            }) { Text(stringResource(when {
-                                !direct -> R.string.cloud_at_source
-                                pending -> R.string.cloud_retract
-                                else -> R.string.cloud_remove
-                            })) }
+                    if (!access.canManage) {
+                        Text(stringResource(R.string.cloud_my_access), style = MaterialTheme.typography.bodySmall, color = zc.textSecondary)
+                    } else {
+                        listOf(false, true).forEach { pending ->
+                            val entries = access.entries.filter { it.pending == pending }
+                            if (pending && entries.isNotEmpty()) {
+                                Text(stringResource(R.string.cloud_pending), style = MaterialTheme.typography.labelLarge, color = zc.textSecondary)
+                            }
+                            entries.forEach { person ->
+                                HorizontalDivider(thickness = 0.5.dp, color = zc.hairlineBorder)
+                                val direct = source == person.source
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        SharingPerson(person.name, when {
+                                            !direct -> stringResource(R.string.cloud_inherited, person.sourceTitle)
+                                            pending -> null
+                                            else -> stringResource(R.string.cloud_editor)
+                                        })
+                                    }
+                                    TextButton(
+                                        enabled = !busy,
+                                        modifier = Modifier.heightIn(min = 44.dp),
+                                        onClick = {
+                                            if (direct) selected = person
+                                            else { source = person.source; sourceTitle = person.sourceTitle }
+                                        }
+                                    ) {
+                                        Text(
+                                            stringResource(when {
+                                                !direct -> R.string.cloud_at_source
+                                                pending -> R.string.cloud_retract
+                                                else -> R.string.cloud_remove
+                                            }),
+                                            color = if (direct) zc.priorityUrgent else zc.accent
+                                        )
+                                    }
+                                }
+                            }
                         }
-                    }
-                    if (access.canManage) {
                         if (inviting) {
                             key(source) {
                                 TaskInviteForm(source, access.entries, vm, onResult = { message, nickname ->
@@ -102,27 +134,44 @@ fun ManageTaskSharing(taskId: String, title: String, @StringRes heading: Int, on
                                 })
                             }
                         } else {
-                            OutlinedButton(enabled = !busy, onClick = { feedback = null; inviting = true }) {
+                            OutlinedButton(
+                                enabled = !busy,
+                                shape = ZeroSmallShape,
+                                modifier = Modifier.heightIn(min = 44.dp),
+                                border = BorderStroke(ZeroDimens.HairlineWidth, zc.accent),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = zc.accent),
+                                onClick = { feedback = null; inviting = true }
+                            ) {
                                 Text(stringResource(R.string.cloud_add_person))
                             }
                         }
                     }
                 }
-                feedback?.let { (message, nickname) -> Text(stringResource(message, nickname)) }
-                if (error != 0) Text(stringResource(error))
-                TextButton(enabled = !busy, onClick = { refresh++ }) { Text(stringResource(R.string.cloud_refresh_access)) }
+                feedback?.let { (message, nickname) ->
+                    Text(stringResource(message, nickname), style = MaterialTheme.typography.bodySmall, color = zc.accent)
+                }
+                if (error != 0) {
+                    Text(stringResource(error), style = MaterialTheme.typography.bodySmall, color = zc.priorityUrgent)
+                }
+                TextButton(
+                    enabled = !busy,
+                    modifier = Modifier.heightIn(min = 44.dp),
+                    colors = ButtonDefaults.textButtonColors(contentColor = zc.textSecondary),
+                    onClick = { refresh++ }
+                ) { Text(stringResource(R.string.cloud_refresh_access)) }
             }
         },
         dismissButton = { if (source != taskId) TextButton(enabled = !busy,onClick = { source = taskId; sourceTitle = title }) {
-            Text(stringResource(R.string.cd_back_to_list))
+            Text(stringResource(R.string.cd_back_to_list), color = zc.textSecondary)
         } },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } })
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close), color = zc.textSecondary) } })
 }
 
 @Composable
 private fun SharingPerson(name: String, role: String?) {
-    Text(name, style = MaterialTheme.typography.bodyLarge)
-    role?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    val zc = ZeroTheme.colors
+    Text(name, style = MaterialTheme.typography.bodyLarge, color = zc.textPrimary)
+    role?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = zc.textSecondary) }
 }
 
 @Composable
@@ -132,6 +181,7 @@ private fun TaskInviteForm(
     vm: AccountViewModel,
     onResult: (Int, String) -> Unit
 ) {
+    val zc = ZeroTheme.colors
     val scope = rememberCoroutineScope()
     var recipient by rememberSaveable { mutableStateOf("") }
     var person by remember { mutableStateOf<RecipientProfile?>(null) }
@@ -140,40 +190,58 @@ private fun TaskInviteForm(
     val selected = person
     val existing = selected?.let { profile -> entries.find { it.source == taskId && it.name == profile.nickname } }
 
-    Text(stringResource(R.string.cloud_share_hint))
+    Text(stringResource(R.string.cloud_share_hint), style = MaterialTheme.typography.bodySmall, color = zc.textSecondary)
     OutlinedTextField(
         value = recipient,
         onValueChange = { recipient = it; person = null; error = 0 },
         label = { Text(stringResource(R.string.cloud_recipient)) },
         singleLine = true,
         enabled = !busy,
+        shape = ZeroSmallShape,
         modifier = Modifier.fillMaxWidth()
     )
     if (existing != null) {
-        Text(stringResource(if (existing.pending) R.string.cloud_already_invited else R.string.cloud_already_joined, existing.name))
+        Text(
+            stringResource(if (existing.pending) R.string.cloud_already_invited else R.string.cloud_already_joined, existing.name),
+            style = MaterialTheme.typography.bodySmall,
+            color = zc.textSecondary
+        )
     } else {
-        selected?.let { Text(it.nickname, style = MaterialTheme.typography.titleMedium) }
-        Button(enabled = !busy && recipient.isNotBlank(), onClick = {
-            if (busy) return@Button
-            busy = true
-            error = 0
-            scope.launch {
-                try {
-                    if (selected == null) {
-                        person = vm.account.findRecipient(recipient)
-                    } else {
-                        val sent = vm.account.sendInvitation(taskId, selected.id)
-                        onResult(if (sent) R.string.cloud_invite_sent else R.string.cloud_already_joined, selected.nickname)
+        selected?.let {
+            Box(
+                modifier = Modifier.fillMaxWidth().clip(ZeroSmallShape).background(zc.surfaceElevated)
+                    .hairlineBorder(shape = ZeroSmallShape).padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Text(it.nickname, style = MaterialTheme.typography.titleMedium, color = zc.textPrimary)
+            }
+        }
+        Button(
+            enabled = !busy && recipient.isNotBlank(),
+            shape = ZeroSmallShape,
+            modifier = Modifier.heightIn(min = 44.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = zc.accent, contentColor = zc.onAccent),
+            onClick = {
+                if (busy) return@Button
+                busy = true
+                error = 0
+                scope.launch {
+                    try {
+                        if (selected == null) {
+                            person = vm.account.findRecipient(recipient)
+                        } else {
+                            val sent = vm.account.sendInvitation(taskId, selected.id)
+                            onResult(if (sent) R.string.cloud_invite_sent else R.string.cloud_already_joined, selected.nickname)
+                        }
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (failure: Exception) {
+                        error = if (failure.message == "cloud_scope_error") R.string.cloud_invite_scope else accountError(failure)
+                    } finally {
+                        busy = false
                     }
-                } catch (cancel: CancellationException) {
-                    throw cancel
-                } catch (failure: Exception) {
-                    error = if (failure.message == "cloud_scope_error") R.string.cloud_invite_scope else accountError(failure)
-                } finally {
-                    busy = false
                 }
             }
-        }) { Text(stringResource(if (selected == null) R.string.cloud_find else R.string.cloud_invite)) }
+        ) { Text(stringResource(if (selected == null) R.string.cloud_find else R.string.cloud_invite)) }
     }
-    if (error != 0) Text(stringResource(error))
+    if (error != 0) Text(stringResource(error), style = MaterialTheme.typography.bodySmall, color = zc.priorityUrgent)
 }

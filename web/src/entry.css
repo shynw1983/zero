@@ -1,4 +1,4 @@
-.entry {--ink:#20232a;--sub:#5d6572;--paper:#f7f7f9;--panel:#fff;--edge:#d4d8df;--soft:#eef0f3;--action:#415d7f;--on-action:#fff;color-scheme:light;color:var(--ink);background:var(--paper);min-height:100svh;display:grid;align-items:center;justify-items:center;padding:28px 20px;overflow:auto}
+.entry {--ink:#20232a;--sub:#5d6572;--paper:#f7f7f9;--panel:#fff;--edge:#d4d8df;--soft:#eef0f3;--action:#415d7f;--on-action:#fff;--danger:#b84343;color-scheme:light;color:var(--ink);background:var(--paper);min-height:100svh;display:grid;align-items:center;justify-items:center;padding:28px 20px;overflow:auto}
 .entry-card {width:min(100%,452px);padding:32px 36px 36px;background:var(--panel);border:1px solid var(--edge);border-radius:20px;box-shadow:0 10px 40px #151b2508}
 .entry-brand {display:flex;align-items:center;gap:12px;padding-bottom:20px;border-bottom:1px solid var(--edge);margin-bottom:24px;letter-spacing:.18em;font-size:18px}
 .entry-brand img {border-radius:11px}
@@ -11,7 +11,7 @@
 .entry input {width:100%;height:50px;font-size:16px;background:var(--panel);color:var(--ink);border:1px solid var(--edge);border-radius:9px}
 .entry .entry-submit {height:50px;background:var(--action);color:var(--on-action);border:0;border-radius:9px;font-size:15px;font-weight:650}
 .entry :focus-visible {outline:2px solid var(--action);outline-offset:2px}
-.entry-notice {font-size:14px;color:var(--ink)}.entry-notice:empty {display:none}
+.entry-notice {font-size:14px;color:var(--sub)}.entry-notice[data-kind=error] {color:var(--danger)}.entry-notice:empty {display:none}
 .entry-actions {display:flex;justify-content:space-between;margin-top:8px;gap:8px}
 @media(max-width:520px){.entry{padding:24px}.entry-card{padding:0;border:0;box-shadow:none;background:transparent}.entry .entry-tabs [aria-pressed=true]{background:var(--panel)}}
-@media(prefers-color-scheme:dark){.entry {--ink:#f1f2f5;--sub:#a9adb7;--paper:#09090b;--panel:#14161a;--edge:#353942;--soft:#22262c;--action:#a1bddb;--on-action:#152439;color-scheme:dark}}
+@media(prefers-color-scheme:dark){.entry {--ink:#f1f2f5;--sub:#a9adb7;--paper:#09090b;--panel:#14161a;--edge:#353942;--soft:#22262c;--action:#a1bddb;--on-action:#152439;--danger:#d66a6a;color-scheme:dark}}

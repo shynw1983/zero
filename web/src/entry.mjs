@@ -3,7 +3,7 @@ import {esc,formLabel,input,language,tr} from './ui.mjs';
 
 language('system');
 const root=document.getElementById('root');
-let register=false, sent=false, email='', nickname='', busy=false, notice='';
+let register=false, sent=false, email='', nickname='', busy=false, notice='', noticeKind='info';
 const field=(key,name,value,type,attrs)=>formLabel(tr(key),input(name,value,type,attrs));
 const button=(action,key)=>'<button type="button" data-entry="'+action+'">'+esc(tr(key))+'</button>';
 
@@ -21,16 +21,20 @@ function render() {
     (edit?field('cloud_email','email',email,'email','required autocomplete="email" autocapitalize="none"'):'')+
     (profile||edit&&register?field('cloud_nickname','nickname',nickname,'text','required autocomplete="nickname"'):'')+
     (sent&&!profile?field('cloud_code','code','','text','required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"'):'')+
-    '<p class="entry-notice" role="status">'+esc(notice?tr(notice):'')+'</p><button class="entry-submit" type="submit">'+
+    '<p class="entry-notice" role="status" data-kind="'+esc(noticeKind)+'">'+esc(notice?tr(notice):'')+'</p><button class="entry-submit" type="submit">'+
     esc(tr(edit?'cloud_send':'cloud_continue'))+'</button></form>'+
     (sent&&!profile?'<div class="entry-actions">'+button('edit','cloud_change_email')+button('resend','cloud_resend')+'</div>':'')+
     (profile?'<div class="entry-actions">'+button('logout','cloud_logout')+'</div>':'')+'</section></main>';
-  if(!configured)feedback('cloud_unconfigured');
+  if(!configured)feedback('cloud_unconfigured','error');
 }
-function feedback(key) {
+function feedback(key,kind='info') {
   notice=key;
+  noticeKind=kind;
   const node=root.querySelector('[role=status]');
-  if(node)node.textContent=key?tr(key):'';
+  if(node){
+    node.dataset.kind=kind;
+    node.textContent=key?tr(key):'';
+  }
 }
 function saveFields() {
   const form=root.querySelector('form');
@@ -43,17 +47,17 @@ async function act(operation) {
   const inputs=[...root.querySelectorAll('input,button')];
   inputs.forEach(e=>e.disabled=true);
   try {await operation();}
-  catch(err) {feedback(err.message?.startsWith('cloud_')&&err.message!=='cloud_service_error'?err.message:'cloud_entry_error');}
+  catch(err) {feedback(err.message?.startsWith('cloud_')&&err.message!=='cloud_service_error'?err.message:'cloud_entry_error','error');}
   finally {busy=false;inputs.forEach(e=>e.disabled=false);}
 }
 function click(e) {
   const action=e.target.closest('[data-entry]')?.dataset.entry;
   if(!action||busy)return;
   saveFields();
-  notice='';
+  notice='';noticeKind='info';
   if(action==='login'||action==='register'){register=action==='register';render();}
   if(action==='edit'){sent=false;render();}
-  if(action==='resend')act(async()=>{await sendCode(email,register);feedback('cloud_sent');});
+  if(action==='resend')act(async()=>{await sendCode(email,register);feedback('cloud_sent','info');});
   if(action==='logout')act(async()=>{try{await logout();}finally{register=false;sent=false;nickname='';render();}});
 }
 async function openWorkspace() {
@@ -66,7 +70,7 @@ function submit(e) {
   e.preventDefault();saveFields();
   const code=e.target.elements.code?.value;
   feedback('');
-  if((session()||register&&!sent)&&(!nickname||[...nickname].length>32||/[@\x00-\x1f\x7f]/.test(nickname))){feedback('cloud_nickname_invalid');return;}
+  if((session()||register&&!sent)&&(!nickname||[...nickname].length>32||/[@\x00-\x1f\x7f]/.test(nickname))){feedback('cloud_nickname_invalid','error');return;}
   act(async()=>{
     if(session()){await loadNickname(nickname);await openWorkspace();return;}
     if(!sent){await sendCode(email,register);sent=true;render();root.querySelector('[name=code]')?.focus();return;}
@@ -85,7 +89,7 @@ else {
   root.addEventListener('submit',submit);
   if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
   if(session()) {
-    try {await loadNickname();} catch {notice='cloud_entry_error';}
+    try {await loadNickname();} catch {notice='cloud_entry_error';noticeKind='error';}
   }
   if(session()?.nickname)await openWorkspace();else render();
 }

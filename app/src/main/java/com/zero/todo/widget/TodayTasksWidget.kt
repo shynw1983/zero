@@ -15,13 +15,16 @@ import android.content.BroadcastReceiver
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
+import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.zero.todo.R
 import com.zero.todo.core.notification.syncTaskReminder
 import com.zero.todo.data.repository.CompletionReceipt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -88,10 +91,14 @@ class WidgetUndoExpiryReceiver : BroadcastReceiver() {
         val widget = intent.data?.lastPathSegment?.toIntOrNull() ?: return
         val key = intent.getStringExtra("key") ?: return
         val pending = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 val id = runCatching { GlanceAppWidgetManager(context).getGlanceIdBy(widget) }.getOrNull() ?: return@launch
                 expireWidgetUndo(context, id, key)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w("ZeroWidget", "Could not expire widget undo", error)
             } finally { pending.finish() }
         }
     }
@@ -143,10 +150,16 @@ internal suspend fun completeWidgetTask(context: Context, glanceId: GlanceId, wi
     val alarm = PendingIntent.getBroadcast(app, widgetId, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     // The in-process timer updates a visible desktop at the deadline. This non-wakeup alarm
     // cleans up after process death without toggling WorkManager's package components.
-    app.getSystemService(AlarmManager::class.java).set(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + until, alarm)
-    CoroutineScope(Dispatchers.IO).launch {
-        delay(until)
-        expireWidgetUndo(app, glanceId, receipt.key)
+    app.getSystemService(AlarmManager::class.java)?.set(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + until, alarm)
+    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        try {
+            delay(until)
+            expireWidgetUndo(app, glanceId, receipt.key)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w("ZeroWidget", "Could not expire widget undo", error)
+        }
     }
     TaskWidgetPublisher.update(context, glanceId)
 }

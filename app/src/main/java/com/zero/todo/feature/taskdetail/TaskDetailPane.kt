@@ -339,8 +339,8 @@ fun TaskDetailPane(
             modifier = Modifier
                 .fillMaxWidth()
                 .hairlineDividerBottom()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
-                .height(38.dp),
+                .padding(horizontal = 12.dp, vertical = ZeroDimens.ToolbarInset)
+                .height(ZeroDimens.ToolbarControl),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -348,7 +348,7 @@ fun TaskDetailPane(
                 if (showBackButton) {
                     IconButton(
                         onClick = onNavigateBack,
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(ZeroDimens.ToolbarControl)
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -362,7 +362,7 @@ fun TaskDetailPane(
                 Row(
                     modifier = Modifier
                         .weight(1f, fill = false)
-                        .height(36.dp)
+                        .height(40.dp)
                         .clip(ZeroSmallShape)
                         .background(colors.surface)
                         .hairlineBorder(shape = ZeroSmallShape)
@@ -422,7 +422,7 @@ fun TaskDetailPane(
                 // "Just 2 Mins" anti-procrastination direct starter
                 Row(
                     modifier = Modifier
-                        .height(36.dp)
+                        .height(40.dp)
                         .clip(ZeroSmallShape)
                         .background(colors.accentSubtle)
                         .hairlineBorder(shape = ZeroSmallShape, color = colors.accent)
@@ -450,7 +450,7 @@ fun TaskDetailPane(
 
                 Box(
                     modifier = Modifier
-                        .height(36.dp)
+                        .height(40.dp)
                         .clip(ZeroSmallShape)
                         .background(if (task.isCompleted) colors.accentSubtle else colors.surface)
                         .hairlineBorder(
@@ -475,7 +475,7 @@ fun TaskDetailPane(
                 }
 
                 Box {
-                    IconButton(onClick = { showTaskActions = true }, modifier = Modifier.size(48.dp)) {
+                    IconButton(onClick = { showTaskActions = true }, modifier = Modifier.size(ZeroDimens.ToolbarControl)) {
                         Icon(
                             imageVector = Icons.Rounded.MoreHoriz,
                             contentDescription = stringResource(R.string.cd_task_actions),

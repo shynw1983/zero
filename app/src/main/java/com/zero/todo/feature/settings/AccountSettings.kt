@@ -1,13 +1,19 @@
 package com.zero.todo.feature.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -18,7 +24,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.zero.todo.BuildConfig
 import com.zero.todo.R
+import com.zero.todo.core.designsystem.ZeroCardShape
+import com.zero.todo.core.designsystem.ZeroSmallShape
+import com.zero.todo.core.designsystem.ZeroTheme
+import com.zero.todo.core.designsystem.hairlineBorder
 import com.zero.todo.data.cloud.CloudAccountRepository
+import com.zero.todo.data.preferences.UserPreferencesRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -27,7 +38,10 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
-class AccountViewModel @Inject constructor(val account: CloudAccountRepository) : ViewModel() {
+class AccountViewModel @Inject constructor(
+    val account: CloudAccountRepository,
+    val preferences: UserPreferencesRepository
+) : ViewModel() {
     val status = MutableStateFlow(0)
     fun signOut(beforeSwitch: () -> Unit) {
         viewModelScope.launch { runAction(0) { beforeSwitch(); account.logout() } }
@@ -62,11 +76,11 @@ internal fun accountError(error: Exception): Int = when (error.message) {
 fun ForegroundAccountSync(onWorkspaceChanged: () -> Unit, vm: AccountViewModel = hiltViewModel()) {
     val owner = LocalLifecycleOwner.current
     val changes by vm.account.workspaceChanges.collectAsStateWithLifecycle()
-    LaunchedEffect(changes) { if(changes>0)onWorkspaceChanged() }
+    LaunchedEffect(changes) { if (changes > 0) onWorkspaceChanged() }
     val identity by vm.account.identity.collectAsStateWithLifecycle()
-    LaunchedEffect(owner,identity.email) {
-        if(identity.nickname!=null) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while(true) {
+    LaunchedEffect(owner, identity.email, identity.nickname) {
+        if (identity.nickname != null) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
                 vm.runAction(R.string.cloud_synced) { vm.account.sync() }
                 delay(15000)
             }
@@ -76,41 +90,129 @@ fun ForegroundAccountSync(onWorkspaceChanged: () -> Unit, vm: AccountViewModel =
 
 @Composable
 fun AccountSettings(beforeSwitch: () -> Unit, vm: AccountViewModel = hiltViewModel()) {
-    if(BuildConfig.SUPABASE_URL.isEmpty()) { Text(stringResource(R.string.cloud_unconfigured)); return }
+    val zc = ZeroTheme.colors
+    if (BuildConfig.SUPABASE_URL.isEmpty()) {
+        Text(stringResource(R.string.cloud_unconfigured), style = MaterialTheme.typography.bodySmall, color = zc.textSecondary)
+        return
+    }
     val account = vm.account
     val status by vm.status.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     fun run(result: Int, block: suspend () -> Unit) {
-        if(busy)return
-        busy=true
-        scope.launch { try { vm.runAction(result,block) } finally { busy=false } }
+        if (busy) return
+        busy = true
+        scope.launch { try { vm.runAction(result, block) } finally { busy = false } }
     }
     val identity by account.identity.collectAsStateWithLifecycle()
     var confirm by remember { mutableIntStateOf(0) }
-    Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (identity.email != null) {
-            Text(identity.nickname.orEmpty(), style = MaterialTheme.typography.titleLarge)
-            Text(identity.email.orEmpty())
-            InvitationInbox(vm)
-            Button(onClick={run(R.string.cloud_synced) { account.sync() }},enabled=!busy) { Text(stringResource(R.string.cloud_sync)) }
-            if(status==R.string.cloud_conflict || status==R.string.cloud_scope_error)TextButton(onClick={confirm=R.string.cloud_resolve},enabled=!busy) { Text(stringResource(R.string.cloud_resolve)) }
-            TextButton(onClick={confirm=R.string.cloud_copy_guest},enabled=!busy) { Text(stringResource(R.string.cloud_copy_guest)) }
-            TextButton(onClick={vm.signOut(beforeSwitch)},enabled=!busy) { Text(stringResource(R.string.cloud_logout)) }
+            Column(
+                modifier = Modifier.fillMaxWidth().clip(ZeroCardShape).background(zc.surface)
+                    .hairlineBorder(shape = ZeroCardShape).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(identity.nickname.orEmpty(), style = MaterialTheme.typography.titleMedium, color = zc.textPrimary)
+                Text(identity.email.orEmpty(), style = MaterialTheme.typography.bodySmall, color = zc.textSecondary)
+                InvitationInbox(vm)
+                if (status != 0) {
+                    val isError = status != R.string.cloud_synced
+                    Text(
+                        stringResource(status),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isError) zc.priorityUrgent else zc.textSecondary
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth().clip(ZeroCardShape).background(zc.surface)
+                    .hairlineBorder(shape = ZeroCardShape).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AccountActionRow(
+                    label = stringResource(R.string.cloud_sync),
+                    enabled = !busy,
+                    background = zc.accentSubtle,
+                    borderColor = zc.accent,
+                    textColor = zc.accent
+                ) { run(R.string.cloud_synced) { account.sync() } }
+                if (status == R.string.cloud_conflict || status == R.string.cloud_scope_error) {
+                    AccountActionRow(
+                        label = stringResource(R.string.cloud_resolve),
+                        enabled = !busy,
+                        background = zc.background,
+                        borderColor = zc.priorityUrgent,
+                        textColor = zc.priorityUrgent
+                    ) { confirm = R.string.cloud_resolve }
+                }
+                AccountActionRow(
+                    label = stringResource(R.string.cloud_copy_guest),
+                    enabled = !busy,
+                    background = zc.background,
+                    borderColor = zc.hairlineBorder,
+                    textColor = zc.textPrimary
+                ) { confirm = R.string.cloud_copy_guest }
+                AccountActionRow(
+                    label = stringResource(R.string.cloud_logout),
+                    enabled = !busy,
+                    background = zc.background,
+                    borderColor = zc.hairlineBorder,
+                    textColor = zc.priorityUrgent
+                ) { vm.signOut(beforeSwitch) }
+            }
         }
-        if(status!=0)Text(stringResource(status))
     }
-    if(confirm!=0) {
-        val reset=confirm==R.string.cloud_resolve
-        AlertDialog(onDismissRequest={confirm=0},title={Text(stringResource(confirm))},
-            text={Text(stringResource(if(reset) R.string.cloud_resolve_hint else R.string.cloud_copy_hint))},
-            confirmButton={TextButton(onClick={confirm=0;run(R.string.cloud_synced){if(reset)account.sync(true) else account.copyGuest()}}){Text(stringResource(R.string.action_apply))}},
-            dismissButton={TextButton(onClick={confirm=0}){Text(stringResource(R.string.action_cancel))}})
+    if (confirm != 0) {
+        val reset = confirm == R.string.cloud_resolve
+        AlertDialog(
+            onDismissRequest = { confirm = 0 },
+            title = { Text(stringResource(confirm)) },
+            text = { Text(stringResource(if (reset) R.string.cloud_resolve_hint else R.string.cloud_copy_hint)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = 0
+                    run(R.string.cloud_synced) { if (reset) account.sync(true) else account.copyGuest() }
+                }) { Text(stringResource(R.string.action_apply), color = if (reset) zc.priorityUrgent else zc.accent) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirm = 0 }) { Text(stringResource(R.string.action_cancel), color = zc.textSecondary) }
+            }
+        )
+    }
+}
+
+@Composable
+private fun AccountActionRow(
+    label: String,
+    enabled: Boolean,
+    background: Color,
+    borderColor: Color,
+    textColor: Color,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .clip(ZeroSmallShape)
+            .background(background)
+            .hairlineBorder(shape = ZeroSmallShape, color = borderColor)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (enabled) textColor else textColor.copy(alpha = 0.5f)
+        )
     }
 }
 
 @Composable
 fun InvitationInbox(vm: AccountViewModel = hiltViewModel()) {
+    val zc = ZeroTheme.colors
     val invitations by vm.account.invitations.collectAsStateWithLifecycle()
     var open by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -120,32 +222,48 @@ fun InvitationInbox(vm: AccountViewModel = hiltViewModel()) {
         LaunchedEffect(Unit) { open = false }
         return
     }
-    TextButton(onClick = { error = 0; open = true }, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.cloud_inbox_count, invitations.size))
-    }
+    AccountActionRow(
+        label = stringResource(R.string.cloud_inbox_count, invitations.size),
+        enabled = true,
+        background = zc.accentSubtle,
+        borderColor = zc.accent,
+        textColor = zc.accent
+    ) { error = 0; open = true }
     if (open) AlertDialog(
         onDismissRequest = { open = false },
         title = { Text(stringResource(R.string.cloud_inbox)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (invitation in invitations) {
-                    Text(invitation.title, style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(R.string.cloud_invited_by, invitation.sender))
-                    Button(enabled = !busy, onClick = {
-                        if (busy) return@Button
-                        busy = true
-                        error = 0
-                        scope.launch {
-                            try { vm.account.join(invitation.token) }
-                            catch (cancelled: CancellationException) { throw cancelled }
-                            catch (failure: Exception) { error = accountError(failure) }
-                            finally { busy = false }
-                        }
-                    }) { Text(stringResource(R.string.cloud_accept)) }
+                    Column(
+                        modifier = Modifier.fillMaxWidth().clip(ZeroSmallShape).background(zc.surfaceElevated)
+                            .hairlineBorder(shape = ZeroSmallShape).padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(invitation.title, style = MaterialTheme.typography.titleMedium, color = zc.textPrimary)
+                        Text(stringResource(R.string.cloud_invited_by, invitation.sender),
+                            style = MaterialTheme.typography.bodySmall, color = zc.textSecondary)
+                        Button(
+                            enabled = !busy,
+                            shape = ZeroSmallShape,
+                            colors = ButtonDefaults.buttonColors(containerColor = zc.accent, contentColor = zc.onAccent),
+                            onClick = {
+                                if (busy) return@Button
+                                busy = true
+                                error = 0
+                                scope.launch {
+                                    try { vm.account.join(invitation.token) }
+                                    catch (cancelled: CancellationException) { throw cancelled }
+                                    catch (failure: Exception) { error = accountError(failure) }
+                                    finally { busy = false }
+                                }
+                            }
+                        ) { Text(stringResource(R.string.cloud_accept)) }
+                    }
                 }
-                if (error != 0) Text(stringResource(error))
+                if (error != 0) Text(stringResource(error), style = MaterialTheme.typography.bodySmall, color = zc.priorityUrgent)
             }
         },
-        confirmButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.action_close)) } }
+        confirmButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.action_close), color = zc.textSecondary) } }
     )
 }

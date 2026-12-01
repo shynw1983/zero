@@ -20,6 +20,7 @@ async function post(path,body,token,keepalive=false) {
   if(response.ok)return response.status===204?null:response.text().then(t=>t?JSON.parse(t):null);
   const error=await response.json().catch(()=>({}));
   const codes={zero_conflict:'cloud_conflict',zero_scope:'cloud_scope_error',zero_access:'cloud_access',
+    zero_profile_required:'cloud_auth_error',
     zero_nickname_invalid:'cloud_nickname_invalid',zero_nickname_taken:'cloud_nickname_taken',
     zero_invitation:'cloud_invite_invalid',zero_recipient:'cloud_recipient_error'};
   throw Error(codes[error.message]??(response.status===429?'cloud_rate_limit':path.startsWith('/auth/')?'cloud_auth_error':'cloud_service_error'));
