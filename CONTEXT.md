@@ -3,13 +3,13 @@
 > **给 AI 的强制指令**：
 > 1. **禁止全盘扫描项目**。先阅读本文件，仅根据下方列出的“当前涉及文件”按需读取代码。
 > 2. 忽略 `build/`、`app/build/`、`.gradle/`、`.kotlin/`、`.codex-attachments/` 等构建、缓存与附件目录。
-> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.25.12）。
+> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.25.13）。
 
 ---
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.25.12`（`versionCode = 90`）。Room 9，备份 v7。发布提交为 `30940a2`。
+* **当前发布版本**：`v2.25.13`（`versionCode = 91`）。Room 9，备份 v7。发布提交为 `207bea2`。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -18,7 +18,7 @@
     --no-daemon --max-workers=4 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m"
   ```
   * v2.19.0 完整构建约 14 分钟，含 Mapbox SDK、R8 和资源压缩。发布构建使用 `--no-daemon` 和 4G 堆。
-  * v2.25.12 安卓测试 228 项通过，1 项本地账号服务测试按条件跳过。Web 27 项通过，日语示例卡片已在手机尺寸下核对深浅两种主题，线上 Chromium 与 WebKit 任务流程通过。
+  * v2.25.13 安卓测试 230 项通过（含 `CloudAccountTest` 新增会话失效回归），1 项本地账号服务测试按条件跳过。Web 27 项通过，线上 Chromium 与 WebKit 回归及构建一致性通过。
   * Android SDK：`/Users/wushengyin/Library/Android/sdk`。
 
 ## 2. 核心目录与关键文件（无需扫盘，直接定位）
@@ -47,6 +47,7 @@
 * **测试**：`app/src/test/java/com/zero/todo/`（含 `LocalizationCompletenessTest`、`MainViewModelStateTest`、`core/geofence/PlaceGeofenceTest.kt`）
 
 ## 3. 已完成功能（默认不要改动）
+* [x] **v2.25.13 稳定性与账号/详情视觉统一**：修复重发验证码误用错误色、后台同步缺少昵称监听、存储会话解密失效兜底、`zero_profile_required` 映射、共享弹窗错误透传与非所有者权限边界，以及小组件撤销定时器异常保护；统一登录页主题与细线卡片、设置账号双卡片布局、分享管理行排与任务详情 58dp 顶栏高度，小组件任务行增加左侧 6dp 留白。
 * [x] **v2.25.12 项目图标**：整理库列表和日历日程卡片用细分支线连接三个小圆点，原生与网页统一使用 13dp / 13px 的图标位。
 * [x] **v2.25.11 卡片归属**：整理库列表和日历日程的子任务显示顶层项目，顶层任务和独立任务显示文件夹；两者使用不同图标。当前文件夹省略，跨文件夹同名项目在同一结果中才补文件夹。
 * [x] **v2.25.10 整理库已完成任务显示**：Android 和 Web / iOS 整理库列表右上角「···」首项可切换「隐藏已完成任务」，默认开启，重启后保留。明确应用的状态筛选优先，清除或切换文件夹后恢复全局偏好。项目详情可临时展开已完成的后代，未完成的子任务在其父任务隐藏时仍可见。
@@ -118,11 +119,12 @@
 
 ## 4. 当前进度与待解决问题
 
-**2026-12-01 交接。** v2.25.12 的代码和发布记录均已推送到 `main`。本轮工作已提交，工作区仅留本地附件、构建日志及验收产物。下轮优先在用户的日语折叠屏复核项目图标和厂商桌面刷新，再按第 6 节继续。
+**2026-12-01 交接。** v2.25.13 的代码和发布记录已推送到 `main`。已完成代码缺陷排查与账号/详情/小组件界面统一。下轮优先在用户的日语折叠屏复核项目图标、账号设置与详情顶栏，以及厂商桌面刷新，再按第 6 节继续。
 
 **2026-11-29 交接。** 前端审查的 17 项改动已随 v2.23.0 发布，v2.23.1 统一了 ATLAS 任务选择器高度，v2.23.2 恢复了任务详情的直接编辑，v2.23.3 将优先级和时间安排移到顶部，v2.23.4 统一了详情的对齐、间距和录入行。待折叠屏真机验收。本机保留[原始设计审查](outputs/design-review-v2.22.1/ZERO-前端设计审查.html)和[五组新旧界面对照](outputs/design-review-v2.23.0/ZERO-界面对照.html)。
 
-* **当前进度**：v2.25.12 / code 90（`30940a2`）已发布至 GitHub、App Labs（`86ba74a`）及网页版。两包签名、架构、16 KB 对齐、SHA-256 和公网下载已核对。网页生产资源与本地构建一致，线上浏览器回归与 CI 通过。[下载](https://github.com/shynw1983/zero/releases/tag/v2.25.12) · [发布回归](https://github.com/shynw1983/zero/actions/runs/46543770462)。
+* **当前进度**：v2.25.13 / code 91（`207bea2`）已发布至 GitHub、App Labs（`00dd097`）及网页版。ARM64 包 73,403,016 字节（SHA-256 `43040a09fe64035595efe7128082f546cf93d9b29a61149a1a1adad34282c676`），通用包 165,197,847 字节（SHA-256 `b655c9610383c10f6275b2158bed745f1b27903ac61e9214097b9c31822dabc2`），两包签名、架构、16 KB 对齐、SHA-256 和公网下载（HTTP 200）已核对。网页生产资源（`zero2do-7b2f1828467675c1`）与本地构建一致，线上浏览器回归与 CI 通过。[下载](https://github.com/shynw1983/zero/releases/tag/v2.25.13) · [发布回归](https://github.com/shynw1983/zero/actions/runs/46656262599)。
+* **上版项目图标（v2.25.12）**：v2.25.12 / code 90（`30940a2`）已发布至 GitHub、App Labs（`86ba74a`）及网页版。[下载](https://github.com/shynw1983/zero/releases/tag/v2.25.12) · [发布回归](https://github.com/shynw1983/zero/actions/runs/46543770462)。
 * **上版已完成可见性**：v2.25.10 / code 88（`62ceac6`）已发布至 GitHub、App Labs（`fad583b`）及网页版。ARM64 和通用 APK 已核对签名、包名、架构、16 KB 对齐、SHA-256 和公网下载。网页首页、登录页、离线资源与本版构建一致，线上浏览器交互及 CI 均已通过。[下载](https://github.com/shynw1983/zero/releases/tag/v2.25.10) · [发布回归](https://github.com/shynw1983/zero/actions/runs/46497194835)。
 * **上版筛选修复**：v2.25.9 / code 87 已正式发布（`b1099e8`）。Android Compose 已验证同一文件夹在全部、未完成、已完成之间切换后的行和标题数量。Web 正式站经桌面 Chromium 和手机尺寸 WebKit 验证，GitHub 两包签名、摘要和公网下载以及 App Labs `cee061a` 已核对。[下载](https://github.com/shynw1983/zero/releases/tag/v2.25.9) · [发布回归](https://github.com/shynw1983/zero/actions/runs/46483406293)。
 * **上版文件夹修复**：v2.25.8 / code 86 已发布（`6b2824d`）。GitHub 两包签名与上版一致，大小、SHA-256 和公网下载已验证。App Labs `25341df` 已上线。正式站 Chromium 桌面和手机尺寸 WebKit 均验证了拖入已有项目、子树文件夹标签和撤销。[下载](https://github.com/shynw1983/zero/releases/tag/v2.25.8) · [发布回归](https://github.com/shynw1983/zero/actions/runs/46465764651)。
@@ -133,6 +135,7 @@
 * **五人内测基线（v2.24.0 / code 74）**：设置内的邮箱验证码、个人跨端同步、指定邮箱项目邀请、共享任务编辑和冲突恢复。本地 Supabase Auth、Mailpit 和 PostgreSQL 已验证邮箱验证码登录、同账号个人同步、邀请和成员回写，以及重试和个人计划隔离。Android 204 项及 Web 24 项测试通过，通用 Release APK 构建通过，签名与 v2.23.5 一致；已从同一账号的 iPhone 尺寸 WebKit 读到 Android Room 写入的私人任务和共享修改。Chrome、WebKit 均通过布局及离线回归。Android 切换账号会清空上个工作区的撤销、搜索、任务选择和未确认的恢复预览。内测分支为 `codex/supabase-five-user-pilot`。
 * **托管验证码（2026-11-30）**：东京 `zero` 使用 Resend 通过 TLS SMTP 发信，发件人为 `ZERO <no-reply@foundr1.jp>`。专用密钥仅能从已验证的 `foundr1.jp` 发信。正式环境按仓库模板显示六位验证码，十分钟有效。两个内测地址各请求一次，Auth 均返回 HTTP 200，Resend 均记录为 `delivered`。
 * **当前涉及的核心文件**：
+  * 账号与共享视觉统一及可靠性修复：`feature/account/AccountEntry.kt`、`feature/settings/{AccountSettings,ManageTaskSharing}.kt`、`feature/taskdetail/TaskDetailPane.kt`、`data/cloud/{CloudAccountRepository,CloudTransport}.kt`、`widget/TodayTasksWidget.kt`、`res/layout/widget_task_line.xml`、`web/src/{app,cloud-account,cloud-api,entry}.mjs`、`web/src/{entry,settings}.css`；回归见 `data/cloud/CloudAccountTest.kt`。
   * 项目图标由 `AntiMisclickTaskCard.kt` 中的 `TaskLocationBadge` 绘制。安卓矢量资源 `app/src/main/res/drawable/ic_task_project_branch.xml`，Web 等效图形在 `web/src/ui.mjs`。
   * 卡片归属计算与展示：`feature/tasklist/{TaskCardLocation,TaskListPane,AntiMisclickTaskCard}.kt`、`feature/calendar/CalendarPane.kt`、`web/src/{model,views,ui}.mjs`、`web/src/app.css`。回归覆盖 Android `TaskCardLocationTest`、`TaskCardGestureTest` 及 Web `model.test.mjs`、`browser-smoke.cjs`。
   * 已完成可见性：`data/preferences/UserPreferencesRepository.kt`、`feature/main/{MainViewModel,ZeroAppRoot,ZeroAdaptiveShell}.kt`、`feature/tasklist/{TaskListHierarchy,TaskListPane}.kt`、`feature/taskdetail/TaskDetailPane.kt`、`web/src/{views,app}.mjs`。回归见 `VaultVisibilityPreferencesTest.kt`、`TaskCardGestureTest.kt`、`web/tests/browser-smoke.cjs`。
@@ -245,7 +248,7 @@
 
 ## 6. 下一步计划（新对话直接从这里开始）
 
-在日语折叠屏升级到 v2.25.12 后，按以下场景验收。此前的网页截图使用本地示例任务，用户设备上的实际任务数和归属需在真机查看。
+在日语折叠屏升级到 v2.25.13 后，按以下场景验收。此前的网页截图使用本地示例任务，用户设备上的实际任务数和归属需在真机查看。
 
 * 在 J+ 打开「仕様確認」和「物件申込み」所在的列表，检查父项目名前的三个小圆点在浅色、深色和常用字号下是否清晰。再到「今日」核对独立任务的文件夹、同名项目的区分和长名称在窄栏的显示。
 * 在同一文件夹依次切换全部、未完成和已完成，核对行与计数。重启后检查全局隐藏偏好，在项目内临时展开已完成项；核对「物件申込み」的文件夹以及跨项目拖拽后的归属和撤销。
