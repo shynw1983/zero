@@ -25,7 +25,7 @@ const paths={
   cal:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 11h18"/>',
   matrix:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   trash:'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>',
-  project:'<rect x="2" y="3" width="6" height="6" rx="1"/><path d="M5 9v8h7m-7-8h7"/><rect x="12" y="6" width="9" height="5" rx="1"/><rect x="12" y="15" width="9" height="5" rx="1"/>',
+  project:'<path d="M4,12H9Q11,12 11,10V8Q11,6 13,6H20 M9,12Q11,12 11,14V16Q11,18 13,18H20" stroke-width="1.6"/><g fill="currentColor" stroke="none"><circle cx="4" cy="12" r="1.7"/><circle cx="20" cy="6" r="1.7"/><circle cx="20" cy="18" r="1.7"/></g>',
   folder:'<path d="M3 7V5a1 1 0 0 1 1-1h6l3 3h7a1 1 0 0 1 1 1v11H3Z"/>',
   tag:'<path d="M3 3h8l10 10-8 8L3 11Z"/><circle cx="7.5" cy="7.5" r="1"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',check:'<path d="m4 12 5 5L20 6"/>',

@@ -44,7 +44,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.material.icons.Icons
@@ -75,6 +74,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
@@ -82,6 +82,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -660,7 +661,7 @@ private fun TaskLocationBadge(
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Icon(
-            if (isProject) Icons.Rounded.AccountTree else Icons.Outlined.Folder,
+            if (isProject) ImageVector.vectorResource(R.drawable.ic_task_project_branch) else Icons.Outlined.Folder,
             contentDescription = null,
             tint = parseFolderColorHex(colorHex) ?: colors.textMuted,
             modifier = Modifier.size(13.dp)
