@@ -29,5 +29,25 @@
       "text": "text",
       "url": "url"
     }
-  }
+  },
+  "shortcuts": [
+    {
+      "name": "Quick Capture",
+      "short_name": "Capture",
+      "url": "/?shortcut=capture",
+      "icons": [{ "src": "/icon.svg", "sizes": "any" }]
+    },
+    {
+      "name": "Focus NOW",
+      "short_name": "NOW",
+      "url": "/?shortcut=now",
+      "icons": [{ "src": "/icon.svg", "sizes": "any" }]
+    },
+    {
+      "name": "30s Triage",
+      "short_name": "Triage",
+      "url": "/?shortcut=triage",
+      "icons": [{ "src": "/icon.svg", "sizes": "any" }]
+    }
+  ]
 }

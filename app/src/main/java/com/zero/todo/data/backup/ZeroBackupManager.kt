@@ -20,6 +20,7 @@ import com.zero.todo.data.local.entity.TagPlaceEntity
 import com.zero.todo.data.local.entity.TaskEntity
 import com.zero.todo.data.local.entity.TaskAttachmentEntity
 import com.zero.todo.data.local.entity.TaskTagCrossRef
+import com.zero.todo.data.repository.toDomain
 import com.zero.todo.domain.model.TagPlace
 import org.json.JSONArray
 import org.json.JSONException
@@ -332,6 +333,19 @@ class ZeroBackupManager @Inject constructor(
             if (snapshot.sessions.isNotEmpty()) focusSessionDao.insertSessions(snapshot.sessions)
             snapshot.summary()
         }
+    }
+
+    /**
+     * Exports active planned time blocks and task deadlines in RFC 5545 iCalendar (.ics) format.
+     */
+    suspend fun exportIcs(
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        nowMillis: Long = System.currentTimeMillis()
+    ): String {
+        val activeTasks = taskDao.getAllTasksSnapshot()
+            .filterNot { it.isDeleted }
+            .map { it.toDomain() }
+        return com.zero.todo.core.common.exportTasksToIcs(activeTasks, zoneId, nowMillis)
     }
 
     /**

@@ -350,3 +350,71 @@ export function weeklyCalibration(db,startMillis,endMillis) {
     biasPercent
   };
 }
+
+function pad2(n) {return String(n).padStart(2,'0');}
+function icsStampUtc(ms) {
+  const d=new Date(ms);
+  return `${d.getUTCFullYear()}${pad2(d.getUTCMonth()+1)}${pad2(d.getUTCDate())}T${pad2(d.getUTCHours())}${pad2(d.getUTCMinutes())}${pad2(d.getUTCSeconds())}Z`;
+}
+function icsLocalDate(dateStr) {return dateStr.replace(/-/g,'');}
+function icsNextDate(dateStr) {
+  const [y,m,d]=dateStr.split('-').map(Number);
+  const dt=new Date(y,m-1,d+1);
+  return `${dt.getFullYear()}${pad2(dt.getMonth()+1)}${pad2(dt.getDate())}`;
+}
+function icsLocalDateTime(dateStr,totalMinutes) {
+  const [y,m,d]=dateStr.split('-').map(Number);
+  const clamped=Math.max(0,Math.min(23*60+59,totalMinutes));
+  const dt=new Date(y,m-1,d,Math.floor(clamped/60),clamped%60,0);
+  return `${dt.getFullYear()}${pad2(dt.getMonth()+1)}${pad2(dt.getDate())}T${pad2(dt.getHours())}${pad2(dt.getMinutes())}00`;
+}
+function escapeIcsText(value) {
+  return String(value??'').replace(/\\/g,'\\\\').replace(/\r\n?/g,'\n').replace(/\n/g,'\\n').replace(/;/g,'\\;').replace(/,/g,'\\,');
+}
+
+export function exportIcs(tasks, now = Date.now()) {
+  const stamp=icsStampUtc(now);
+  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//ZERO//ZERO Todo//EN','CALSCALE:GREGORIAN'];
+  const emit=(uid,dateStr,startMinute,durationMinutes,task)=>{
+    lines.push('BEGIN:VEVENT',`UID:${uid}`,`DTSTAMP:${stamp}`);
+    if(startMinute==null){
+      lines.push(`DTSTART;VALUE=DATE:${icsLocalDate(dateStr)}`,`DTEND;VALUE=DATE:${icsNextDate(dateStr)}`);
+    } else {
+      const startMin=Math.max(0,Math.min(23*60+59,startMinute));
+      const dur=Math.max(15,durationMinutes??15);
+      const endMin=startMin+dur;
+      const [y,m,d]=dateStr.split('-').map(Number);
+      const startDt=new Date(y,m-1,d,Math.floor(startMin/60),startMin%60,0);
+      const endDt=new Date(startDt.getTime()+dur*60000);
+      const endKey=`${endDt.getFullYear()}-${pad2(endDt.getMonth()+1)}-${pad2(endDt.getDate())}`;
+      lines.push(
+        `DTSTART:${icsLocalDateTime(dateStr,startMin)}`,
+        `DTEND:${icsLocalDateTime(endKey,endDt.getHours()*60+endDt.getMinutes())}`
+      );
+      void endMin;
+    }
+    lines.push(`SUMMARY:${escapeIcsText(task.title)}`);
+    if(task.description?.trim()) lines.push(`DESCRIPTION:${escapeIcsText(task.description)}`);
+    lines.push('END:VEVENT');
+  };
+  for(const task of tasks) {
+    if(task.isDeleted || task.isCompleted) continue;
+    if(task.plannedDate && /^\d{4}-\d{2}-\d{2}$/.test(task.plannedDate)) {
+      emit(`plan-${task.id}@zero.todo`,task.plannedDate,task.plannedStartMinute,task.estimatedMinutes??15,task);
+      continue;
+    }
+    if(task.dueDate!=null) {
+      const due=new Date(task.dueDate);
+      const dk=dateKey(due);
+      const min=task.isAllDay?null:due.getHours()*60+due.getMinutes();
+      emit(`due-${task.id}@zero.todo`,dk,min,30,task);
+    }
+  }
+  lines.push('END:VCALENDAR');
+  return lines.join('\r\n')+'\r\n';
+}
+
+export function shiftPlannedTime(task, deltaMinutes) {
+  if(!task || task.isDeleted || task.isCompleted || task.plannedStartMinute==null) return null;
+  return Math.max(0,Math.min(23*60+45,task.plannedStartMinute+deltaMinutes));
+}

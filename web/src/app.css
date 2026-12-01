@@ -321,7 +321,11 @@ dialog[data-view=settings] h2::before {content:"";width:7px;height:7px;border-ra
 .cal-agenda .taskrow {margin-bottom:6px}
 .timeslot {min-height:52px}
 .timeslot>button {font:var(--type-dateCompact);border:0;background:transparent}
-.cal-entry {display:grid;width:100%;justify-content:start;margin-block:2px}
+.cal-entry-row {display:flex;align-items:center;gap:4px;margin-block:2px}
+.cal-entry {display:grid;flex:1;min-width:0;justify-content:start}
+.cal-entry-ops {display:flex;flex:none;gap:2px}
+.cal-entry-ops .iconbtn {width:var(--min-target);height:var(--min-target)}
+.timeslot[data-drop-active=true] {background:var(--wash)}
 .priority-board {min-height:100%;padding:8px var(--pane-gutter);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .matrix-group {min-width:0;overflow:hidden;display:flex;flex-direction:column;background:var(--surface);border:var(--hairline) solid var(--line);border-radius:var(--card-radius);padding:8px}
 .matrix-group header {justify-content:space-between}

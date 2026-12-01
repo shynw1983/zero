@@ -3,13 +3,13 @@
 > **给 AI 的强制指令**：
 > 1. **禁止全盘扫描项目**。先阅读本文件，仅根据下方列出的“当前涉及文件”按需读取代码。
 > 2. 忽略 `build/`、`app/build/`、`.gradle/`、`.kotlin/`、`.codex-attachments/` 等构建、缓存与附件目录。
-> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.27.0）。
+> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.28.0）。
 
 ---
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.27.0`（`versionCode = 93`）。Room 9，备份 v7。
+* **当前发布版本**：`v2.28.0`（`versionCode = 94`）。Room 9，备份 v7。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -18,7 +18,7 @@
     --no-daemon --max-workers=4 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m"
   ```
   * v2.19.0 完整构建约 14 分钟，含 Mapbox SDK、R8 和资源压缩。发布构建使用 `--no-daemon` 和 4G 堆。
-  * v2.27.0 新增 P1 完整闭环回归测试（`P1FeaturesTest` + Web `model.test.mjs` / `browser-smoke.cjs`）；v2.26.0 提交为 `d6a5946`。
+  * v2.28.0 新增 P2 Phase A 功能与回归测试（`ZeroIcsExporterTest` + Web `model.test.mjs` / `browser-smoke.cjs`）；v2.27.0 提交为 `984ef26` / `b923766`。
   * Android SDK：`/Users/wushengyin/Library/Android/sdk`。
 
 ## 2. 核心目录与关键文件（无需扫盘，直接定位）
@@ -47,6 +47,10 @@
 * **测试**：`app/src/test/java/com/zero/todo/`（含 `LocalizationCompletenessTest`、`MainViewModelStateTest`、`core/geofence/PlaceGeofenceTest.kt`）
 
 ## 3. 已完成功能（默认不要改动）
+* [x] **v2.28.0 P2 Phase A 日历效率、快捷入口与同步安全（双端同步上线）**：
+  * **日历时间块微调 + `.ics` 导出 + 系统日历写入**：Android 日历日视图支持时间块 `-30m`/`+30m` 快速位移，Web 日历日视图支持时间块拖拽换时段与 `-30m`/`+30m` 微调按钮；双端设置页新增 RFC 5545 标准 `.ics` 导出（`ZeroIcsExporter` / `exportIcs`），Android 任务详情 `···` 菜单新增「添加到系统日历」（`ACTION_INSERT`）。
+  * **系统快捷方式与 Android 磁贴**：Android 新增控制中心快捷设置磁贴（`QuickCaptureTileService`）及桌面长按 3 项静态快捷方式（`shortcuts.xml`：快速录入、立即执行 NOW、30 秒清仓），适配全部 4 个动态图标入口；Web PWA 清单新增 `shortcuts` 与 `/?shortcut=capture|now|triage` 启动直达。
+  * **云同步时效提示与冲突防误删保护**：双端账号卡片在同步完成后精确显示最近同步时间（`HH:mm`）；发生同步冲突点击「解决冲突」时，确认弹窗明确列出当前本地未删除任务/文件夹数量，并提供确认前「先导出本地备份」直达按钮。
 * [x] **v2.27.0 P1 核心增强（双端同步上线）**：
   * **项目/任务树一键复制**：Android 与 Web 任务详情/行菜单支持「复制任务 / 复制整个项目」，深拷贝整棵未删除子树、标签与图片附件（重设完成态、计划、截止、提醒与拖延次数），并支持撤销回滚。
   * **专注时间感校准与项目耗时分布**：周回顾（`WeeklyReviewDialog` / `weeklyView`）新增「时间感校准」（汇总预计耗时 vs 实际专注用时偏差与偏离率）与「项目专注时间分布」（按顶层项目汇总本周专注分钟数）。
@@ -270,7 +274,7 @@
 * 在用户实际使用的厂商桌面连续翻日、翻周、切换列表与日历，再完成和撤销任务。重点观察桌面是否跟着刷新，以及原内容是否短暂变白。Android 11 Launcher3 的新旧版本对照见第 4 节。
 * 在折叠屏「今日」左栏调出分体键盘，核对输入行、日期换行与保存。用两台设备复核共享图标的小字号辨识度、父子任务分别分享、已有成员与待接受邀请，以及接受、撤回、移除和离线后重连的可见性。
 
-每项功能或修复做完并验证后，在同一轮发布到现有 APK 下载渠道和网页版。所有功能完工、首次上架应用商店前，与用户统一审查各开关和操作入口的一致性、便利性和效率。入口评估记录：详情右上角文本「完了 / Done」已在 v2.26.0 从顶栏移除，保留列表勾选，并在详情 `···` 更多菜单首项提供明确的完成/恢复操作。后续功能路线图：**P0 与 P1 已全部完成**，下一步推进 **P2**（轻协作进阶、日历时间块双向同步/拖拽、系统快捷指令/磁贴）与真机验收。
+每项功能或修复做完并验证后，在同一轮发布到现有 APK 下载渠道和网页版。所有功能完工、首次上架应用商店前，与用户统一审查各开关和操作入口的一致性、便利性和效率。入口评估记录：详情右上角文本「完了 / Done」已在 v2.26.0 从顶栏移除，保留列表勾选，并在详情 `···` 更多菜单首项提供明确的完成/恢复操作。后续功能路线图：**P0、P1 与 P2 Phase A 已全部完成**，下一步推进 **P2 后续项 / 真机验收**（日历多源双向同步、更多系统自动化或折叠屏实机复核）。
 
 0. 后续界面按当前 Android Compose 原样移植，对照 NOW、VAULT 及弹层；同步实现 Web / iOS 行为、增加回归并刷新 `web/android-baseline`。运行两端测试，推送后核对 Web 生产域名。Web 单独修复沿用 Android 基线版本。
 1. 优先复核截图中的 ATLAS 场景。在日语折叠屏外屏选两个都有截止日期的地点，一个有一项任务，另一个有两项。来回切换，检查选择器与完成按钮上下对齐。点标题应打开详情，点箭头应只翻页，长按完成应作用于当前显示的任务。

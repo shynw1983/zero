@@ -63,6 +63,14 @@ class CloudAccountRepository internal constructor(
     val invitations = _invitations.asStateFlow()
     private val _sharedTaskIds = MutableStateFlow<Set<String>>(emptySet())
     val sharedTaskIds = _sharedTaskIds.asStateFlow()
+    private val _lastSyncedAt = MutableStateFlow<Long?>(null)
+    val lastSyncedAt = _lastSyncedAt.asStateFlow()
+
+    suspend fun localWorkspaceCounts(): Pair<Int, Int> = withContext(Dispatchers.IO) {
+        val tasksCount = db.taskDao().getAllTasksSnapshot().count { !it.isDeleted }
+        val foldersCount = db.folderDao().getActiveFolders().size
+        tasksCount to foldersCount
+    }
 
     private fun sharedIds(cache: JSONObject?): Set<String> {
         val ids = cache?.optJSONArray("ids") ?: return emptySet()
@@ -201,7 +209,10 @@ class CloudAccountRepository internal constructor(
         val shared = result.optJSONArray("sharedTaskIds")?.let {
             JSONObject().put("ids", it).put("stamp", result.getJSONObject("versions").getString("_sharing"))
         }
-        if (rows == null && shared == null) return
+        if (rows == null && shared == null) {
+            _lastSyncedAt.value = System.currentTimeMillis()
+            return
+        }
         result.remove("sharedTaskIds")
         db.withTransaction {
             if (rows != null) {
@@ -213,6 +224,7 @@ class CloudAccountRepository internal constructor(
             }
             if (shared != null) dao.put(CloudState("sharing-$id", shared.toString()))
         }
+        _lastSyncedAt.value = System.currentTimeMillis()
         if (shared != null) _sharedTaskIds.value = sharedIds(shared)
         if (rows != null) {
             _workspaceChanges.value++
@@ -292,6 +304,7 @@ class CloudAccountRepository internal constructor(
         }
         _invitations.value = emptyList()
         _sharedTaskIds.value = emptySet()
+        _lastSyncedAt.value = null
         _identity.value = AccountIdentity(loaded = true)
         _workspaceChanges.value++
         com.zero.todo.widget.ZeroWidgetUpdater.refreshIdentity(context)
@@ -309,6 +322,7 @@ class CloudAccountRepository internal constructor(
             }
             _invitations.value = emptyList()
             _sharedTaskIds.value = emptySet()
+            _lastSyncedAt.value = null
             _identity.value = AccountIdentity(loaded = true)
             _workspaceChanges.value++
             com.zero.todo.widget.ZeroWidgetUpdater.refreshIdentity(context)

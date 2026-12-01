@@ -95,6 +95,7 @@ import com.zero.todo.R
 import com.zero.todo.feature.tasklist.TaskSharingMark
 import com.zero.todo.core.common.RecurrenceRule
 import com.zero.todo.core.common.ZeroDateFormatter
+import com.zero.todo.core.common.buildSystemCalendarIntent
 import com.zero.todo.core.common.readSharedTaskImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -553,6 +554,20 @@ fun TaskDetailPane(
                                 onClick = {
                                     showTaskActions = false
                                     onSkipOccurrence(task)
+                                }
+                            )
+                        }
+                        if (!task.isDeleted && (task.plannedDate != null || task.dueDate != null)) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.calendar_add_system)) },
+                                onClick = {
+                                    showTaskActions = false
+                                    val calIntent = buildSystemCalendarIntent(task)
+                                    if (calIntent != null) {
+                                        runCatching { context.startActivity(calIntent) }.onFailure {
+                                            Toast.makeText(context, R.string.calendar_system_unavailable, Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
                                 }
                             )
                         }

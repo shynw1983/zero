@@ -125,6 +125,8 @@ async function checkPlanner(page) {
   await submit(schedule);
   await storedTask(page,'Check priority board',{plannedStartMinute:600});
   await page.locator('.timeslot .cal-entry').filter({hasText:'Check priority board'}).waitFor();
+  await page.locator('.timeslot .cal-entry-row').filter({hasText:'Check priority board'}).locator('[data-action=shiftplan][data-id$=":30"]').click();
+  await storedTask(page,'Check priority board',{plannedStartMinute:630});
   await page.keyboard.press('Control+5');
   const quick=page.locator('.listpane [data-form=quick]');
   await quick.locator('input[name=title]').fill('From native capsule');
@@ -688,6 +690,33 @@ async function checkP1Features(browser, mobile) {
   } finally { await context.close(); }
 }
 
+async function checkP2Features(browser, mobile) {
+  const context = await browser.newContext({
+    ...(mobile ? devices['iPhone 13'] : {viewport:{width:1280,height:900}}),
+    locale: 'en-US',
+    serviceWorkers: 'block',
+  });
+  try {
+    await signedInFixture(context);
+    const page = await context.newPage();
+    await page.goto(origin + '/?shortcut=capture');
+    await page.locator('dialog[open] form[data-form=capture]').waitFor();
+    assert.equal(new URL(page.url()).search, '');
+    await control(page.locator('dialog[open]'), 'close').click();
+
+    await page.goto(origin + '/?shortcut=now');
+    await control(page, 'capturetools').waitFor();
+    assert.equal(new URL(page.url()).search, '');
+
+    await control(page, 'settings').click();
+    await control(page.getByRole('dialog'), 'settingsPage', 'data').click();
+    await page.locator('dialog[open] [data-action=exportics]').waitFor();
+    await control(page.getByRole('dialog'), 'settingsPage', '').click();
+    await control(page.getByRole('dialog'), 'close').click();
+    console.log('Verified P2 shortcuts and .ics export entry on ' + (mobile ? 'phone' : 'desktop'));
+  } finally { await context.close(); }
+}
+
 async function main() {
   assert.ok(['auto', 'chromium', 'webkit', 'all'].includes(target), 'Unknown BROWSER target');
   if (target !== 'webkit') {
@@ -697,6 +726,7 @@ async function main() {
       await checkProjectFolders(browser, false);
       await checkTaskSharing(browser, false);
       await checkP1Features(browser, false);
+      await checkP2Features(browser, false);
       await scenario(browser, 'chromium', false);
       await scenario(browser, 'chromium', true);
     } finally { await browser.close(); }
@@ -708,6 +738,7 @@ async function main() {
       await checkProjectFolders(browser, true);
       await checkTaskSharing(browser, true);
       await checkP1Features(browser, true);
+      await checkP2Features(browser, true);
       await scenario(browser, 'webkit', true);
     } finally { await browser.close(); }
   }

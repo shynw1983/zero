@@ -15,7 +15,13 @@ export function inboxList(invitations) {
     esc(tr('cloud_invited_by',sender))+'</p>'+btn('cloudAccept',tr('cloud_accept'),{id:token})+'</section>').join('');
 }
 
-export function accountView(status,invitations) {
+function formatSyncClock(ts) {
+  if(!ts) return '';
+  const d=new Date(ts);
+  return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+}
+
+export function accountView(status,invitations,syncedAt=null) {
   if(!configured)return '<p>'+esc(tr('cloud_unconfigured'))+'</p>';
   const s=session();
   if(!s) {
@@ -24,9 +30,10 @@ export function accountView(status,invitations) {
       '<section class="pref-card"><div class="pref-ops">'+btn('cloudSignIn',tr('cloud_login'),{cls:'tinted'})+'</div></section>';
   }
   const isError=status && status!=='cloud_synced' && status!=='cloud_nickname_updated';
+  const statusText=status==='cloud_synced'&&syncedAt ? tr('cloud_synced_at',formatSyncClock(syncedAt)) : (status?tr(status):'');
   return '<section class="pref-card"><h3>'+esc(s.nickname)+'</h3><p class="pref-hint">'+esc(s.email)+'</p>'+
     '<div data-account-inbox>'+inboxButton(invitations)+'</div>'+
-    '<p role="status" class="pref-hint" data-cloud-status'+(isError?' data-error="true"':'')+'>'+esc(status?tr(status):'')+'</p></section>'+
+    '<p role="status" class="pref-hint" data-cloud-status'+(isError?' data-error="true"':'')+'>'+esc(statusText)+'</p></section>'+
     '<section class="pref-card"><div class="pref-ops">'+
     btn('cloudSync',tr('cloud_sync'),{cls:'tinted'})+
     '<span data-cloud-resolution '+(['cloud_conflict','cloud_scope_error'].includes(status)?'':'hidden')+'>'+btn('cloudResolve',tr('cloud_resolve'),{cls:'danger'})+'</span>'+

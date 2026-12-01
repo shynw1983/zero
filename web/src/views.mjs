@@ -119,12 +119,16 @@ export function calendarView(db,u) {
     const time=clockTime(hour*60),entries=[];
     for(const task of selected){
       if(task.plannedDate===u.day&&task.plannedStartMinute!=null&&Math.floor(task.plannedStartMinute/60)===hour){
-        entries.push([task.plannedStartMinute,task,tr('plan_time_range',clockTime(task.plannedStartMinute),clockTime((task.plannedStartMinute+(task.estimatedMinutes??15))%1440)),tr('calendar_plan_marker')]);
+        entries.push([task.plannedStartMinute,task,tr('plan_time_range',clockTime(task.plannedStartMinute),clockTime((task.plannedStartMinute+(task.estimatedMinutes??15))%1440)),tr('calendar_plan_marker'),true]);
       }
-      if(dueHere(task)&&!task.isAllDay){const d=new Date(task.dueDate);if(d.getHours()===hour){const m=hour*60+d.getMinutes();entries.push([m,task,clockTime(m),tr('calendar_deadline_marker')]);}}
+      if(dueHere(task)&&!task.isAllDay){const d=new Date(task.dueDate);if(d.getHours()===hour){const m=hour*60+d.getMinutes();entries.push([m,task,clockTime(m),tr('calendar_deadline_marker'),false]);}}
     }
-    const lines=entries.sort((a,b)=>a[0]-b[0]).map(([,task,label,kind])=>`<button type="button" class="cal-entry" data-action="task" data-id="${esc(task.id)}"><small>${esc(kind+' · '+label)}</small><span class="cal-entry-title">${sharingMark(task,u)}${esc(task.title)}</span></button>`).join('');
-    return `<div class="timeslot">${btn('schedule',time,{id:time,attr:`title="${esc(tr('calendar_plan_slot',time))}"`})}<div>${lines}</div></div>`;
+    const lines=entries.sort((a,b)=>a[0]-b[0]).map(([,task,label,kind,isPlan])=>{
+      const ops=isPlan&&!task.isCompleted ? `<div class="cal-entry-ops">${btn('shiftplan',tr('calendar_shift_earlier'),{id:task.id+':-30',art:'up',only:true})}${btn('shiftplan',tr('calendar_shift_later'),{id:task.id+':30',art:'down',only:true})}</div>` : '';
+      const drag=isPlan&&!task.isCompleted ? ` draggable="true" data-plan-task="${esc(task.id)}"` : '';
+      return `<div class="cal-entry-row"${drag}><button type="button" class="cal-entry" data-action="task" data-id="${esc(task.id)}"><small>${esc(kind+' · '+label)}</small><span class="cal-entry-title">${sharingMark(task,u)}${esc(task.title)}</span></button>${ops}</div>`;
+    }).join('');
+    return `<div class="timeslot" data-drop-hour="${hour}">${btn('schedule',time,{id:time,attr:`title="${esc(tr('calendar_plan_slot',time))}"`})}<div>${lines}</div></div>`;
   }).join('');
   return header+`<div class="listcontent cal-content">${grid}<section class="cal-agenda"><header><h2>${esc(mode==='day'?tr('cal_all_day_header'):fmtDate(date,{weekday:'short',month:'short',day:'numeric'}))}</h2>
     <small>${esc(tr('cal_pending_count',tally(selected.filter(t=>!t.isCompleted).length)))}</small>${btn('schedule',tr('calendar_plan_slot',u.day),{art:'plus',only:true})}</header>

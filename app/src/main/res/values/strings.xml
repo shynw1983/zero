@@ -959,4 +959,18 @@
     <string name="detail_replace_attachment">Replace photo</string>
     <string name="detail_remove_attachment">Remove photo</string>
     <string name="detail_attachment_error">Could not read or compress this image.</string>
+    <string name="calendar_shift_earlier">Move 30 min earlier</string>
+    <string name="calendar_shift_later">Move 30 min later</string>
+    <string name="calendar_add_system">Add to system calendar</string>
+    <string name="calendar_system_unavailable">No calendar app available on this device.</string>
+    <string name="settings_export_ics_title">Export calendar (.ics)</string>
+    <string name="settings_export_ics_desc">Export planned blocks and deadlines for Apple, Google, or Outlook Calendar.</string>
+    <string name="backup_export_ics_ok">Calendar (.ics) exported.</string>
+    <string name="shortcut_quick_capture">Quick capture</string>
+    <string name="shortcut_quick_capture_short">Capture</string>
+    <string name="shortcut_focus_now">Focus NOW</string>
+    <string name="shortcut_triage_short">Triage</string>
+    <string name="cloud_synced_at">Up to date · %1$s</string>
+    <string name="cloud_conflict_local_summary">Local workspace: %1$d tasks, %2$d folders. Export a local JSON backup first if you want to keep unsynced edits.</string>
+    <string name="cloud_export_before_resolve">Export local JSON first</string>
 </resources>

@@ -70,7 +70,9 @@ data class WidgetLaunchArgs(
     val id: Long = 0L,
     val destinationKey: String? = null,
     val taskId: String? = null,
-    val launchQuickInput: Boolean = false
+    val launchQuickInput: Boolean = false,
+    val launchWorkspaceMode: WorkspaceMode? = null,
+    val launchTriage: Boolean = false
 )
 
 @Composable
@@ -158,7 +160,9 @@ fun ZeroAppRoot(
             viewModel.handleWidgetLaunch(
                 destinationKey = widgetLaunchArgs.destinationKey,
                 taskId = widgetLaunchArgs.taskId,
-                launchQuickInput = widgetLaunchArgs.launchQuickInput
+                launchQuickInput = widgetLaunchArgs.launchQuickInput,
+                launchWorkspaceMode = widgetLaunchArgs.launchWorkspaceMode,
+                launchTriage = widgetLaunchArgs.launchTriage
             )
             onWidgetHandled()
         }
@@ -376,6 +380,7 @@ fun ZeroAppRoot(
             onCloseSettings = viewModel::closeSettings,
             onGenerateJsonBackup = viewModel::generateJsonBackup,
             onGenerateMarkdownExport = viewModel::generateMarkdownExport,
+            onGenerateIcsExport = viewModel::generateIcsExport,
             onImportJsonBackup = viewModel::importJsonBackup,
             onReportBackupStatus = viewModel::reportBackupStatus,
             onConfirmBackupRestore = viewModel::confirmBackupRestore,

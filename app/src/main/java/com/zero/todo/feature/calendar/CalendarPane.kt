@@ -18,6 +18,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -877,6 +879,11 @@ private fun DayTimelineSection(
                                     onLongClick = onOpenTaskActions?.let { open -> { open(entry.task) } },
                                     onEditPlan = if (entry.task.isCompleted) null else {
                                         { editingTaskId = entry.task.id }
+                                    },
+                                    onShiftPlan = entry.task.plannedStartMinute?.takeIf { !entry.task.isCompleted }?.let { startMinute ->
+                                        { delta ->
+                                            onPlanTask(entry.task, selectedDate, (startMinute + delta).coerceIn(0, 23 * 60 + 45))
+                                        }
                                     }
                                 )
                                 is TimedAgendaEntry.Task -> TimedTaskRow(
@@ -905,7 +912,8 @@ private fun TimedTaskRow(
     kindLabel: String,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
-    onEditPlan: (() -> Unit)? = null
+    onEditPlan: (() -> Unit)? = null,
+    onShiftPlan: ((Int) -> Unit)? = null
 ) {
     val colors = ZeroTheme.colors
     Row(
@@ -936,6 +944,22 @@ private fun TimedTaskRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
+        if (onShiftPlan != null) {
+            IconButton(onClick = { onShiftPlan(-30) }, modifier = Modifier.size(44.dp)) {
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowUp,
+                    contentDescription = stringResource(R.string.calendar_shift_earlier),
+                    tint = colors.textSecondary
+                )
+            }
+            IconButton(onClick = { onShiftPlan(30) }, modifier = Modifier.size(44.dp)) {
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = stringResource(R.string.calendar_shift_later),
+                    tint = colors.textSecondary
+                )
+            }
+        }
         if (onEditPlan != null) {
             IconButton(onClick = onEditPlan, modifier = Modifier.size(44.dp)) {
                 Icon(

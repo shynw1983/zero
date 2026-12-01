@@ -39,6 +39,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -124,6 +125,7 @@ sealed interface BackupUiStatus {
     data object NoRestorePoint : BackupUiStatus
     data object ExportJsonSuccess : BackupUiStatus
     data object ExportMarkdownSuccess : BackupUiStatus
+    data object ExportIcsSuccess : BackupUiStatus
     data class ImportSuccess(val summary: BackupSummary) : BackupUiStatus
     data object InvalidBackup : BackupUiStatus
     data class Error(val detail: String) : BackupUiStatus
@@ -179,6 +181,7 @@ fun SettingsOverlay(
     onCancelBackupRestore: () -> Unit,
     onPreviewPreviousBackup: () -> Unit,
     onDismiss: () -> Unit,
+    onGenerateIcsExport: suspend () -> String = { "" },
     mapSettings: AtlasMapSettings = AtlasMapSettings(),
     onSaveMapSettings: (AtlasMapSettings) -> Unit = {},
     onAccountSwitch: () -> Unit = {},
@@ -234,6 +237,28 @@ fun SettingsOverlay(
             }.onSuccess {
                 haptics.confirm()
                 onReportBackupStatus(BackupUiStatus.ExportMarkdownSuccess)
+            }.onFailure { err ->
+                haptics.reject()
+                onReportBackupStatus(BackupUiStatus.Error(err.message ?: "IO error"))
+            }
+        }
+    }
+
+    val exportIcsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/calendar")
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            runCatching {
+                val payload = onGenerateIcsExport()
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { stream ->
+                        stream.write(payload.toByteArray(Charsets.UTF_8))
+                    } ?: error("OutputStream unavailable")
+                }
+            }.onSuccess {
+                haptics.confirm()
+                onReportBackupStatus(BackupUiStatus.ExportIcsSuccess)
             }.onFailure { err ->
                 haptics.reject()
                 onReportBackupStatus(BackupUiStatus.Error(err.message ?: "IO error"))
@@ -372,7 +397,10 @@ fun SettingsOverlay(
                         BackupActionButton(Icons.Rounded.ChevronRight, stringResource(section), summary) { page = section }
                     }
                 }
-                if (page == R.string.cloud_title) AccountSettings(onAccountSwitch)
+                if (page == R.string.cloud_title) AccountSettings(
+                    beforeSwitch = onAccountSwitch,
+                    onExportLocalBackup = { exportJsonLauncher.launch("zero_backup_$dateStamp.json") }
+                )
                 if (page == R.string.settings_appearance) {
                     SettingsSectionCard(title = stringResource(R.string.settings_section_language)) {
                         Row(
@@ -767,6 +795,12 @@ fun SettingsOverlay(
                                 subtitle = stringResource(R.string.settings_export_md_desc),
                                 onClick = { exportMarkdownLauncher.launch("zero_tasks_$dateStamp.md") }
                             )
+                            BackupActionButton(
+                                icon = Icons.Rounded.CalendarMonth,
+                                title = stringResource(R.string.settings_export_ics_title),
+                                subtitle = stringResource(R.string.settings_export_ics_desc),
+                                onClick = { exportIcsLauncher.launch("zero_calendar_$dateStamp.ics") }
+                            )
 
                             BackupActionButton(
                                 icon = Icons.Rounded.Upload,
@@ -780,6 +814,7 @@ fun SettingsOverlay(
                                     BackupUiStatus.NoRestorePoint -> stringResource(R.string.restore_previous_unavailable)
                                     BackupUiStatus.ExportJsonSuccess -> stringResource(R.string.backup_export_json_ok)
                                     BackupUiStatus.ExportMarkdownSuccess -> stringResource(R.string.backup_export_md_ok)
+                                    BackupUiStatus.ExportIcsSuccess -> stringResource(R.string.backup_export_ics_ok)
                                     is BackupUiStatus.ImportSuccess -> stringResource(
                                         R.string.backup_import_ok,
                                         backupStatus.summary.foldersCount,

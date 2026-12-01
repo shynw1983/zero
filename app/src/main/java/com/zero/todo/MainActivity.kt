@@ -17,7 +17,9 @@ import com.zero.todo.core.common.SharedCapturePayload
 import com.zero.todo.core.common.ZeroShareIntentParser
 import com.zero.todo.data.preferences.SharedPrefsUserPreferencesRepository
 import com.zero.todo.domain.model.AppLanguage
+import com.zero.todo.domain.model.WorkspaceMode
 import com.zero.todo.feature.account.AccountEntry
+import com.zero.todo.feature.folder.NavigationDestination
 import com.zero.todo.feature.main.WidgetLaunchArgs
 import com.zero.todo.feature.main.ZeroAppRoot
 import com.zero.todo.widget.ZeroWidgetIntents
@@ -80,19 +82,44 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
-        val destKey = intent.getStringExtra(ZeroWidgetIntents.EXTRA_DESTINATION_KEY)
+        val action = intent.action
+        var destKey = intent.getStringExtra(ZeroWidgetIntents.EXTRA_DESTINATION_KEY)
         val taskId = intent.getStringExtra(ZeroWidgetIntents.EXTRA_TASK_ID)
-        val quickInput = intent.getBooleanExtra(ZeroWidgetIntents.EXTRA_LAUNCH_QUICK_INPUT, false)
-        if (destKey != null || taskId != null || quickInput) {
+        var quickInput = intent.getBooleanExtra(ZeroWidgetIntents.EXTRA_LAUNCH_QUICK_INPUT, false)
+        var workspaceMode: WorkspaceMode? = null
+        var launchTriage = false
+        when (action) {
+            ACTION_SHORTCUT_CAPTURE -> {
+                workspaceMode = WorkspaceMode.VAULT
+                if (destKey.isNullOrBlank()) destKey = NavigationDestination.Inbox.toStorageKey()
+                quickInput = true
+            }
+            ACTION_SHORTCUT_NOW -> {
+                workspaceMode = WorkspaceMode.NOW
+            }
+            ACTION_SHORTCUT_TRIAGE -> {
+                workspaceMode = WorkspaceMode.VAULT
+                launchTriage = true
+            }
+        }
+        if (destKey != null || taskId != null || quickInput || workspaceMode != null || launchTriage) {
             widgetLaunchArgs = WidgetLaunchArgs(
                 id = System.nanoTime(),
                 destinationKey = destKey,
                 taskId = taskId,
-                launchQuickInput = quickInput
+                launchQuickInput = quickInput,
+                launchWorkspaceMode = workspaceMode,
+                launchTriage = launchTriage
             )
         }
         ZeroShareIntentParser.extract(intent)?.let { shared ->
             sharedCapturePayload = shared
         }
+    }
+
+    companion object {
+        const val ACTION_SHORTCUT_CAPTURE = "com.zero.todo.ACTION_SHORTCUT_CAPTURE"
+        const val ACTION_SHORTCUT_NOW = "com.zero.todo.ACTION_SHORTCUT_NOW"
+        const val ACTION_SHORTCUT_TRIAGE = "com.zero.todo.ACTION_SHORTCUT_TRIAGE"
     }
 }

@@ -94,6 +94,7 @@ function dataPage(cfg) {
     `<label class="pref-row pref-import">${icon('inbox')}<span><strong>${esc(tr('settings_import_json_title'))}</strong>
     <small>${esc(tr('restore_replace_warning'))}</small></span><input type="file" name="import" accept=".json,application/json"></label>`+
     row('exportmd','',tr('settings_export_md_title'),tr('settings_export_md_desc'),'all')+
+    row('exportics','',tr('settings_export_ics_title'),tr('settings_export_ics_desc'),'cal')+
     row('recover','',tr('restore_previous_title'),tr('restore_previous_desc'),'clock')+
     `<p class="pref-hint">${esc(tr('web_sync_scope'))}</p>`;
   const dav=`<form data-form="dav" class="pref-form">

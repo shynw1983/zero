@@ -1,0 +1,35 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="quick_capture"
+        android:enabled="true"
+        android:icon="@drawable/ic_tile_quick_capture"
+        android:shortcutShortLabel="@string/shortcut_quick_capture_short"
+        android:shortcutLongLabel="@string/shortcut_quick_capture">
+        <intent
+            android:action="com.zero.todo.ACTION_SHORTCUT_CAPTURE"
+            android:targetPackage="com.zero.todo"
+            android:targetClass="com.zero.todo.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="focus_now"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_now"
+        android:shortcutShortLabel="@string/shortcut_focus_now"
+        android:shortcutLongLabel="@string/shortcut_focus_now">
+        <intent
+            android:action="com.zero.todo.ACTION_SHORTCUT_NOW"
+            android:targetPackage="com.zero.todo"
+            android:targetClass="com.zero.todo.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="triage_30s"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_triage"
+        android:shortcutShortLabel="@string/shortcut_triage_short"
+        android:shortcutLongLabel="@string/triage_title">
+        <intent
+            android:action="com.zero.todo.ACTION_SHORTCUT_TRIAGE"
+            android:targetPackage="com.zero.todo"
+            android:targetClass="com.zero.todo.MainActivity" />
+    </shortcut>
+</shortcuts>

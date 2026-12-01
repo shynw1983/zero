@@ -879,7 +879,16 @@ class MainViewModel @Inject constructor(
         )
     }
 
-    fun handleWidgetLaunch(destinationKey: String?, taskId: String?, launchQuickInput: Boolean) {
+    fun handleWidgetLaunch(
+        destinationKey: String?,
+        taskId: String?,
+        launchQuickInput: Boolean,
+        launchWorkspaceMode: WorkspaceMode? = null,
+        launchTriage: Boolean = false
+    ) {
+        if (launchWorkspaceMode != null) {
+            setWorkspaceMode(launchWorkspaceMode)
+        }
         if (!destinationKey.isNullOrBlank()) {
             selectDestination(NavigationDestination.fromStorageKey(destinationKey))
         }
@@ -887,7 +896,12 @@ class MainViewModel @Inject constructor(
             selectTask(taskId)
         }
         if (launchQuickInput) {
+            if (launchWorkspaceMode == null) setWorkspaceMode(WorkspaceMode.VAULT)
             quickInputFocusRequestTickFlow.value = System.currentTimeMillis()
+        }
+        if (launchTriage) {
+            setWorkspaceMode(WorkspaceMode.VAULT)
+            openTriage()
         }
     }
 
@@ -1448,6 +1462,8 @@ class MainViewModel @Inject constructor(
     suspend fun generateJsonBackup(): String = backupManager.exportJson()
 
     suspend fun generateMarkdownExport(): String = backupManager.exportMarkdown()
+
+    suspend fun generateIcsExport(): String = backupManager.exportIcs()
 
     fun reportBackupStatus(status: BackupUiStatus) {
         backupStatusFlow.value = status

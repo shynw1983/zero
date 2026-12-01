@@ -959,4 +959,18 @@
     <string name="detail_replace_attachment">사진 변경</string>
     <string name="detail_remove_attachment">사진 제거</string>
     <string name="detail_attachment_error">이미지를 읽거나 압축할 수 없습니다.</string>
+    <string name="calendar_shift_earlier">30분 앞당기기</string>
+    <string name="calendar_shift_later">30분 미루기</string>
+    <string name="calendar_add_system">시스템 캘린더에 추가</string>
+    <string name="calendar_system_unavailable">이 기기에서 사용할 수 있는 캘린더 앱이 없습니다.</string>
+    <string name="settings_export_ics_title">캘린더 내보내기 (.ics)</string>
+    <string name="settings_export_ics_desc">계획 시간 블록과 마감일을 Apple / Google / Outlook 캘린더용으로 내보냅니다.</string>
+    <string name="backup_export_ics_ok">캘린더(.ics)를 내보냈습니다.</string>
+    <string name="shortcut_quick_capture">빠른 입력</string>
+    <string name="shortcut_quick_capture_short">입력</string>
+    <string name="shortcut_focus_now">지금 집중</string>
+    <string name="shortcut_triage_short">정리</string>
+    <string name="cloud_synced_at">동기화됨 · %1$s</string>
+    <string name="cloud_conflict_local_summary">로컬 작업 공간: 작업 %1$d개, 폴더 %2$d개. 동기화되지 않은 변경 사항을 보관하려면 먼저 JSON 백업을 내보내세요.</string>
+    <string name="cloud_export_before_resolve">먼저 로컬 JSON 내보내기</string>
 </resources>

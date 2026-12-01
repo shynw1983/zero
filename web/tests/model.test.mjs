@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  completeTask, dateKey, duplicateTaskSubtree, emptyBackup, newTask, overdue, runway, taskCardLocations, validateBackup, weeklyCalibration,
+  completeTask, dateKey, duplicateTaskSubtree, emptyBackup, exportIcs, newTask, overdue, runway, shiftPlannedTime, taskCardLocations, validateBackup, weeklyCalibration,
 } from '../src/model.mjs'
 
 // Construct local calendar times so the same examples work in Tokyo, UTC and DST zones.
@@ -188,4 +188,55 @@ test('weeklyCalibration computes project focus breakdown and estimate bias', () 
   assert.equal(cal.entries[0].estimatedMinutes, 20);
   assert.equal(cal.entries[0].actualMinutes, 30);
   assert.equal(cal.biasPercent, 50);
+});
+
+test('exportIcs formats RFC 5545 events and skips completed, deleted, or undated tasks', () => {
+  const due = new Date(2026, 10, 30, 14, 15).getTime();
+  const tasks = [
+    task('timed', {
+      title: 'Design; review, sync',
+      description: 'First line\nSecond line',
+      plannedDate: '2026-11-29',
+      plannedStartMinute: 555,
+      estimatedMinutes: 45,
+    }),
+    task('allday', {
+      title: 'Focus day',
+      plannedDate: '2026-12-01',
+      plannedStartMinute: null,
+    }),
+    task('deadline', {
+      title: 'Send report',
+      dueDate: due,
+      isAllDay: false,
+    }),
+    task('done', { title: 'Finished', plannedDate: '2026-11-29', isCompleted: true }),
+    task('trash', { title: 'Removed', plannedDate: '2026-11-29', isDeleted: true }),
+    task('inbox', { title: 'Undated inbox' }),
+  ];
+
+  const ics = exportIcs(tasks, now);
+  assert.ok(ics.startsWith('BEGIN:VCALENDAR\r\nVERSION:2.0\r\n'));
+  assert.ok(ics.endsWith('END:VCALENDAR\r\n'));
+  assert.ok(ics.includes('UID:plan-timed@zero.todo\r\n'));
+  assert.ok(ics.includes('DTSTART:20261129T091500\r\n'));
+  assert.ok(ics.includes('DTEND:20261129T100000\r\n'));
+  assert.ok(ics.includes('SUMMARY:Design\\; review\\, sync\r\n'));
+  assert.ok(ics.includes('DESCRIPTION:First line\\nSecond line\r\n'));
+  assert.ok(ics.includes('UID:plan-allday@zero.todo\r\n'));
+  assert.ok(ics.includes('DTSTART;VALUE=DATE:20261201\r\n'));
+  assert.ok(ics.includes('DTEND;VALUE=DATE:20261202\r\n'));
+  assert.ok(ics.includes('UID:due-deadline@zero.todo\r\n'));
+  assert.ok(ics.includes('DTSTART:20261130T141500\r\n'));
+  assert.equal(ics.includes('Finished'), false);
+  assert.equal(ics.includes('Removed'), false);
+  assert.equal(ics.includes('Undated inbox'), false);
+});
+
+test('shiftPlannedTime adjusts timeblocks and clamps to day bounds', () => {
+  assert.equal(shiftPlannedTime(task('p1', { plannedStartMinute: 600 }), 30), 630);
+  assert.equal(shiftPlannedTime(task('p2', { plannedStartMinute: 15 }), -30), 0);
+  assert.equal(shiftPlannedTime(task('p3', { plannedStartMinute: 1410 }), 30), 1425);
+  assert.equal(shiftPlannedTime(task('p4', { plannedStartMinute: null }), 30), null);
+  assert.equal(shiftPlannedTime(task('p5', { plannedStartMinute: 600, isCompleted: true }), 30), null);
 });

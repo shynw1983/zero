@@ -1,5 +1,5 @@
 import {tr,esc,btn,icon,formLabel,input,select,lang,language,fmtDate,pathsFor,minute,named,checklist} from './ui.mjs';
-import {dateKey,localDay,newTask,completeTask,nextDue,skipOccurrence,duplicateTaskSubtree,treeRows,overdue,triageItems,validateBackup,runway} from './model.mjs';
+import {dateKey,localDay,newTask,completeTask,nextDue,skipOccurrence,duplicateTaskSubtree,exportIcs,shiftPlannedTime,treeRows,overdue,triageItems,validateBackup,runway} from './model.mjs';
 import {installTaskGestures,moveTask} from './task-gestures.mjs';
 import {installTreeDrag,moveGroup} from './tree.mjs';
 import {mountAtlas} from './maps.mjs';
@@ -296,7 +296,7 @@ function group(key,id='') {
 }
 function editplace(tagId,p) {dialog('place',tr('place_edit_dialog_title'),placeDialog(tagId,p),p?.id);}
 function refreshTriage() {dialog('triage',tr('triage_title'),triageDialog(state.backup,triage,state.prefs.triageFolders));}
-let cloudStatus='',cloudTimer,cloudWork;
+let cloudStatus='',cloudTimer,cloudWork,cloudSyncedAt=null;
 let cloudInvitations=[];
 function refreshInvitations(invitations) {
   if(JSON.stringify(cloudInvitations)===JSON.stringify(invitations))return;
@@ -349,6 +349,7 @@ async function synchronize(reset=false) {
       if(!document.querySelector('form[data-dirty]'))render();
     }
     cloudStatus='cloud_synced';
+    cloudSyncedAt=Date.now();
     refreshAccountStatus();
   };
   const run=async()=>{
@@ -368,10 +369,15 @@ async function synchronize(reset=false) {
   cloudWork=pending;
   try{await pending;}finally{if(cloudWork===pending)cloudWork=null;}
 }
+function formatSyncClock(ts) {
+  if(!ts) return '';
+  const d=new Date(ts);
+  return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+}
 function refreshAccountStatus() {
   const status=modal.querySelector('[data-cloud-status]');
   if(!status)return;
-  status.textContent=tr(cloudStatus);
+  status.textContent=cloudStatus==='cloud_synced'&&cloudSyncedAt ? tr('cloud_synced_at',formatSyncClock(cloudSyncedAt)) : (cloudStatus?tr(cloudStatus):'');
   if(cloudStatus && cloudStatus!=='cloud_synced' && cloudStatus!=='cloud_nickname_updated')status.dataset.error='true';
   else delete status.dataset.error;
   const resolution=modal.querySelector('[data-cloud-resolution]');
@@ -425,7 +431,7 @@ async function showSharing(taskId,mutation,feedback='') {
   }
 }
 function showSettings(page='') {
-  if(page==='account'){dialog('settings',tr('cloud_title'),'<div class="pref-body" data-settings-page="account">'+accountView(cloudStatus,cloudInvitations)+'</div>',page);return;}
+  if(page==='account'){dialog('settings',tr('cloud_title'),'<div class="pref-body" data-settings-page="account">'+accountView(cloudStatus,cloudInvitations,cloudSyncedAt)+'</div>',page);return;}
   dialog('settings',settingsTitle(page),settingsView(state,cfg,page),page);}
 const themeIds=['monolith','runway','atlas'];
 function themePicker() {
@@ -540,7 +546,17 @@ async function action(key,id,el) {
       break;
     }
     case 'cloudSync':await synchronize();break;
-    case 'cloudResolve':confirmChange(tr('cloud_resolve'),tr('cloud_resolve_hint'),async()=>{await synchronize(true);showSettings('account');});break;
+    case 'cloudResolve': {
+      const activeTasks=db.tasks.filter(t=>!t.isDeleted).length;
+      const activeFolders=db.folders.filter(f=>!f.isDeleted).length;
+      cancelConfirmation=()=>showSettings('account');
+      pendingConfirm=async()=>{await synchronize(true);showSettings('account');};
+      dialog('confirm',tr('cloud_resolve'),
+        `<p>${esc(tr('cloud_resolve_hint'))}</p>`+
+        `<p class="pref-hint">${esc(tr('cloud_conflict_local_summary',activeTasks,activeFolders))}</p>`+
+        `<div class="wrap">${btn('export',tr('cloud_export_before_resolve'))}${btn('confirm',tr('action_apply'),{cls:'primary'})}${btn('close',tr('action_cancel'))}</div>`);
+      break;
+    }
     case 'cloudCopyLocal':confirmChange(tr('cloud_copy_guest'),tr('cloud_copy_hint'),async()=>{
       const guest=(await readGuest()).backup;
       await change(s=>{
@@ -789,6 +805,13 @@ async function action(key,id,el) {
           }
         }
       }download('ZERO-'+dateKey()+'.md',md,'text/markdown');break;}
+    case 'exportics':download('ZERO-'+dateKey()+'.ics',exportIcs(db.tasks),'text/calendar;charset=utf-8');message(tr('backup_export_ics_ok'));break;
+    case 'shiftplan':{
+      const split=id.lastIndexOf(':'),tid=id.slice(0,split),delta=Number(id.slice(split+1));
+      const next=shiftPlannedTime(bracketState(tid),delta);
+      if(next!=null)await updateTask(tid,t=>{t.plannedStartMinute=next;});
+      break;
+    }
     case 'recover':{const p=await read('recovery');if(p)preview(p);else message(tr('restore_previous_unavailable'));break;}
     case 'importconfirm':await change(s=>{s.backup=protectSharedRestore(incoming,s.backup,s.cloud);s.timer=null;},{checkpoint:true});incoming=null;navigate('all');message(tr('web_saved'));break;
     case 'voice':dictate((el?.closest('form')??modal).querySelector('[name=title]'));break;
@@ -1082,6 +1105,44 @@ document.addEventListener('input',e=>{
   }
 });
 modal.addEventListener('cancel',guarded(async e=>{e.preventDefault();if(await savePendingDetail())dismissDialog();}));
+let draggedPlanTaskId='';
+root.addEventListener('dragstart',e=>{
+  const item=e.target.closest('[data-plan-task]');
+  if(!item) return;
+  draggedPlanTaskId=item.dataset.planTask;
+  e.dataTransfer?.setData('text/plain',draggedPlanTaskId);
+  if(e.dataTransfer) e.dataTransfer.effectAllowed='move';
+});
+root.addEventListener('dragover',e=>{
+  const slot=e.target.closest('[data-drop-hour]');
+  if(!slot || !draggedPlanTaskId) return;
+  e.preventDefault();
+  if(e.dataTransfer) e.dataTransfer.dropEffect='move';
+  slot.dataset.dropActive='true';
+});
+root.addEventListener('dragleave',e=>{
+  const slot=e.target.closest('[data-drop-hour]');
+  if(slot && !slot.contains(e.relatedTarget)) delete slot.dataset.dropActive;
+});
+root.addEventListener('drop',guarded(async e=>{
+  const slot=e.target.closest('[data-drop-hour]');
+  if(!slot) return;
+  delete slot.dataset.dropActive;
+  const tid=draggedPlanTaskId || e.dataTransfer?.getData('text/plain');
+  draggedPlanTaskId='';
+  if(!tid) return;
+  e.preventDefault();
+  const hour=Number(slot.dataset.dropHour);
+  if(!Number.isInteger(hour) || hour<0 || hour>23) return;
+  await updateTask(tid,t=>{
+    t.plannedDate=u.day;
+    t.plannedStartMinute=hour*60+((t.plannedStartMinute??0)%60);
+  });
+}));
+root.addEventListener('dragend',()=>{
+  draggedPlanTaskId='';
+  for(const slot of root.querySelectorAll('[data-drop-active]')) delete slot.dataset.dropActive;
+});
 document.addEventListener('keydown',e=>{
   if(e.key==='Enter' && !e.isComposing && e.target.matches('form[data-form=detail] [name=newCheck]')){
     e.preventDefault();
@@ -1149,5 +1210,12 @@ try {
   document.addEventListener('visibilitychange',autoSync);
   const share=new URLSearchParams(location.search);
   const shared=[share.get('title'),share.get('text'),share.get('url')].filter(Boolean).join(' ');
+  const shortcut=share.get('shortcut');
   if(shared){history.replaceState(null,'',location.pathname);dialog('capture',tr('web_capture'),captureDialog(state.backup,u,'',shared));}
+  else if(shortcut){
+    history.replaceState(null,'',location.pathname);
+    if(shortcut==='capture') dialog('capture',tr('web_capture'),captureDialog(state.backup,u));
+    else if(shortcut==='now') navigate('now');
+    else if(shortcut==='triage'){triage=triageItems(state.backup.tasks).map(t=>t.id);refreshTriage();}
+  }
 } catch(err){root.innerHTML=`<main class="pad"><h1>ZERO</h1><p>${tr('web_storage_unavailable')}</p></main>`;console.error(err);}

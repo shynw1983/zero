@@ -90,7 +90,11 @@ fun ForegroundAccountSync(onWorkspaceChanged: () -> Unit, vm: AccountViewModel =
 }
 
 @Composable
-fun AccountSettings(beforeSwitch: () -> Unit, vm: AccountViewModel = hiltViewModel()) {
+fun AccountSettings(
+    beforeSwitch: () -> Unit,
+    onExportLocalBackup: (() -> Unit)? = null,
+    vm: AccountViewModel = hiltViewModel()
+) {
     val zc = ZeroTheme.colors
     if (BuildConfig.SUPABASE_URL.isEmpty()) {
         Text(stringResource(R.string.cloud_unconfigured), style = MaterialTheme.typography.bodySmall, color = zc.textSecondary)
@@ -98,6 +102,7 @@ fun AccountSettings(beforeSwitch: () -> Unit, vm: AccountViewModel = hiltViewMod
     }
     val account = vm.account
     val status by vm.status.collectAsStateWithLifecycle()
+    val lastSyncedAt by account.lastSyncedAt.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     fun run(result: Int, block: suspend () -> Unit) {
@@ -107,6 +112,12 @@ fun AccountSettings(beforeSwitch: () -> Unit, vm: AccountViewModel = hiltViewMod
     }
     val identity by account.identity.collectAsStateWithLifecycle()
     var confirm by remember { mutableIntStateOf(0) }
+    var localCounts by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    LaunchedEffect(confirm) {
+        localCounts = if (confirm == R.string.cloud_resolve) {
+            runCatching { account.localWorkspaceCounts() }.getOrNull()
+        } else null
+    }
     var editingNickname by rememberSaveable { mutableStateOf(false) }
     var nicknameDraft by rememberSaveable(identity.nickname) { mutableStateOf(identity.nickname.orEmpty()) }
     var nicknameError by remember { mutableIntStateOf(0) }
@@ -122,8 +133,18 @@ fun AccountSettings(beforeSwitch: () -> Unit, vm: AccountViewModel = hiltViewMod
                 InvitationInbox(vm)
                 if (status != 0) {
                     val isError = status != R.string.cloud_synced && status != R.string.cloud_nickname_updated
+                    val statusLabel = if (status == R.string.cloud_synced && lastSyncedAt != null) {
+                        val stamp = remember(lastSyncedAt) {
+                            java.time.Instant.ofEpochMilli(lastSyncedAt!!)
+                                .atZone(java.time.ZoneId.systemDefault())
+                                .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+                        }
+                        stringResource(R.string.cloud_synced_at, stamp)
+                    } else {
+                        stringResource(status)
+                    }
                     Text(
-                        stringResource(status),
+                        statusLabel,
                         style = MaterialTheme.typography.bodySmall,
                         color = if (isError) zc.priorityUrgent else zc.textSecondary
                     )
@@ -271,13 +292,31 @@ fun AccountSettings(beforeSwitch: () -> Unit, vm: AccountViewModel = hiltViewMod
             onDismissRequest = { confirm = 0 },
             title = { Text(stringResource(confirm)) },
             text = {
-                Text(
-                    when {
-                        deleting -> stringResource(R.string.cloud_delete_account_hint, identity.email.orEmpty())
-                        reset -> stringResource(R.string.cloud_resolve_hint)
-                        else -> stringResource(R.string.cloud_copy_hint)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        when {
+                            deleting -> stringResource(R.string.cloud_delete_account_hint, identity.email.orEmpty())
+                            reset -> stringResource(R.string.cloud_resolve_hint)
+                            else -> stringResource(R.string.cloud_copy_hint)
+                        }
+                    )
+                    if (reset && localCounts != null) {
+                        val (tasksCount, foldersCount) = localCounts!!
+                        Text(
+                            stringResource(R.string.cloud_conflict_local_summary, tasksCount, foldersCount),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = zc.textSecondary
+                        )
                     }
-                )
+                    if (reset && onExportLocalBackup != null) {
+                        TextButton(onClick = {
+                            confirm = 0
+                            onExportLocalBackup()
+                        }) {
+                            Text(stringResource(R.string.cloud_export_before_resolve), color = zc.accent)
+                        }
+                    }
+                }
             },
             confirmButton = {
                 TextButton(onClick = {

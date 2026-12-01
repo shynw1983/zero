@@ -959,4 +959,18 @@
     <string name="detail_replace_attachment">画像を変更</string>
     <string name="detail_remove_attachment">画像を削除</string>
     <string name="detail_attachment_error">画像を読み込めないか圧縮できませんでした。</string>
+    <string name="calendar_shift_earlier">30分早める</string>
+    <string name="calendar_shift_later">30分遅らせる</string>
+    <string name="calendar_add_system">システムカレンダーに追加</string>
+    <string name="calendar_system_unavailable">この端末に利用可能なカレンダーアプリがありません。</string>
+    <string name="settings_export_ics_title">カレンダー書き出し (.ics)</string>
+    <string name="settings_export_ics_desc">予定ブロックと期限を Apple / Google / Outlook カレンダー向けに書き出します。</string>
+    <string name="backup_export_ics_ok">カレンダー (.ics) を書き出しました。</string>
+    <string name="shortcut_quick_capture">クイック入力</string>
+    <string name="shortcut_quick_capture_short">入力</string>
+    <string name="shortcut_focus_now">今やる (NOW)</string>
+    <string name="shortcut_triage_short">仕分け</string>
+    <string name="cloud_synced_at">同期済み · %1$s</string>
+    <string name="cloud_conflict_local_summary">ローカル作業領域：%1$d 件のタスク、%2$d 個のフォルダ。未同期の編集を残すには先に JSON バックアップを書き出してください。</string>
+    <string name="cloud_export_before_resolve">先にローカル JSON を書き出す</string>
 </resources>
