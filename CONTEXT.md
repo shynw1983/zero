@@ -9,7 +9,7 @@
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.25.11`（`versionCode = 89`）。Room 9，备份 v7。发布提交为 `f54ff5c`。
+* **当前发布版本**：`v2.25.12`（`versionCode = 90`）。Room 9，备份 v7。发布提交为 `30940a2`。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -18,7 +18,7 @@
     --no-daemon --max-workers=4 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m"
   ```
   * v2.19.0 完整构建约 14 分钟，含 Mapbox SDK、R8 和资源压缩。发布构建使用 `--no-daemon` 和 4G 堆。
-  * v2.25.11 安卓 228 项通过，1 项本地账号服务测试按条件跳过；Web 27 项通过。线上 Chromium 和手机尺寸 WebKit 已验证今日、同名项目、跨项目拖拽、撤销及文件夹内显示。
+  * v2.25.12 安卓测试 228 项通过，1 项本地账号服务测试按条件跳过。Web 27 项通过，日语示例卡片已在手机尺寸下核对深浅两种主题，线上 Chromium 与 WebKit 任务流程通过。
   * Android SDK：`/Users/wushengyin/Library/Android/sdk`。
 
 ## 2. 核心目录与关键文件（无需扫盘，直接定位）
@@ -120,7 +120,7 @@
 
 **2026-11-29 交接。** 前端审查的 17 项改动已随 v2.23.0 发布，v2.23.1 统一了 ATLAS 任务选择器高度，v2.23.2 恢复了任务详情的直接编辑，v2.23.3 将优先级和时间安排移到顶部，v2.23.4 统一了详情的对齐、间距和录入行。待折叠屏真机验收。本机保留[原始设计审查](outputs/design-review-v2.22.1/ZERO-前端设计审查.html)和[五组新旧界面对照](outputs/design-review-v2.23.0/ZERO-界面对照.html)。
 
-* **当前进度**：v2.25.11 / code 89（`f54ff5c`）已发布至 GitHub、App Labs（`f91a909`）及网页版。两包签名、架构、16 KB 对齐、SHA-256 和公网下载已核对。线上浏览器回归与 CI 均已通过。[下载](https://github.com/shynw1983/zero/releases/tag/v2.25.11) · [发布回归](https://github.com/shynw1983/zero/actions/runs/46506095736)。
+* **当前进度**：v2.25.12 / code 90（`30940a2`）已发布至 GitHub、App Labs（`86ba74a`）及网页版。两包签名、架构、16 KB 对齐、SHA-256 和公网下载已核对。网页生产资源与本地构建一致，线上浏览器回归与 CI 通过。[下载](https://github.com/shynw1983/zero/releases/tag/v2.25.12) · [发布回归](https://github.com/shynw1983/zero/actions/runs/46543770462)。
 * **上版已完成可见性**：v2.25.10 / code 88（`62ceac6`）已发布至 GitHub、App Labs（`fad583b`）及网页版。ARM64 和通用 APK 已核对签名、包名、架构、16 KB 对齐、SHA-256 和公网下载。网页首页、登录页、离线资源与本版构建一致，线上浏览器交互及 CI 均已通过。[下载](https://github.com/shynw1983/zero/releases/tag/v2.25.10) · [发布回归](https://github.com/shynw1983/zero/actions/runs/46497194835)。
 * **上版筛选修复**：v2.25.9 / code 87 已正式发布（`b1099e8`）。Android Compose 已验证同一文件夹在全部、未完成、已完成之间切换后的行和标题数量。Web 正式站经桌面 Chromium 和手机尺寸 WebKit 验证，GitHub 两包签名、摘要和公网下载以及 App Labs `cee061a` 已核对。[下载](https://github.com/shynw1983/zero/releases/tag/v2.25.9) · [发布回归](https://github.com/shynw1983/zero/actions/runs/46483406293)。
 * **上版文件夹修复**：v2.25.8 / code 86 已发布（`6b2824d`）。GitHub 两包签名与上版一致，大小、SHA-256 和公网下载已验证。App Labs `25341df` 已上线。正式站 Chromium 桌面和手机尺寸 WebKit 均验证了拖入已有项目、子树文件夹标签和撤销。[下载](https://github.com/shynw1983/zero/releases/tag/v2.25.8) · [发布回归](https://github.com/shynw1983/zero/actions/runs/46465764651)。
@@ -194,7 +194,7 @@
   * `feature/ai/AiAssistantDialogs.kt`（AI 提取/拆解及预编辑）
   * `feature/tasklist/QuickInputCapsule.kt`（快速输入、语音识别回填）
 * **卡点 / 已知问题**：
-  * 任务归属以模拟任务树、原生 Compose 和浏览器验证，日语折叠屏实机的长项目名及大字号换行留待复核。ATLAS 长按取消用例在首次组合构建中偶发失败，单独复查与完整重跑通过。
+  * 任务归属以模拟任务树、原生 Compose 和浏览器验证，日语折叠屏实机的新版项目图标、长项目名及大字号换行留待复核。ATLAS 长按取消用例在首次组合构建中偶发失败，单独复查与完整重跑通过。
   * 已完成可见性使用构造的任务树验证；用户设备上的日语折叠屏操作留待实机验收。
 
   * 用户 J+ 工作区的实际任务数需在其设备上核对。
