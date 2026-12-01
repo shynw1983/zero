@@ -130,7 +130,8 @@ fun ExecuteHostScreen(
     onToggleAtlasMapDark: () -> Unit = {},
     atlasBottomModeBarHeight: Dp = 66.dp,
     modifier: Modifier = Modifier,
-    onSetAtlasMapSettings: (AtlasMapSettings) -> Unit = {}
+    onSetAtlasMapSettings: (AtlasMapSettings) -> Unit = {},
+    onOpenGuide: () -> Unit = {}
 ) {
     val colors = ZeroTheme.colors
     val haptics = rememberZeroHaptics()
@@ -322,7 +323,8 @@ fun ExecuteHostScreen(
                             onOpenTaskDetail = onOpenTaskDetail,
                             onOpenAiBreakdown = onOpenAiBreakdown,
                             onOpenTriage = onOpenTriage,
-                            onSwitchToVault = onSwitchToVault
+                            onSwitchToVault = onSwitchToVault,
+                            onOpenGuide = onOpenGuide
                         )
                     }
 
@@ -340,7 +342,9 @@ fun ExecuteHostScreen(
                             onCompleteFocusedTask = onCompleteFocusedTask,
                             onExitFocus = onExitFocus,
                             onOpenTriage = onOpenTriage,
-                            onSwitchToVault = onSwitchToVault
+                            onSwitchToVault = onSwitchToVault,
+                            onOpenAiBreakdown = onOpenAiBreakdown,
+                            onOpenGuide = onOpenGuide
                         )
                     }
 

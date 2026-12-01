@@ -1,5 +1,5 @@
 import {btn, esc, tr} from './ui.mjs';
-import {runway, triageItems} from './model.mjs';
+import {rollingEstimationBias, runway, triageItems} from './model.mjs';
 import {quickCapsule} from './quick-input.mjs';
 
 const glyphs = {
@@ -29,10 +29,10 @@ function header(theme, queue, activeId, triageCount) {
 }
 const counter=(index,total)=>String(index+1).padStart(2,'0')+' / '+String(total).padStart(2,'0');
 
-function emptyState(triageCount) {
+function emptyState(triageCount,showGuide=false) {
   return `<div class="exec-empty"><h2>${esc(tr('now_empty_title'))}</h2><p>${esc(tr('now_empty_desc'))}</p>
     <div class="exec-empty-actions">${triageCount?btn('triage',tr('now_start_triage'),{cls:'exec-primary'}):''}
-    ${btn('nav',tr('now_open_vault'),{id:'all'})}</div></div>`;
+    ${btn('nav',tr('now_open_vault'),{id:'all'})}${showGuide?btn('openGuide',tr('onboarding_open_guide'),{cls:'exec-guide'}):''}</div></div>`;
 }
 
 function folderBadge(folders, id) {
@@ -67,27 +67,30 @@ export function updateExecutionClock(root, seconds, limit) {
   }
 }
 
-function monolith(task, context, timer, triageCount) {
-  if(!task) return '<section class="exec-monolith">'+emptyState(triageCount)+'</section>';
+function monolith(task, context, timer, triageCount, showGuide=false, aiReady=false) {
+  if(!task) return '<section class="exec-monolith">'+emptyState(triageCount,showGuide)+'</section>';
   const id=esc(task.id), folder=folderBadge(context.folders,task.folderId), parent=context.tasks.get(task.parentTaskId);
   const flowing=timer?.taskId===task.id;
   const estimate=Number(task.estimatedMinutes);
   const effort=estimate===5?'micro':estimate===25?'medium':estimate>=60?'heavy':'unset';
+  const nudge=!flowing&&(task.deferCount??0)>=3?`<button type="button" class="anti-procrastination-nudge" data-action="${aiReady?'breakdown':'monoactions'}" data-id="${id}">${esc(tr('anti_procrastination_nudge',task.deferCount))}</button>`:'';
   return `<section class="exec-monolith ${flowing?'flowing':''}" data-exec-task="${id}" data-effort="${effort}">
     <div class="mono-center">
       ${folder||estimate?`<small class="exec-caption">${folder}${folder&&estimate?' · ':''}${estimate?esc(estimate+'m'):''}</small>`:''}
       <div class="mono-titles">${parent?`<p class="exec-parent">↳ ${esc(parent.title)}</p>`:''}
         ${btn('monoactions',task.title,{id:task.id,cls:'mono-title'})}</div>
-      ${flowing?timerTools(task,timer):task.firstStep?`<p class="mono-step">${esc(task.firstStep)}</p>`:''}
+      ${flowing?timerTools(task,timer):(task.firstStep?`<p class="mono-step">${esc(task.firstStep)}</p>`:'')+nudge}
     </div>
     ${flowing?'':`<p class="mono-hint">${esc(tr('monolith_gesture_hint'))}</p>`}
   </section>`;
 }
 
-function runwayTask(task, offset, duration, activeId, over, context, timer, index) {
+function runwayTask(task, offset, duration, activeId, over, context, timer, index, aiReady=false) {
   const active=task.id===activeId,folder=folderBadge(context.folders,task.folderId),parent=context.tasks.get(task.parentTaskId);
   const height=duration<=5?48:duration<=15?60:duration<=30?82:124;
   const props=`data-runway-id="${esc(task.id)}" data-index="${index}" class="runway-row ${active?'is-active':''} ${over?'is-over':''}" style="--row-height:${height}px"`;
+  const flowing=timer?.taskId===task.id;
+  const nudge=!flowing&&(task.deferCount??0)>=3?`<button type="button" class="anti-procrastination-nudge" data-action="${aiReady?'breakdown':'task'}" data-id="${esc(task.id)}">${esc(tr('anti_procrastination_nudge',task.deferCount))}</button>`:'';
   return `<div ${props}>
     <span class="runway-axis">${minutes(offset)}</span>
     <article class="runway-block"><div class="runway-line">
@@ -96,36 +99,50 @@ function runwayTask(task, offset, duration, activeId, over, context, timer, inde
       ${parent?`<small class="exec-parent">↳ ${esc(parent.title)}</small>`:''}</button>
       ${folder?`<small class="runway-folder exec-caption">${folder}</small>`:''}
       <span class="runway-duration"><span class="runway-now">● ${esc(tr('mode_now'))} · </span>${minutes(duration)}</span>
-    </div><div class="runway-actions">
-    ${timer?.taskId===task.id?timerTools(task,timer):
+    </div>${nudge}<div class="runway-actions">
+    ${flowing?timerTools(task,timer):
       actionButton('execstarter',tr('detail_start_2min'),{id:task.id,symbol:'start',cls:'start'})+
       actionButton('skip',tr('now_skip_card'),{id:task.id,symbol:'skip',cls:'skip',only:false})+
       btn('complete',tr('now_hold_complete'),{id:task.id,art:'check',cls:'hold'})}
     </div></article></div>`;
 }
 
-function runwayStage(queue, activeId, context, timer, triageCount, capacity) {
-  if(!queue.length) return '<section class="exec-runway">'+emptyState(triageCount)+'</section>';
+function realityPaceHtml(allocated, capacity, bias) {
+  if(!bias || allocated<=0) return '';
+  const realistic=Math.max(1,Math.round(allocated*bias.multiplier));
+  const biasLabel=bias.biasPercent>0?'+'+bias.biasPercent+'%':bias.biasPercent+'%';
+  const overBudget=realistic>capacity && allocated<=capacity;
+  const label=tr(overBudget?'runway_reality_over_capacity':'runway_reality_adjusted',minutes(realistic),overBudget?minutes(capacity):biasLabel);
+  return `<div class="runway-reality ${overBudget?'is-over':''}">${esc(label)}</div>`;
+}
+
+function runwayStage(queue, activeId, context, timer, triageCount, capacity, showGuide=false, bias=null, aiReady=false) {
+  if(!queue.length) return '<section class="exec-runway">'+emptyState(triageCount,showGuide)+'</section>';
   let sum=0, limitPlaced=false;
   const limitRail=`<div class="runway-limit"><span>${esc(tr('runway_limit_label',minutes(capacity)))}</span></div>`;
   const slots=[];
   for(const [index,item] of queue.entries()) {
     const duration=Math.max(1,Number(item.estimatedMinutes)||15),over=sum+duration>capacity;
     if(over && !limitPlaced) {slots.push(limitRail);limitPlaced=true;}
-    slots.push(runwayTask(item,sum,duration,activeId,over,context,timer,index));
+    slots.push(runwayTask(item,sum,duration,activeId,over,context,timer,index,aiReady));
     sum+=duration;
   }
   if(!limitPlaced) slots.push(sum===capacity?limitRail:`<div class="runway-footer"><i></i>${esc(tr('runway_capacity_summary',minutes(sum),minutes(capacity),minutes(capacity-sum)))}</div>`);
+  const pace=realityPaceHtml(sum,capacity,bias);
+  if(pace) slots.push(pace);
   return `<section class="exec-runway"><div class="runway-track"><div class="runway-scroll">${slots.join('')}</div><div class="runway-reticle" aria-hidden="true"></div></div></section>`;
 }
 
-export function executionView(state,u) {
+export function executionView(state,u,cfg={}) {
   const db=state.backup,queue=runway(db.tasks,u).queue;
   const theme=state.prefs.execution==='runway'?'runway':'monolith';
   const task=queue.find(item=>item.id===u.executionFocus)??queue[0];
   const triageCount=triageItems(db.tasks).length;
   const context={folders:new Map(db.folders.map(f=>[f.id,f])),tasks:new Map(db.tasks.map(t=>[t.id,t]))};
-  const stage=theme==='runway'?runwayStage(queue,task?.id,context,state.timer,triageCount,state.prefs.capacity):monolith(task,context,state.timer,triageCount);
+  const showGuide=!state.prefs.onboardingDone && !db.tasks.some(t=>!t.isDeleted);
+  const aiReady=Boolean(cfg?.ai?.apiKey);
+  const bias=rollingEstimationBias(db);
+  const stage=theme==='runway'?runwayStage(queue,task?.id,context,state.timer,triageCount,state.prefs.capacity,showGuide,bias,aiReady):monolith(task,context,state.timer,triageCount,showGuide,aiReady);
   return `<div class="native-execution ${theme==='runway'?'runway-theme':'monolith-theme'} ${task&&state.timer?.taskId===task.id?'exec-flowing':''}">
     ${header(theme,queue,task?.id,triageCount)}${stage}<div class="exec-dock">${quickCapsule(u,{plans:true})}</div></div>`;
 }

@@ -395,6 +395,15 @@ fun ZeroAppRoot(
             onStopStopwatchFocus = viewModel::stopStopwatchFocus,
             onCompleteFocusedTask = viewModel::completeFocusedTask,
             onExitFocus = viewModel::exitFocus,
+            onSetOnboardingCompleted = viewModel::setOnboardingCompleted,
+            onLoadStarterExample = {
+                viewModel.loadStarterExample(
+                    projectTitle = localizedContext.getString(R.string.onboarding_sample_project),
+                    step1Title = localizedContext.getString(R.string.onboarding_sample_step1),
+                    step2Title = localizedContext.getString(R.string.onboarding_sample_step2),
+                    firstStepText = localizedContext.getString(R.string.onboarding_sample_first_step)
+                )
+            },
             onAccountSwitch = viewModel::prepareAccountSwitch
         )
     }

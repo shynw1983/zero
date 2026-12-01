@@ -58,6 +58,7 @@ export function triageOverlay(db, ids, recentFolderIds=[]) {
     <p class="triage-hint" aria-live="polite">${esc(tr('triage_gesture_hint'))}</p>
     <div class="triage-card-area"><article class="triage-card"><h3>${esc(task.title)}</h3>
       <small class="${late?'triage-late':''}">${esc(reason)}</small>
+      ${(task.deferCount??0)>=3?`<p class="triage-deferred-hint">${esc(tr('triage_deferred_hint',task.deferCount))}</p>`:''}
       ${task.description?`<p>${esc(task.description)}</p>`:''}
       ${tags.length?`<div class="triage-tags">${tags.map(tag=>`<span>#${esc(tag.name)}</span>`).join('')}</div>`:''}
     </article></div><div class="triage-dock">

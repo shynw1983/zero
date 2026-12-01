@@ -59,3 +59,19 @@ export function draftsDialog(drafts,id) {
     ${field(tr('detail_checklist_title'),textArea('checks'+i,(d.checklistItems??[]).join('\n')))}
     ${field(tr('detail_tags'),input('tags'+i,(d.tags??[]).join(', ')))}</fieldset>`).join('')+submit('ai_breakdown_apply_btn'),id);
 }
+export function onboardingDialog(step=0) {
+  const steps=[
+    ['onboarding_step1_title','onboarding_step1_body'],
+    ['onboarding_step2_title','onboarding_step2_body'],
+    ['onboarding_step3_title','onboarding_step3_body']
+  ];
+  const idx=Math.max(0,Math.min(steps.length-1,Number(step)||0));
+  const [titleKey,bodyKey]=steps[idx];
+  const dots=steps.map((_,i)=>`<i class="guide-dot${i===idx?' active':''}" aria-hidden="true"></i>`).join('');
+  return `<div class="guide-dialog"><p class="eyebrow">${esc(tr(titleKey))}</p>`+
+    `<article class="pref-card"><p>${esc(tr(bodyKey))}</p></article>`+
+    `<div class="guide-dots">${dots}</div>`+
+    (idx===steps.length-1?`<div class="wrap">${btn('loadStarter',tr('onboarding_load_example'),{cls:'tinted'})}</div>`:'')+
+    `<div class="wrap">${idx>0?btn('guideStep',tr('onboarding_step_prev'),{id:String(idx-1)}):btn('finishGuide',tr('action_close'))}`+
+    `${idx<steps.length-1?btn('guideStep',tr('onboarding_step_next'),{id:String(idx+1),cls:'primary'}):btn('finishGuide',tr('onboarding_start_btn'),{cls:'primary'})}</div></div>`;
+}

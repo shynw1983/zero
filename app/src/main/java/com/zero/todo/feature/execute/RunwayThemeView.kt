@@ -133,6 +133,8 @@ fun RunwayThemeView(
     onExitFocus: () -> Unit,
     onOpenTriage: () -> Unit,
     onSwitchToVault: () -> Unit,
+    onOpenAiBreakdown: (TaskItem) -> Unit = {},
+    onOpenGuide: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = ZeroTheme.colors
@@ -208,6 +210,27 @@ fun RunwayThemeView(
                             style = MaterialTheme.typography.labelLarge,
                             color = colors.textPrimary
                         )
+                    }
+                    if (!state.onboardingCompleted && state.allActiveTasks.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = ZeroDimens.RowHeight)
+                                .clip(ZeroCapsuleShape)
+                                .background(colors.accent.copy(alpha = 0.14f))
+                                .hairlineBorder(shape = ZeroCapsuleShape, color = colors.accent.copy(alpha = 0.55f))
+                                .clickable {
+                                    haptics.reorderTick()
+                                    onOpenGuide()
+                                }
+                                .padding(horizontal = 18.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = stringResource(R.string.onboarding_open_guide),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.accent
+                            )
+                        }
                     }
                 }
             }
@@ -308,13 +331,21 @@ fun RunwayThemeView(
                 ) { entryIndex, entry ->
                     when (entry) {
                         is RunwayListEntry.CapacityLimitLine -> {
-                            CapacityLimitRail(label = limitLabel)
+                            CapacityLimitRail(
+                                label = limitLabel,
+                                allocatedMinutes = entries.filterIsInstance<RunwayListEntry.TaskBlock>().sumOf { it.slot.durationMinutes },
+                                capacityMinutes = state.dailyCapacityMinutes,
+                                biasPercent = state.estimationBiasPercent,
+                                multiplier = state.estimationMultiplier
+                            )
                         }
 
                         is RunwayListEntry.CapacityFooterSummary -> {
                             CapacityFooterSummaryRow(
                                 allocatedMinutes = entry.allocatedMinutes,
-                                capacityMinutes = entry.capacityMinutes
+                                capacityMinutes = entry.capacityMinutes,
+                                biasPercent = state.estimationBiasPercent,
+                                multiplier = state.estimationMultiplier
                             )
                         }
 
@@ -335,6 +366,8 @@ fun RunwayThemeView(
                                 folderName = slot.task.folderId?.let(state.folderNameById::get),
                                 folderBadge = slot.task.folderId?.let(state.folderBadgeById::get),
                                 parentTitle = state.parentTaskTitleById[slot.task.id],
+                                aiConfigured = state.aiConfigured,
+                                onOpenAiBreakdown = { onOpenAiBreakdown(slot.task) },
                                 onComplete = { onCompleteTask(slot.task) },
                                 onSkip = { onSkipTask(slot.task) },
                                 onBlockTap = {
@@ -393,9 +426,35 @@ fun RunwayThemeView(
 }
 
 @Composable
+private fun RealityPaceLabel(
+    allocatedMinutes: Int,
+    capacityMinutes: Int,
+    biasPercent: Int?,
+    multiplier: Double?
+) {
+    if (biasPercent == null || multiplier == null || allocatedMinutes <= 0) return
+    val colors = ZeroTheme.colors
+    val tabular = ZeroTheme.tabularTypography
+    val realisticMinutes = kotlin.math.round(allocatedMinutes * multiplier).toInt().coerceAtLeast(1)
+    val biasLabel = if (biasPercent > 0) "+${biasPercent}%" else "${biasPercent}%"
+    val overBudget = realisticMinutes > capacityMinutes && allocatedMinutes <= capacityMinutes
+    Text(
+        text = stringResource(
+            if (overBudget) R.string.runway_reality_over_capacity else R.string.runway_reality_adjusted,
+            formatAxisMinutes(realisticMinutes),
+            if (overBudget) formatAxisMinutes(capacityMinutes) else biasLabel
+        ),
+        style = tabular.dateCompact,
+        color = if (overBudget) colors.priorityHigh else colors.textSecondary
+    )
+}
+
+@Composable
 private fun CapacityFooterSummaryRow(
     allocatedMinutes: Int,
-    capacityMinutes: Int
+    capacityMinutes: Int,
+    biasPercent: Int? = null,
+    multiplier: Double? = null
 ) {
     val colors = ZeroTheme.colors
     val tabular = ZeroTheme.tabularTypography
@@ -420,75 +479,102 @@ private fun CapacityFooterSummaryRow(
                 )
             }
         }
-        Row(
+        Column(
             modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Canvas(
-                modifier = Modifier
-                    .width(20.dp)
-                    .height(2.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                drawLine(
-                    color = Color(0xFF3F3F46),
-                    start = Offset(0f, size.height / 2f),
-                    end = Offset(size.width, size.height / 2f),
-                    strokeWidth = 0.5.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
+                Canvas(
+                    modifier = Modifier
+                        .width(20.dp)
+                        .height(2.dp)
+                ) {
+                    drawLine(
+                        color = Color(0xFF3F3F46),
+                        start = Offset(0f, size.height / 2f),
+                        end = Offset(size.width, size.height / 2f),
+                        strokeWidth = 0.5.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
+                    )
+                }
+                Text(
+                    text = stringResource(
+                        R.string.runway_capacity_summary,
+                        formatAxisMinutes(allocatedMinutes),
+                        formatAxisMinutes(capacityMinutes),
+                        formatAxisMinutes(remaining)
+                    ),
+                    style = tabular.dateCompact,
+                    color = colors.textMuted
                 )
             }
-            Text(
-                text = stringResource(
-                    R.string.runway_capacity_summary,
-                    formatAxisMinutes(allocatedMinutes),
-                    formatAxisMinutes(capacityMinutes),
-                    formatAxisMinutes(remaining)
-                ),
-                style = tabular.dateCompact,
-                color = colors.textMuted
+            RealityPaceLabel(
+                allocatedMinutes = allocatedMinutes,
+                capacityMinutes = capacityMinutes,
+                biasPercent = biasPercent,
+                multiplier = multiplier
             )
         }
     }
 }
 
 @Composable
-private fun CapacityLimitRail(label: String) {
+private fun CapacityLimitRail(
+    label: String,
+    allocatedMinutes: Int = 0,
+    capacityMinutes: Int = 0,
+    biasPercent: Int? = null,
+    multiplier: Double? = null
+) {
     val colors = ZeroTheme.colors
     val tabular = ZeroTheme.tabularTypography
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .clip(ZeroCapsuleShape)
-                .background(colors.accent.copy(alpha = 0.16f))
-                .hairlineBorder(shape = ZeroCapsuleShape, color = colors.accent)
-                .padding(horizontal = 8.dp, vertical = 2.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = label,
-                style = tabular.dateCompact,
-                color = colors.accent
-            )
+            Box(
+                modifier = Modifier
+                    .clip(ZeroCapsuleShape)
+                    .background(colors.accent.copy(alpha = 0.16f))
+                    .hairlineBorder(shape = ZeroCapsuleShape, color = colors.accent)
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = label,
+                    style = tabular.dateCompact,
+                    color = colors.accent
+                )
+            }
+            Canvas(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(2.dp)
+            ) {
+                drawLine(
+                    color = colors.accent,
+                    start = Offset(0f, size.height / 2f),
+                    end = Offset(size.width, size.height / 2f),
+                    strokeWidth = 1.5.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f))
+                )
+            }
         }
-        Canvas(
-            modifier = Modifier
-                .weight(1f)
-                .height(2.dp)
-        ) {
-            drawLine(
-                color = colors.accent,
-                start = Offset(0f, size.height / 2f),
-                end = Offset(size.width, size.height / 2f),
-                strokeWidth = 1.5.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f))
-            )
-        }
+        RealityPaceLabel(
+            allocatedMinutes = allocatedMinutes,
+            capacityMinutes = capacityMinutes,
+            biasPercent = biasPercent,
+            multiplier = multiplier
+        )
     }
 }
 
@@ -502,6 +588,8 @@ private fun RunwayTimelineBlockRow(
     folderName: String?,
     folderBadge: FolderBadgeDisplay? = null,
     parentTitle: String? = null,
+    aiConfigured: Boolean = false,
+    onOpenAiBreakdown: () -> Unit = {},
     onComplete: () -> Unit,
     onSkip: () -> Unit,
     onBlockTap: () -> Unit,
@@ -819,6 +907,25 @@ private fun RunwayTimelineBlockRow(
                             }
                         }
                     } else {
+                        if (slot.task.deferCount >= 3) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(ZeroCapsuleShape)
+                                    .background(colors.priorityHigh.copy(alpha = 0.14f))
+                                    .hairlineBorder(shape = ZeroCapsuleShape, color = colors.priorityHigh.copy(alpha = 0.55f))
+                                    .clickable {
+                                        haptics.reorderTick()
+                                        if (aiConfigured) onOpenAiBreakdown() else onBlockTap()
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.anti_procrastination_nudge, slot.task.deferCount),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.priorityHigh
+                                )
+                            }
+                        }
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),

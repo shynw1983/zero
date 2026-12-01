@@ -717,6 +717,69 @@ async function checkP2Features(browser, mobile) {
   } finally { await context.close(); }
 }
 
+async function checkV229Features(browser, mobile) {
+  const context = await browser.newContext({
+    ...(mobile ? devices['iPhone 13'] : {viewport:{width:1280,height:900}}),
+    locale: 'en-US',
+    serviceWorkers: 'block',
+  });
+  try {
+    await signedInFixture(context);
+    const page = await context.newPage();
+    await page.goto(origin);
+    await page.locator('.shell').waitFor();
+
+    // Quick-start guide + Load starter project from empty state / Settings
+    await control(page, 'settings').click();
+    await control(page.getByRole('dialog'), 'openGuide').click();
+    await control(page.getByRole('dialog'), 'guideStep', '1').click();
+    await control(page.getByRole('dialog'), 'guideStep', '2').click();
+    await control(page.getByRole('dialog'), 'loadStarter').click();
+    await page.locator('dialog[open]').waitFor({state:'hidden'});
+    await storedTask(page, 'Hold 0.3s to finish your first step');
+    const doneFlag = await page.evaluate(async () => {
+      const asset = document.querySelector('script[type=module][src]').src;
+      const { read } = await import(new URL('./store.mjs', asset));
+      return (await read()).prefs.onboardingDone;
+    });
+    assert.equal(doneFlag, true);
+
+    // Seed deferred task (deferCount >= 3) + calibrated focus history -> verify nudge, triage hint, and reality capacity
+    await page.evaluate(async () => {
+      const asset = document.querySelector('script[type=module][src]').src;
+      const { read, save } = await import(new URL('./store.mjs', asset));
+      const { newTask, dateKey } = await import(new URL('./model.mjs', asset));
+      const { revision } = await read();
+      const now = Date.now();
+      await save(revision, state => {
+        state.prefs.execution = 'runway';
+        const d1 = newTask('Heavy deferred work', {
+          id: 'def-task', plannedDate: dateKey(now), deferCount: 3, estimatedMinutes: 20, sortOrder: 1,
+        });
+        const d2 = newTask('API spike', {
+          id: 'cal-2', plannedDate: dateKey(now), estimatedMinutes: 20, sortOrder: 2,
+        });
+        const oldLate = newTask('Overdue deferred', {
+          id: 'late-def', dueDate: now - 86400000, isAllDay: true, deferCount: 4, sortOrder: 3,
+        });
+        state.backup.tasks = [d1, d2, oldLate];
+        state.backup.focusSessions = [
+          { id: 'fs-1', taskId: 'def-task', mode: 'POMODORO', durationSeconds: 30 * 60, completedAt: now - 2000, createdAt: now, updatedAt: now, isDeleted: false },
+          { id: 'fs-2', taskId: 'cal-2', mode: 'POMODORO', durationSeconds: 30 * 60, completedAt: now - 1000, createdAt: now, updatedAt: now, isDeleted: false },
+        ];
+      });
+    });
+    await page.reload();
+    await page.locator('.runway-row.is-active .anti-procrastination-nudge').waitFor();
+    await page.locator('.runway-reality').waitFor();
+
+    await control(page, 'triage').first().click();
+    await page.locator('.triage-deferred-hint').waitFor();
+    await control(page.locator('.triage-screen'), 'close').click();
+    console.log('Verified v2.29.0 quick-start guide, anti-procrastination nudge & reality pace on ' + (mobile ? 'phone' : 'desktop'));
+  } finally { await context.close(); }
+}
+
 async function main() {
   assert.ok(['auto', 'chromium', 'webkit', 'all'].includes(target), 'Unknown BROWSER target');
   if (target !== 'webkit') {
@@ -727,6 +790,7 @@ async function main() {
       await checkTaskSharing(browser, false);
       await checkP1Features(browser, false);
       await checkP2Features(browser, false);
+      await checkV229Features(browser, false);
       await scenario(browser, 'chromium', false);
       await scenario(browser, 'chromium', true);
     } finally { await browser.close(); }
@@ -739,6 +803,7 @@ async function main() {
       await checkTaskSharing(browser, true);
       await checkP1Features(browser, true);
       await checkP2Features(browser, true);
+      await checkV229Features(browser, true);
       await scenario(browser, 'webkit', true);
     } finally { await browser.close(); }
   }

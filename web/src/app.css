@@ -224,6 +224,11 @@ button.primary {color:var(--on-accent);background:var(--accent);border-color:var
 .saved-filter-row {display:flex;align-items:center;gap:6px}
 .saved-filter-pick {flex:1;justify-content:flex-start;min-width:0}
 .calibration-summary {color:var(--secondary);font:var(--type-bodySmall);margin:0}
+.guide-dialog {display:grid;gap:12px}
+.guide-dialog .pref-card {margin:0}
+.guide-dots {display:flex;justify-content:center;gap:6px}
+.guide-dot {width:6px;height:6px;border-radius:50%;background:var(--line)}
+.guide-dot.active {width:8px;height:8px;background:var(--accent)}
 dialog {
   color:var(--fg);background:var(--bg);border:var(--hairline) solid var(--line);
   border-radius:var(--card-radius);padding:0;max-width:calc(100vw - 24px);

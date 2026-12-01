@@ -57,7 +57,10 @@ data class ExecuteUiState(
     val allActiveTasks: List<TaskItem> = emptyList(),
     val tagsWithCounts: List<TagWithCount> = emptyList(),
     val tagPathById: Map<String, String> = emptyMap(),
-    val atlasMapSettings: AtlasMapSettings = AtlasMapSettings()
+    val atlasMapSettings: AtlasMapSettings = AtlasMapSettings(),
+    val estimationBiasPercent: Int? = null,
+    val estimationMultiplier: Double? = null,
+    val onboardingCompleted: Boolean = false
 )
 
 /**

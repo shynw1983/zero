@@ -68,6 +68,7 @@ data class UserPreferences(
     val aiConfig: AiConfig = AiConfig(),
     val atlasMapSettings: AtlasMapSettings = AtlasMapSettings(),
     val hideCompletedTasks: Boolean = true,
+    val onboardingCompleted: Boolean = false,
     val savedVaultFilter: String? = null,
     val savedVaultFilters: List<SavedVaultFilterView> = emptyList(),
     val recentTriageFolderIds: List<String> = emptyList()
@@ -95,6 +96,7 @@ interface UserPreferencesRepository {
     fun readActiveFocus(): String?
     fun writeActiveFocus(checkpoint: String?)
     fun setHideCompletedTasks(hide: Boolean)
+    fun setOnboardingCompleted(completed: Boolean)
     fun saveVaultFilter(filter: String)
     fun saveNamedVaultFilter(name: String, filterJson: String)
     fun deleteNamedVaultFilter(id: String)
@@ -239,6 +241,11 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
         _preferences.update { it.copy(hideCompletedTasks = hide) }
     }
 
+    override fun setOnboardingCompleted(completed: Boolean) {
+        prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETED, completed).apply()
+        _preferences.update { it.copy(onboardingCompleted = completed) }
+    }
+
     override fun saveVaultFilter(filter: String) {
         saveNamedVaultFilter("", filter)
     }
@@ -351,6 +358,7 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
             webDavConfig = webDavConfig,
             aiConfig = aiConfig,
             hideCompletedTasks = prefs.getBoolean(KEY_HIDE_COMPLETED_TASKS, true),
+            onboardingCompleted = prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false),
             savedVaultFilter = prefs.getString(KEY_SAVED_VAULT_FILTER, null),
             savedVaultFilters = decodeSavedFilterViews(
                 rawArray = prefs.getString(KEY_SAVED_VAULT_FILTERS, null),
@@ -413,6 +421,7 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
         private const val KEY_AI_OPENAI_BASE_URL = "ai_openai_base_url"
         private const val KEY_AI_CUSTOM_INSTRUCTIONS = "ai_custom_instructions"
         private const val KEY_HIDE_COMPLETED_TASKS = "hide_completed_tasks"
+        private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         private const val KEY_SAVED_VAULT_FILTER = "saved_vault_filter"
         private const val KEY_SAVED_VAULT_FILTERS = "saved_vault_filters"
         private const val KEY_RECENT_TRIAGE_FOLDERS = "recent_triage_folders"
@@ -490,6 +499,10 @@ class InMemoryUserPreferencesRepository(
 
     override fun setHideCompletedTasks(hide: Boolean) {
         _preferences.update { it.copy(hideCompletedTasks = hide) }
+    }
+
+    override fun setOnboardingCompleted(completed: Boolean) {
+        _preferences.update { it.copy(onboardingCompleted = completed) }
     }
 
     override fun saveVaultFilter(filter: String) {

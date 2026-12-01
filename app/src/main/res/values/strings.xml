@@ -973,4 +973,27 @@
     <string name="cloud_synced_at">Up to date · %1$s</string>
     <string name="cloud_conflict_local_summary">Local workspace: %1$d tasks, %2$d folders. Export a local JSON backup first if you want to keep unsynced edits.</string>
     <string name="cloud_export_before_resolve">Export local JSON first</string>
+    <string name="cloud_synced_realtime">Live · Synced %1$s</string>
+    <string name="anti_procrastination_nudge">Deferred %1$d× · Split a 2-min step</string>
+    <string name="triage_deferred_hint">Deferred %1$d× — shrink the first step or let it go</string>
+    <string name="runway_reality_adjusted">Reality ~%1$s (%2$s pace)</string>
+    <string name="runway_reality_over_capacity">Reality ~%1$s · may exceed %2$s budget</string>
+    <string name="onboarding_guide_title">Quick-start guide</string>
+    <string name="onboarding_guide_summary">NOW vs VAULT, Plan vs Deadline &amp; starter sample</string>
+    <string name="onboarding_open_guide">Quick-start guide</string>
+    <string name="onboarding_step1_title">NOW ⇄ VAULT</string>
+    <string name="onboarding_step1_body">Use VAULT to capture, nest projects in folders, and organize freely. Switch to NOW at the bottom when ready to focus on one step without seeing the whole pile.</string>
+    <string name="onboarding_step2_title">Plan vs Deadline</string>
+    <string name="onboarding_step2_body">Folders organize your areas, while a top-level task with subtasks forms a Project. Plan sets when you intend to work; Deadline marks the hard due date.</string>
+    <string name="onboarding_step3_title">Start Tiny &amp; Clear Backlog</string>
+    <string name="onboarding_step3_body">Hold 0.3s to complete without misclicks, open 30s Triage to sort backlog one card at a time, and start with a 2-minute First Tiny Step when a task feels heavy.</string>
+    <string name="onboarding_load_example">Load starter project</string>
+    <string name="onboarding_example_loaded">Starter project added to Today</string>
+    <string name="onboarding_start_btn">Start using ZERO</string>
+    <string name="onboarding_step_next">Next</string>
+    <string name="onboarding_step_prev">Back</string>
+    <string name="onboarding_sample_project">Welcome to ZERO</string>
+    <string name="onboarding_sample_step1">Hold 0.3s to finish your first step</string>
+    <string name="onboarding_sample_step2">Try 30s Triage or the 2-min starter timer</string>
+    <string name="onboarding_sample_first_step">Tap start and focus for just 2 minutes</string>
 </resources>

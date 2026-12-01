@@ -27,6 +27,53 @@ data class WeeklyFocusCalibration(
     val biasPercent: Int?
 )
 
+data class RollingEstimationBias(
+    val calibratedTaskCount: Int,
+    val totalEstimatedMinutes: Int,
+    val totalActualMinutes: Int,
+    val biasPercent: Int,
+    val multiplier: Double
+)
+
+internal fun computeRollingEstimationBias(
+    allTasks: List<TaskItem>,
+    allSessions: List<FocusSession>,
+    nowMillis: Long,
+    windowDays: Int = 30
+): RollingEstimationBias? {
+    val cutoff = nowMillis - windowDays * 86_400_000L
+    val secondsByTask = mutableMapOf<String, Int>()
+    for (session in allSessions) {
+        if (session.isDeleted || session.durationSeconds <= 0) continue
+        if (session.completedAt < cutoff || session.completedAt > nowMillis) continue
+        val tid = session.taskId ?: continue
+        secondsByTask[tid] = (secondsByTask[tid] ?: 0) + session.durationSeconds
+    }
+    var calibratedCount = 0
+    var totalEstimated = 0
+    var totalActual = 0
+    for (task in allTasks) {
+        if (task.isDeleted) continue
+        val estimated = task.estimatedMinutes?.takeIf { it > 0 } ?: continue
+        val actual = (secondsByTask[task.id] ?: 0) / 60
+        if (actual <= 0) continue
+        calibratedCount++
+        totalEstimated += estimated
+        totalActual += actual
+    }
+    if (calibratedCount < 2 || totalEstimated <= 0 || totalActual < 15) return null
+    val rawRatio = totalActual.toDouble() / totalEstimated.toDouble()
+    val biasPercent = ((rawRatio - 1.0) * 100.0).roundToInt()
+    if (abs(biasPercent) < 15) return null
+    return RollingEstimationBias(
+        calibratedTaskCount = calibratedCount,
+        totalEstimatedMinutes = totalEstimated,
+        totalActualMinutes = totalActual,
+        biasPercent = biasPercent,
+        multiplier = rawRatio.coerceIn(0.75, 2.5)
+    )
+}
+
 internal fun resolveRootProjectTask(task: TaskItem, byId: Map<String, TaskItem>): TaskItem {
     var root = task
     val visited = mutableSetOf(task.id)

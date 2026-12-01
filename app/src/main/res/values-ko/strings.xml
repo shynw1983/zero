@@ -973,4 +973,27 @@
     <string name="cloud_synced_at">동기화됨 · %1$s</string>
     <string name="cloud_conflict_local_summary">로컬 작업 공간: 작업 %1$d개, 폴더 %2$d개. 동기화되지 않은 변경 사항을 보관하려면 먼저 JSON 백업을 내보내세요.</string>
     <string name="cloud_export_before_resolve">먼저 로컬 JSON 내보내기</string>
+    <string name="cloud_synced_realtime">실시간 연결 · %1$s</string>
+    <string name="anti_procrastination_nudge">%1$d회 연기됨 · 2분 첫 단계로 쪼개기</string>
+    <string name="triage_deferred_hint">%1$d회 연기됨 — 첫 단계를 더 작게 나누거나 내려놓을까요?</string>
+    <string name="runway_reality_adjusted">실제 속도 기준 약 %1$s (%2$s)</string>
+    <string name="runway_reality_over_capacity">실제 속도 기준 약 %1$s · 오늘 용량 %2$s 초과 예상</string>
+    <string name="onboarding_guide_title">빠른 시작 가이드</string>
+    <string name="onboarding_guide_summary">NOW와 VAULT, 계획과 마감, 샘플 프로젝트</string>
+    <string name="onboarding_open_guide">빠른 시작 가이드</string>
+    <string name="onboarding_step1_title">NOW ⇄ VAULT 이중 모드</string>
+    <string name="onboarding_step1_body">VAULT에서 폴더와 하위 작업으로 정리하고, 실행할 때는 하단에서 NOW로 전환하세요. 쌓인 목록 대신 지금 한 단계에만 집중합니다.</string>
+    <string name="onboarding_step2_title">작업 계획 vs 마감일</string>
+    <string name="onboarding_step2_body">폴더는 영역을 구분하고, 하위 작업이 있는 최상위 작업이 프로젝트입니다. 계획은 실행 시점, 마감일은 실제 기한으로 분리됩니다.</string>
+    <string name="onboarding_step3_title">오작동 방지 &amp; 30초 정리</string>
+    <string name="onboarding_step3_body">0.3초 길게 눌러 실수 없이 완료하고, 30초 정리로 밀린 항목을 한 장씩 처리하세요. 망설여지는 일도 2분 첫 단계로 가볍게 시작할 수 있습니다.</string>
+    <string name="onboarding_load_example">샘플 프로젝트 불러오기</string>
+    <string name="onboarding_example_loaded">샘플 프로젝트가 오늘에 추가되었습니다</string>
+    <string name="onboarding_start_btn">시작하기</string>
+    <string name="onboarding_step_next">다음</string>
+    <string name="onboarding_step_prev">이전</string>
+    <string name="onboarding_sample_project">ZERO 워크플로 살펴보기</string>
+    <string name="onboarding_sample_step1">0.3초 길게 눌러 완료 동작 체험하기</string>
+    <string name="onboarding_sample_step2">30초 정리나 2분 시작 타이머 실행하기</string>
+    <string name="onboarding_sample_first_step">시작을 누르고 딱 2분만 집중하기</string>
 </resources>

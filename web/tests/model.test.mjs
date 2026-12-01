@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  completeTask, dateKey, duplicateTaskSubtree, emptyBackup, exportIcs, newTask, overdue, runway, shiftPlannedTime, taskCardLocations, validateBackup, weeklyCalibration,
+  completeTask, dateKey, duplicateTaskSubtree, emptyBackup, exportIcs, newTask, overdue, rollingEstimationBias, runway, shiftPlannedTime, taskCardLocations, validateBackup, weeklyCalibration,
 } from '../src/model.mjs'
 
 // Construct local calendar times so the same examples work in Tokyo, UTC and DST zones.
@@ -239,4 +239,31 @@ test('shiftPlannedTime adjusts timeblocks and clamps to day bounds', () => {
   assert.equal(shiftPlannedTime(task('p3', { plannedStartMinute: 1410 }), 30), 1425);
   assert.equal(shiftPlannedTime(task('p4', { plannedStartMinute: null }), 30), null);
   assert.equal(shiftPlannedTime(task('p5', { plannedStartMinute: 600, isCompleted: true }), 30), null);
+});
+
+test('rollingEstimationBias aggregates 30-day calibration samples with clamping and thresholds', () => {
+  const db = emptyBackup();
+  db.tasks.push(
+    task('t1', { estimatedMinutes: 20 }),
+    task('t2', { estimatedMinutes: 20 }),
+  );
+  db.focusSessions.push(
+    { id: 'f1', taskId: 't1', mode: 'POMODORO', durationSeconds: 30 * 60, completedAt: now - 2000, createdAt: now, updatedAt: now, isDeleted: false },
+  );
+  assert.equal(rollingEstimationBias(db, now), null);
+
+  db.focusSessions.push(
+    { id: 'f2', taskId: 't2', mode: 'POMODORO', durationSeconds: 30 * 60, completedAt: now - 1000, createdAt: now, updatedAt: now, isDeleted: false },
+  );
+  const bias = rollingEstimationBias(db, now);
+  assert.deepEqual(bias, {
+    calibratedTaskCount: 2,
+    totalEstimatedMinutes: 40,
+    totalActualMinutes: 60,
+    biasPercent: 50,
+    multiplier: 1.5,
+  });
+
+  // Ignore sessions older than 30 days
+  assert.equal(rollingEstimationBias(db, now + 35 * 86400000), null);
 });

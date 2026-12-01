@@ -973,4 +973,27 @@
     <string name="cloud_synced_at">同期済み · %1$s</string>
     <string name="cloud_conflict_local_summary">ローカル作業領域：%1$d 件のタスク、%2$d 個のフォルダ。未同期の編集を残すには先に JSON バックアップを書き出してください。</string>
     <string name="cloud_export_before_resolve">先にローカル JSON を書き出す</string>
+    <string name="cloud_synced_realtime">ライブ接続 · %1$s</string>
+    <string name="anti_procrastination_nudge">%1$d回先送り · 2分の最初の一歩へ分解</string>
+    <string name="triage_deferred_hint">%1$d回先送り中 — 最初の一歩を小さくするか手放しますか？</string>
+    <string name="runway_reality_adjusted">実績ベース見込み 約%1$s（%2$s）</string>
+    <string name="runway_reality_over_capacity">実績見込み 約%1$s · 今日の枠 %2$s を超える可能性</string>
+    <string name="onboarding_guide_title">クイックスタートガイド</string>
+    <string name="onboarding_guide_summary">NOW と VAULT、予定と期限、サンプル導入</string>
+    <string name="onboarding_open_guide">使い方ガイド</string>
+    <string name="onboarding_step1_title">NOW ⇄ VAULT の2つの状態</string>
+    <string name="onboarding_step1_body">VAULT でフォルダ整理や子タスク分解を行い、動くときは下部の NOW へ。山積みの全体を見ずに目の前の1つだけに集中できます。</string>
+    <string name="onboarding_step2_title">作業予定 vs 締切</string>
+    <string name="onboarding_step2_body">フォルダは領域の整理、子タスクを持つ親タスクがプロジェクトです。「作業予定」は取り組む日、「締切」は最終期限として分けて管理します。</string>
+    <string name="onboarding_step3_title">誤操作防止と 30 秒仕分け</string>
+    <string name="onboarding_step3_body">0.3秒長押しで確実に完了し、30秒仕分けで溜まったタスクを1枚ずつ整理。気が重い作業も「最初の2分の小さな一歩」から始められます。</string>
+    <string name="onboarding_load_example">サンプルプロジェクトを追加</string>
+    <string name="onboarding_example_loaded">サンプルを今日に追加しました</string>
+    <string name="onboarding_start_btn">はじめる</string>
+    <string name="onboarding_step_next">次へ</string>
+    <string name="onboarding_step_prev">戻る</string>
+    <string name="onboarding_sample_project">ZERO ワークフロー体験</string>
+    <string name="onboarding_sample_step1">0.3秒長押しで誤操作防止の完了を試す</string>
+    <string name="onboarding_sample_step2">30秒仕分けや 2分スタータータイマーを試す</string>
+    <string name="onboarding_sample_first_step">まず開始を押して 2分だけ進める</string>
 </resources>

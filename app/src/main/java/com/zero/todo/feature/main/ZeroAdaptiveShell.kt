@@ -304,6 +304,8 @@ data class ZeroShellCallbacks(
     val onStopStopwatchFocus: () -> Unit = {},
     val onCompleteFocusedTask: (TaskItem) -> Unit = {},
     val onExitFocus: () -> Unit = {},
+    val onSetOnboardingCompleted: (Boolean) -> Unit = {},
+    val onLoadStarterExample: () -> Unit = {},
     val onAccountSwitch: () -> Unit = {}
 )
 
@@ -339,6 +341,7 @@ fun ZeroAdaptiveShell(
     var renameTargetTag by remember { mutableStateOf<TagItem?>(null) }
     var deleteTargetTag by remember { mutableStateOf<TagItem?>(null) }
     var placeConfigTargetTagId by remember { mutableStateOf<String?>(null) }
+    var showGuideDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(uiState.quickInputFocusRequestTick) {
         if (uiState.quickInputFocusRequestTick > 0L) {
@@ -546,7 +549,8 @@ fun ZeroAdaptiveShell(
                         onUndo = callbacks.onUndo,
                         onUndoTimeout = callbacks.onUndoTimeout,
                         isAtlasMapDark = isAtlasMapDark,
-                        onToggleAtlasMapDark = onToggleAtlasMapDark
+                        onToggleAtlasMapDark = onToggleAtlasMapDark,
+                        onOpenGuide = { showGuideDialog = true }
                     )
                 }
 
@@ -633,7 +637,8 @@ fun ZeroAdaptiveShell(
                                 onUndo = callbacks.onUndo,
                                 onUndoTimeout = callbacks.onUndoTimeout,
                                 isAtlasMapDark = isAtlasMapDark,
-                                onToggleAtlasMapDark = onToggleAtlasMapDark
+                                onToggleAtlasMapDark = onToggleAtlasMapDark,
+                                onOpenGuide = { showGuideDialog = true }
                             )
                         }
                     }
@@ -808,6 +813,12 @@ fun ZeroAdaptiveShell(
                 onGenerateJsonBackup = callbacks.onGenerateJsonBackup,
                 onGenerateMarkdownExport = callbacks.onGenerateMarkdownExport,
                 onGenerateIcsExport = callbacks.onGenerateIcsExport,
+                executeTheme = uiState.executeTheme,
+                onSetExecuteTheme = callbacks.onSetExecuteTheme,
+                onOpenGuide = {
+                    callbacks.onCloseSettings()
+                    showGuideDialog = true
+                },
                 onImportJsonBackup = callbacks.onImportJsonBackup,
                 onReportBackupStatus = callbacks.onReportBackupStatus,
                 onConfirmBackupRestore = callbacks.onConfirmBackupRestore,
@@ -818,6 +829,19 @@ fun ZeroAdaptiveShell(
                 onDismiss = callbacks.onCloseSettings
             )
         }
+    }
+
+    if (showGuideDialog) {
+        com.zero.todo.feature.settings.OnboardingGuideDialog(
+            onLoadStarterExample = {
+                callbacks.onLoadStarterExample()
+                showGuideDialog = false
+            },
+            onDismiss = {
+                callbacks.onSetOnboardingCompleted(true)
+                showGuideDialog = false
+            }
+        )
     }
 
     // Folder Management Action Sheet + Dialogs

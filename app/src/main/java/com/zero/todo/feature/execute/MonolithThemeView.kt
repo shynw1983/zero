@@ -127,6 +127,7 @@ fun MonolithThemeView(
     onOpenAiBreakdown: (TaskItem) -> Unit = {},
     onOpenTriage: () -> Unit,
     onSwitchToVault: () -> Unit,
+    onOpenGuide: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = ZeroTheme.colors
@@ -255,6 +256,27 @@ fun MonolithThemeView(
                             style = MaterialTheme.typography.labelLarge,
                             color = colors.textPrimary
                         )
+                    }
+                    if (!state.onboardingCompleted && state.allActiveTasks.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clip(ZeroCapsuleShape)
+                                .background(colors.accent.copy(alpha = 0.14f))
+                                .hairlineBorder(shape = ZeroCapsuleShape, color = colors.accent.copy(alpha = 0.55f))
+                                .clickable {
+                                    haptics.reorderTick()
+                                    onOpenGuide()
+                                }
+                                .padding(horizontal = 20.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = stringResource(R.string.onboarding_open_guide),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.accent
+                            )
+                        }
                     }
                 }
             }
@@ -459,6 +481,31 @@ fun MonolithThemeView(
                             color = colors.accent.copy(alpha = 0.88f),
                             textAlign = TextAlign.Center
                         )
+                    }
+
+                    if (!state.isInlineFlowActive && activeTask.deferCount >= 3) {
+                        Box(
+                            modifier = Modifier
+                                .clip(ZeroCapsuleShape)
+                                .background(colors.priorityHigh.copy(alpha = 0.14f))
+                                .hairlineBorder(shape = ZeroCapsuleShape, color = colors.priorityHigh.copy(alpha = 0.55f))
+                                .clickable {
+                                    haptics.reorderTick()
+                                    if (state.aiConfigured) {
+                                        onOpenAiBreakdown(activeTask)
+                                    } else {
+                                        showTaskSheet = true
+                                    }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.anti_procrastination_nudge, activeTask.deferCount),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.priorityHigh,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
 
                     // Active 2-Minute Countdown & Flow Controls Directly Below Title

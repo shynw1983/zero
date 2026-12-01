@@ -973,4 +973,27 @@
     <string name="cloud_synced_at">已同步 · %1$s</string>
     <string name="cloud_conflict_local_summary">本地工作区当前有 %1$d 项任务、%2$d 个文件夹。如需保留未同步改动，建议先导出本地 JSON 备份。</string>
     <string name="cloud_export_before_resolve">先导出本地 JSON 备份</string>
+    <string name="cloud_synced_realtime">实时在线 · %1$s</string>
+    <string name="anti_procrastination_nudge">已顺延 %1$d 次 · 拆出 2 分钟微步</string>
+    <string name="triage_deferred_hint">已顺延 %1$d 次 — 拆小第一步，或干脆放弃？</string>
+    <string name="runway_reality_adjusted">按历史节奏约 %1$s（%2$s）</string>
+    <string name="runway_reality_over_capacity">按历史节奏约 %1$s · 可能超出 %2$s 容量</string>
+    <string name="onboarding_guide_title">快速上手指南</string>
+    <string name="onboarding_guide_summary">NOW 与 VAULT 分工、计划与截止及示例项目</string>
+    <string name="onboarding_open_guide">快速上手指南</string>
+    <string name="onboarding_step1_title">NOW ⇄ VAULT 双态切换</string>
+    <string name="onboarding_step1_body">在整理库 VAULT 中安心建立目录树、拆解子任务和排期；准备动手时切到底部 NOW，只盯眼前这一步，不被整堆待办吓退。</string>
+    <string name="onboarding_step2_title">计划日期 vs 截止日期</string>
+    <string name="onboarding_step2_body">文件夹用来分类领域，带子任务的顶层任务就是一个项目。「计划」记录打算什么时候做，「截止」才是硬期限，互不混淆。</string>
+    <string name="onboarding_step3_title">防误触与 30 秒清仓</string>
+    <string name="onboarding_step3_body">长按 0.3 秒防误触完成，用 30 秒清仓单卡消化积压；遇到拖延大任务时，先填一个 2 分钟第一微步就能立刻动起来。</string>
+    <string name="onboarding_load_example">载入示例项目</string>
+    <string name="onboarding_example_loaded">示例项目已加入今日计划</string>
+    <string name="onboarding_start_btn">开始使用</string>
+    <string name="onboarding_step_next">下一步</string>
+    <string name="onboarding_step_prev">上一步</string>
+    <string name="onboarding_sample_project">认识 ZERO 工作流</string>
+    <string name="onboarding_sample_step1">长按 0.3 秒完成第一步体验防误触</string>
+    <string name="onboarding_sample_step2">体验 30 秒清仓或 2 分钟起步计时</string>
+    <string name="onboarding_sample_first_step">先点击开始，只专注做 2 分钟</string>
 </resources>

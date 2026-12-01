@@ -5,6 +5,8 @@ import {installTreeDrag,moveGroup} from './tree.mjs';
 import {mountAtlas} from './maps.mjs';
 import {openWorkspace,read,save,selectWorkspace,readGuest} from './store.mjs';
 import * as account from './cloud-api.mjs';
+import {cloudConfig} from './cloud-config.mjs';
+import {createRealtimeWatcher} from './cloud-realtime.mjs';
 import {accountView,inboxButton,inboxList,sharingView} from './cloud-account.mjs';
 import {changesSince,materialize,inviteToken,protectSharedRestore} from './cloud-sync.mjs';
 import {executionView,executionTaskActions,mountExecution,updateExecutionClock} from './execution.mjs';
@@ -13,7 +15,7 @@ import {atlasView,atlasGroups,atlasRoute} from './atlas-view.mjs';
 import {settingsView,settingsTitle} from './settings-view.mjs';
 import {defaultQuickPlan} from './quick-input.mjs';
 import {sidebar,vault,detail,detailDateValue,listTasks,isTaskList,weeklyView} from './views.mjs';
-import {captureDialog,groupDialog,placeDialog,filterDialog,triageDialog,focusDialog,backupPreview,batchDialog,aiDialog,draftsDialog,form,submit} from './dialogs.mjs';
+import {captureDialog,groupDialog,placeDialog,filterDialog,triageDialog,focusDialog,backupPreview,batchDialog,aiDialog,draftsDialog,onboardingDialog,form,submit} from './dialogs.mjs';
 import {webdavTest,webdavPush,webdavPull,aiExtract,aiBreakdown,aiTest,locate} from './integrations.mjs';
 const root=document.querySelector('#root'), modal=document.querySelector('#modal'), toast=document.querySelector('#toast');
 const u={page:'now',scope:null,selected:null,search:'',skipped:[],temporary:null,day:dateKey(),sort:'manual',filters:{},batch:false,chosen:new Set(),drawer:false};
@@ -67,7 +69,7 @@ function render() {
   const switchPart=(id,label,art,count,active)=>`<button type="button" data-action="nav" data-id="${id}" class="${active?'active':''}" aria-pressed="${active}">${icon(art)}<span>${esc(tr(label))}</span>${count>0?`<small>${String(count).padStart(2,'0')}</small>`:''}</button>`;
   const backlogCount=triageItems(db.tasks).length;
   root.innerHTML=`<div class="shell ${u.drawer?'open':''} ${!isNow&&selected?'withdetail':''} ${u.treeHidden?'treehidden':''}" data-mode="${isNow?'now':'vault'}" data-execution="${esc(theme)}" data-palette="${palette}" data-accent="${esc(state.prefs.accent)}">
-    ${isNow?`<main class="execution-stage">${theme==='atlas'?atlasView(state,u):executionView(state,u)}</main>`:
+    ${isNow?`<main class="execution-stage">${theme==='atlas'?atlasView(state,u):executionView(state,u,cfg)}</main>`:
       `<div class="vaultgrid">${sidebar(db,u,savedFilterViews(state.prefs))}${btn('drawer',tr('action_close'),{cls:'drawerback',only:true})}<main class="listpane">${vault(state,u)}</main><aside class="detailpane">${detail(db,selected,u,state.prefs.hideCompletedTasks)}</aside></div>`}
     <div data-inbox-bar ${cloudInvitations.length?'':'hidden'}>${inboxButton(cloudInvitations)}</div>
     <nav class="modebar" aria-label="${tr('web_workspace')}">${switchPart('now','mode_now','bolt',runway(db.tasks,u).queue.length,isNow)}${switchPart('all','mode_vault','vaultmode',backlogCount,!isNow)}</nav>
@@ -296,7 +298,17 @@ function group(key,id='') {
 }
 function editplace(tagId,p) {dialog('place',tr('place_edit_dialog_title'),placeDialog(tagId,p),p?.id);}
 function refreshTriage() {dialog('triage',tr('triage_title'),triageDialog(state.backup,triage,state.prefs.triageFolders));}
-let cloudStatus='',cloudTimer,cloudWork,cloudSyncedAt=null;
+let cloudStatus='',cloudTimer,cloudWork,cloudSyncedAt=null,cloudRealtimeLive=false,realtimeTimer;
+const realtimeWatcher=createRealtimeWatcher({
+  url:cloudConfig.url,
+  key:cloudConfig.key,
+  getToken:()=>account.accessToken(),
+  onStatus:live=>{cloudRealtimeLive=live;refreshAccountStatus();},
+  onSignal:()=>{
+    clearTimeout(realtimeTimer);
+    realtimeTimer=setTimeout(()=>autoSync(),250);
+  }
+});
 let cloudInvitations=[];
 function refreshInvitations(invitations) {
   if(JSON.stringify(cloudInvitations)===JSON.stringify(invitations))return;
@@ -377,7 +389,7 @@ function formatSyncClock(ts) {
 function refreshAccountStatus() {
   const status=modal.querySelector('[data-cloud-status]');
   if(!status)return;
-  status.textContent=cloudStatus==='cloud_synced'&&cloudSyncedAt ? tr('cloud_synced_at',formatSyncClock(cloudSyncedAt)) : (cloudStatus?tr(cloudStatus):'');
+  status.textContent=cloudStatus==='cloud_synced'&&cloudSyncedAt ? tr(cloudRealtimeLive?'cloud_synced_realtime':'cloud_synced_at',formatSyncClock(cloudSyncedAt)) : (cloudStatus?tr(cloudStatus):'');
   if(cloudStatus && cloudStatus!=='cloud_synced' && cloudStatus!=='cloud_nickname_updated')status.dataset.error='true';
   else delete status.dataset.error;
   const resolution=modal.querySelector('[data-cloud-resolution]');
@@ -431,7 +443,7 @@ async function showSharing(taskId,mutation,feedback='') {
   }
 }
 function showSettings(page='') {
-  if(page==='account'){dialog('settings',tr('cloud_title'),'<div class="pref-body" data-settings-page="account">'+accountView(cloudStatus,cloudInvitations,cloudSyncedAt)+'</div>',page);return;}
+  if(page==='account'){dialog('settings',tr('cloud_title'),'<div class="pref-body" data-settings-page="account">'+accountView(cloudStatus,cloudInvitations,cloudSyncedAt,cloudRealtimeLive)+'</div>',page);return;}
   dialog('settings',settingsTitle(page),settingsView(state,cfg,page),page);}
 const themeIds=['monolith','runway','atlas'];
 function themePicker() {
@@ -565,7 +577,7 @@ async function action(key,id,el) {
         for(const r of additions)if(!existing.has(JSON.stringify([r.kind,r.id])))s.backup[r.kind].push(r.after);
       });await synchronize();showSettings('account');
     });break;
-    case 'cloudLogout':try{await account.logout();}finally{location.reload();}break;
+    case 'cloudLogout':realtimeWatcher.stop();try{await account.logout();}finally{location.reload();}break;
     case 'cloudSignIn':account.setOfflineMode(false);location.reload();break;
     case 'cloudEditNickname': {
       const current=account.session()?.nickname??'';
@@ -579,6 +591,7 @@ async function action(key,id,el) {
     }
     case 'cloudDeleteAccount':
       confirmChange(tr('cloud_delete_account'),tr('cloud_delete_account_hint',account.session()?.email??''),async()=>{
+        realtimeWatcher.stop();
         await account.deleteAccount();
         location.reload();
       },'cloud_delete_account');
@@ -813,6 +826,24 @@ async function action(key,id,el) {
       break;
     }
     case 'recover':{const p=await read('recovery');if(p)preview(p);else message(tr('restore_previous_unavailable'));break;}
+    case 'openGuide':dialog('guide',tr('onboarding_guide_title'),onboardingDialog(0));break;
+    case 'guideStep':dialog('guide',tr('onboarding_guide_title'),onboardingDialog(Number(id)||0));break;
+    case 'finishGuide':await change(s=>{s.prefs.onboardingDone=true;},{paint:false});closeModal();render();break;
+    case 'loadStarter':{
+      let firstStepId='';
+      await change(s=>{
+        const today=dateKey(),rootTask=newTask(tr('onboarding_sample_project'),{plannedDate:today,estimatedMinutes:25,sortOrder:1});
+        const step1=newTask(tr('onboarding_sample_step1'),{parentTaskId:rootTask.id,plannedDate:today,firstStep:tr('onboarding_sample_first_step'),estimatedMinutes:5,sortOrder:2});
+        const step2=newTask(tr('onboarding_sample_step2'),{parentTaskId:rootTask.id,plannedDate:today,estimatedMinutes:15,sortOrder:3});
+        s.backup.tasks.push(rootTask,step1,step2);
+        s.prefs.onboardingDone=true;
+        firstStepId=step1.id;
+      },{paint:false});
+      u.executionFocus=firstStepId;
+      closeModal();render();
+      message(tr('onboarding_example_loaded'));
+      break;
+    }
     case 'importconfirm':await change(s=>{s.backup=protectSharedRestore(incoming,s.backup,s.cloud);s.timer=null;},{checkpoint:true});incoming=null;navigate('all');message(tr('web_saved'));break;
     case 'voice':dictate((el?.closest('form')??modal).querySelector('[name=title]'));break;
     case 'ai':openAI();break;
@@ -1206,8 +1237,12 @@ try {
   const loginPage=location.pathname==='/login/' || location.pathname==='/login';
   if(loginPage)history.replaceState(null,'','/'+location.search+location.hash);
   if(sessionStorage.getItem('zero-pending-invite'))showSettings('account');
-  autoSync();setInterval(autoSync,30000);window.addEventListener('online',autoSync);
-  document.addEventListener('visibilitychange',autoSync);
+  if(account.session())realtimeWatcher.start();
+  autoSync();
+  setInterval(()=>{if(!cloudRealtimeLive||Date.now()-(cloudSyncedAt??0)>=45000)autoSync();},15000);
+  window.addEventListener('online',()=>{realtimeWatcher.refresh();autoSync();});
+  window.addEventListener('offline',()=>realtimeWatcher.refresh());
+  document.addEventListener('visibilitychange',()=>{realtimeWatcher.refresh();if(!document.hidden)autoSync();});
   const share=new URLSearchParams(location.search);
   const shared=[share.get('title'),share.get('text'),share.get('url')].filter(Boolean).join(' ');
   const shortcut=share.get('shortcut');

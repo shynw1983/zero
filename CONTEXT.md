@@ -3,13 +3,13 @@
 > **给 AI 的强制指令**：
 > 1. **禁止全盘扫描项目**。先阅读本文件，仅根据下方列出的“当前涉及文件”按需读取代码。
 > 2. 忽略 `build/`、`app/build/`、`.gradle/`、`.kotlin/`、`.codex-attachments/` 等构建、缓存与附件目录。
-> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.28.0）。
+> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.29.0）。
 
 ---
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.28.0`（`versionCode = 94`）。Room 9，备份 v7。
+* **当前发布版本**：`v2.29.0`（`versionCode = 95`）。Room 9，备份 v7。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -18,7 +18,7 @@
     --no-daemon --max-workers=4 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m"
   ```
   * v2.19.0 完整构建约 14 分钟，含 Mapbox SDK、R8 和资源压缩。发布构建使用 `--no-daemon` 和 4G 堆。
-  * v2.28.0 新增 P2 Phase A 功能与回归测试（`ZeroIcsExporterTest` + Web `model.test.mjs` / `browser-smoke.cjs`）；v2.27.0 提交为 `984ef26` / `b923766`。
+  * v2.29.0 新增实时信号 + 字段级 LWW 云同步、反拖延 × 时间感校准闭环及快速上手指南（`V229FeaturesTest` + `cloud-realtime.test.mjs` + `zero_realtime_and_lww.sql`）；v2.28.0 提交为 `6d525e9`。
   * Android SDK：`/Users/wushengyin/Library/Android/sdk`。
 
 ## 2. 核心目录与关键文件（无需扫盘，直接定位）
@@ -47,6 +47,10 @@
 * **测试**：`app/src/test/java/com/zero/todo/`（含 `LocalizationCompletenessTest`、`MainViewModelStateTest`、`core/geofence/PlaceGeofenceTest.kt`）
 
 ## 3. 已完成功能（默认不要改动）
+* [x] **v2.29.0 实时同步 × 反拖延闭环 × 上手引导（双端 + Supabase SQL）**：
+  * **零成本实时云同步与字段级 LWW 自动合并**：新增 `supabase/migrations/20261202010000_realtime_signals_and_lww_merge.sql`（`public.zero_sync_signals` RLS + Realtime、`zero_private.bump` 触发信号、基于 `updatedAt` 的字段级 LWW `merge_record`）；Android（`SupabaseRealtimeClient.kt`，零第三方库）与 Web（`cloud-realtime.mjs`、`vercel.json` `wss:` CSP）实现仅前台建立 Realtime WebSocket 订阅（切换后台自动断开，降频轮询兜底），账号状态栏显示「实时在线」。
+  * **反拖延 × 时间感现实校准闭环**：`WeeklyFocusCalibration` / `rollingEstimationBias` 计算近 30 天（`>= 2` 校准任务、`>= 15m` 实际用时、`|bias| >= 15%`）时间偏差倍率，在 Runway 容量栏实时显示修正后的现实总用时与超预算预警；当任务顺延 `deferCount >= 3` 时，在 Monolith / Runway 执行卡与 30 秒清仓卡显示温和微步提示并直达 AI 拆解或第一微步编辑。
+  * **快速上手指南与设置入口一致性打磨**：双端新增无阻塞 3 步交互指南（`OnboardingGuideDialog.kt` / `onboardingDialog`，支持一键加载今日示例项目），空态与设置总览均提供入口；Android 外观页补齐执行主题（Monolith / Runway / ATLAS）切换器，交互总览对齐每日能量预算显示。
 * [x] **v2.28.0 P2 Phase A 日历效率、快捷入口与同步安全（双端同步上线）**：
   * **日历时间块微调 + `.ics` 导出 + 系统日历写入**：Android 日历日视图支持时间块 `-30m`/`+30m` 快速位移，Web 日历日视图支持时间块拖拽换时段与 `-30m`/`+30m` 微调按钮；双端设置页新增 RFC 5545 标准 `.ics` 导出（`ZeroIcsExporter` / `exportIcs`），Android 任务详情 `···` 菜单新增「添加到系统日历」（`ACTION_INSERT`）。
   * **系统快捷方式与 Android 磁贴**：Android 新增控制中心快捷设置磁贴（`QuickCaptureTileService`）及桌面长按 3 项静态快捷方式（`shortcuts.xml`：快速录入、立即执行 NOW、30 秒清仓），适配全部 4 个动态图标入口；Web PWA 清单新增 `shortcuts` 与 `/?shortcut=capture|now|triage` 启动直达。

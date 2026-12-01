@@ -65,6 +65,18 @@ class CloudAccountRepository internal constructor(
     val sharedTaskIds = _sharedTaskIds.asStateFlow()
     private val _lastSyncedAt = MutableStateFlow<Long?>(null)
     val lastSyncedAt = _lastSyncedAt.asStateFlow()
+    private val _realtimeConnected = MutableStateFlow(false)
+    val realtimeConnected = _realtimeConnected.asStateFlow()
+
+    fun setRealtimeConnected(connected: Boolean) {
+        _realtimeConnected.value = connected
+    }
+
+    suspend fun realtimeAccessToken(): String? = runCatching {
+        serialized {
+            if (dao.registeredAccount() == null) null else auth().getString("access")
+        }
+    }.getOrNull()
 
     suspend fun localWorkspaceCounts(): Pair<Int, Int> = withContext(Dispatchers.IO) {
         val tasksCount = db.taskDao().getAllTasksSnapshot().count { !it.isDeleted }
@@ -305,6 +317,7 @@ class CloudAccountRepository internal constructor(
         _invitations.value = emptyList()
         _sharedTaskIds.value = emptySet()
         _lastSyncedAt.value = null
+        _realtimeConnected.value = false
         _identity.value = AccountIdentity(loaded = true)
         _workspaceChanges.value++
         com.zero.todo.widget.ZeroWidgetUpdater.refreshIdentity(context)
@@ -323,6 +336,7 @@ class CloudAccountRepository internal constructor(
             _invitations.value = emptyList()
             _sharedTaskIds.value = emptySet()
             _lastSyncedAt.value = null
+            _realtimeConnected.value = false
             _identity.value = AccountIdentity(loaded = true)
             _workspaceChanges.value++
             com.zero.todo.widget.ZeroWidgetUpdater.refreshIdentity(context)

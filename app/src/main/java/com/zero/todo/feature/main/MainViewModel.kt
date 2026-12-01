@@ -183,6 +183,7 @@ data class MainUiState(
     val webDavStatus: WebDavUiStatus? = null,
     val isMediumTreeExpanded: Boolean = true,
     val isSettingsOpen: Boolean = false,
+    val onboardingCompleted: Boolean = false,
     val backupStatus: BackupUiStatus? = null,
     val focusState: FocusUiState = FocusUiState(),
     val quickInputFocusRequestTick: Long = 0L
@@ -794,6 +795,7 @@ class MainViewModel @Inject constructor(
             webDavStatus = searchTrash.webDavStatus,
             isMediumTreeExpanded = ui.isMediumTreeExpanded,
             isSettingsOpen = ui.isSettingsOpen,
+            onboardingCompleted = ui.preferences.onboardingCompleted,
             backupStatus = ui.backupStatus,
             focusState = ui.focusState,
             quickInputFocusRequestTick = ui.quickInputFocusRequestTick
@@ -807,6 +809,7 @@ class MainViewModel @Inject constructor(
     private fun initialUiStateFromPreferences(prefs: UserPreferences): MainUiState = MainUiState(
         workspaceMode = prefs.workspaceMode,
         hideCompletedTasks = prefs.hideCompletedTasks,
+        onboardingCompleted = prefs.onboardingCompleted,
         executeTheme = prefs.executeTheme,
         atlasMapSettings = prefs.atlasMapSettings,
         dailyCapacityMinutes = prefs.dailyCapacityMinutes,
@@ -844,6 +847,11 @@ class MainViewModel @Inject constructor(
             focusState.isActive &&
             focusedTask != null &&
             focusState.task?.id == focusedTask.id
+        val rollingBias = com.zero.todo.feature.tasklist.computeRollingEstimationBias(
+            allTasks = allActiveTasks,
+            allSessions = allFocusSessions,
+            nowMillis = scheduleNowMillis
+        )
         return ExecuteUiState(
             executeTheme = executeTheme,
             atlasMapSettings = atlasMapSettings,
@@ -875,7 +883,10 @@ class MainViewModel @Inject constructor(
             isDarkTheme = isDarkTheme,
             allActiveTasks = allActiveTasks,
             tagsWithCounts = tagsWithCounts,
-            tagPathById = tagPathById
+            tagPathById = tagPathById,
+            estimationBiasPercent = rollingBias?.biasPercent,
+            estimationMultiplier = rollingBias?.multiplier,
+            onboardingCompleted = onboardingCompleted
         )
     }
 
@@ -1029,6 +1040,42 @@ class MainViewModel @Inject constructor(
 
     fun setDailyCapacityMinutes(minutes: Int) {
         userPreferencesRepository.setDailyCapacityMinutes(minutes)
+    }
+
+    fun setOnboardingCompleted(completed: Boolean) {
+        userPreferencesRepository.setOnboardingCompleted(completed)
+    }
+
+    fun loadStarterExample(
+        projectTitle: String,
+        step1Title: String,
+        step2Title: String,
+        firstStepText: String
+    ) {
+        viewModelScope.launch {
+            val today = currentDateFlow.value
+            val root = taskRepository.createTask(
+                title = projectTitle,
+                plannedDate = today,
+                estimatedMinutes = 25
+            )
+            val step1 = taskRepository.createTask(
+                title = step1Title,
+                parentTaskId = root.id,
+                plannedDate = today,
+                firstStep = firstStepText,
+                estimatedMinutes = 5
+            )
+            taskRepository.createTask(
+                title = step2Title,
+                parentTaskId = root.id,
+                plannedDate = today,
+                estimatedMinutes = 15
+            )
+            userPreferencesRepository.setOnboardingCompleted(true)
+            focusedRunwayTaskIdFlow.value = step1.id
+            widgetRefresher.refreshAll()
+        }
     }
 
     fun setFolderPathDisplayMode(mode: FolderPathDisplayMode) {

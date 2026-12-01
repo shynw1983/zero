@@ -418,3 +418,36 @@ export function shiftPlannedTime(task, deltaMinutes) {
   if(!task || task.isDeleted || task.isCompleted || task.plannedStartMinute==null) return null;
   return Math.max(0,Math.min(23*60+45,task.plannedStartMinute+deltaMinutes));
 }
+
+export function rollingEstimationBias(db, now = Date.now(), windowDays = 30) {
+  const cutoff = now - windowDays * 86400000;
+  const secondsByTask = new Map();
+  for(const s of db.focusSessions ?? []) {
+    if(s.isDeleted || !(s.durationSeconds > 0)) continue;
+    if(s.completedAt < cutoff || s.completedAt > now) continue;
+    if(!s.taskId) continue;
+    secondsByTask.set(s.taskId, (secondsByTask.get(s.taskId) ?? 0) + s.durationSeconds);
+  }
+  let calibratedTaskCount = 0, totalEstimatedMinutes = 0, totalActualMinutes = 0;
+  for(const t of db.tasks ?? []) {
+    if(t.isDeleted) continue;
+    const est = t.estimatedMinutes;
+    if(!(est > 0)) continue;
+    const actual = Math.floor((secondsByTask.get(t.id) ?? 0) / 60);
+    if(actual <= 0) continue;
+    calibratedTaskCount++;
+    totalEstimatedMinutes += est;
+    totalActualMinutes += actual;
+  }
+  if(calibratedTaskCount < 2 || totalEstimatedMinutes <= 0 || totalActualMinutes < 15) return null;
+  const rawRatio = totalActualMinutes / totalEstimatedMinutes;
+  const biasPercent = Math.round((rawRatio - 1) * 100);
+  if(Math.abs(biasPercent) < 15) return null;
+  return {
+    calibratedTaskCount,
+    totalEstimatedMinutes,
+    totalActualMinutes,
+    biasPercent,
+    multiplier: Math.max(0.75, Math.min(2.5, rawRatio))
+  };
+}

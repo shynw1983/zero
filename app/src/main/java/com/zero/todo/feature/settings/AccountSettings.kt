@@ -81,9 +81,35 @@ fun ForegroundAccountSync(onWorkspaceChanged: () -> Unit, vm: AccountViewModel =
     val identity by vm.account.identity.collectAsStateWithLifecycle()
     LaunchedEffect(owner, identity.email, identity.nickname) {
         if (identity.nickname != null) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                vm.runAction(R.string.cloud_synced) { vm.account.sync() }
-                delay(15000)
+            val realtimeSignals = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+            val realtimeJob = launch {
+                if (BuildConfig.SUPABASE_URL.isNotEmpty() && BuildConfig.SUPABASE_PUBLISHABLE_KEY.isNotEmpty()) {
+                    val client = com.zero.todo.data.cloud.SupabaseRealtimeClient(
+                        baseUrl = BuildConfig.SUPABASE_URL,
+                        publishableKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
+                        accessTokenProvider = { vm.account.realtimeAccessToken() },
+                        onConnectionChanged = { vm.account.setRealtimeConnected(it) },
+                        onSignal = { realtimeSignals.trySend(Unit) }
+                    )
+                    client.runForever()
+                }
+            }
+            val signalSyncJob = launch {
+                for (ignored in realtimeSignals) {
+                    delay(250)
+                    vm.runAction(R.string.cloud_synced) { vm.account.sync() }
+                }
+            }
+            try {
+                while (true) {
+                    vm.runAction(R.string.cloud_synced) { vm.account.sync() }
+                    delay(if (vm.account.realtimeConnected.value) 45_000L else 15_000L)
+                }
+            } finally {
+                realtimeJob.cancel()
+                signalSyncJob.cancel()
+                realtimeSignals.close()
+                vm.account.setRealtimeConnected(false)
             }
         }
     }
@@ -103,6 +129,7 @@ fun AccountSettings(
     val account = vm.account
     val status by vm.status.collectAsStateWithLifecycle()
     val lastSyncedAt by account.lastSyncedAt.collectAsStateWithLifecycle()
+    val realtimeConnected by account.realtimeConnected.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     fun run(result: Int, block: suspend () -> Unit) {
@@ -139,7 +166,7 @@ fun AccountSettings(
                                 .atZone(java.time.ZoneId.systemDefault())
                                 .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
                         }
-                        stringResource(R.string.cloud_synced_at, stamp)
+                        stringResource(if (realtimeConnected) R.string.cloud_synced_realtime else R.string.cloud_synced_at, stamp)
                     } else {
                         stringResource(status)
                     }

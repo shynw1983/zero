@@ -32,15 +32,17 @@ function options(values,key,p,kind='') {
 }
 
 function home(p,cfg) {
+  const cap=Number(p.capacity)||240, capText=cap%60===0?`${cap/60}h`:`${Math.floor(cap/60)}h${cap%60}m`;
   const summaries={
     account:tr('cloud_summary'),
     appearance:tr('lang_'+(p.language||'system'))+' · '+tr(accentKey[p.accent]??accentKey.slate),
-    interaction:tr('settings_section_antimisclick'),
+    interaction:tr('settings_section_antimisclick')+' · '+capText,
     places:tr(providerKey[p.mapProvider]??providerKey.google),
     ai:cfg.ai?.model||tr('ai_provider_openai'),
     data:tr(cfg.dav?.url?'settings_section_webdav':'settings_section_backup')
   };
-  return Object.keys(pages).map(page=>row('settingsPage',page,settingsTitle(page),summaries[page])).join('');
+  return Object.keys(pages).map(page=>row('settingsPage',page,settingsTitle(page),summaries[page])).join('')+
+    row('openGuide','',tr('onboarding_guide_title'),tr('onboarding_guide_summary'),'bolt');
 }
 
 function appearance(p) {

@@ -35,6 +35,7 @@
 .triage-card h3 {margin:0;font-size:1.5rem;font-weight:400;line-height:1.34;letter-spacing:0;overflow-wrap:anywhere;}
 .triage-card small {font-size:.75rem;color:var(--secondary,var(--muted));}
 .triage-card small.triage-late {color:var(--urgent,#d66a6a);}
+.triage-deferred-hint {display:inline-flex;align-items:center;justify-self:start;padding:4px 10px;border-radius:999px;background:color-mix(in srgb,var(--high,#cfa052) 14%,transparent);border:.5px solid color-mix(in srgb,var(--high,#cfa052) 55%,transparent);color:var(--high,#cfa052);font-size:.75rem;line-height:1.35;}
 .triage-card p {margin:0;color:var(--secondary,var(--muted));font-size:.875rem;line-height:1.45;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;}
 .triage-tags {display:flex;gap:6px;flex-wrap:wrap;min-width:0;}
 .triage-tags span {padding:4px 8px;border-radius:6px;background:var(--elevated,var(--surface));color:var(--secondary,var(--muted));font-size:.688rem;overflow-wrap:anywhere;}

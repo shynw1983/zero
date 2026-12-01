@@ -182,6 +182,9 @@ fun SettingsOverlay(
     onPreviewPreviousBackup: () -> Unit,
     onDismiss: () -> Unit,
     onGenerateIcsExport: suspend () -> String = { "" },
+    executeTheme: com.zero.todo.domain.model.ExecuteTheme = com.zero.todo.domain.model.ExecuteTheme.MONOLITH,
+    onSetExecuteTheme: (com.zero.todo.domain.model.ExecuteTheme) -> Unit = {},
+    onOpenGuide: () -> Unit = {},
     mapSettings: AtlasMapSettings = AtlasMapSettings(),
     onSaveMapSettings: (AtlasMapSettings) -> Unit = {},
     onAccountSwitch: () -> Unit = {},
@@ -385,16 +388,28 @@ fun SettingsOverlay(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 if (page == null) {
+                    val capacityHours = if (dailyCapacityMinutes % 60 == 0) {
+                        "${dailyCapacityMinutes / 60}h"
+                    } else {
+                        "${dailyCapacityMinutes / 60}h${dailyCapacityMinutes % 60}m"
+                    }
                     val overview = listOf(
                         R.string.cloud_title to stringResource(R.string.cloud_summary),
                         R.string.settings_appearance to (stringResource(appLanguage.labelRes) + " · " + stringResource(activeAccent.labelRes)),
-                        R.string.settings_interaction to stringResource(R.string.settings_section_antimisclick),
+                        R.string.settings_interaction to (stringResource(R.string.settings_section_antimisclick) + " · " + capacityHours),
                         R.string.settings_places to stringResource(mapSettings.provider.labelRes),
                         R.string.settings_section_ai to stringResource(if (aiConfig.provider == AiProvider.GEMINI) R.string.ai_provider_gemini else R.string.ai_provider_openai),
                         R.string.settings_data to (if (webDavConfig.serverUrl.isBlank()) stringResource(R.string.settings_section_backup) else stringResource(R.string.settings_section_webdav))
                     )
                     overview.forEach { (section, summary) ->
                         BackupActionButton(Icons.Rounded.ChevronRight, stringResource(section), summary) { page = section }
+                    }
+                    BackupActionButton(
+                        Icons.Rounded.AutoAwesome,
+                        stringResource(R.string.onboarding_guide_title),
+                        stringResource(R.string.onboarding_guide_summary)
+                    ) {
+                        onOpenGuide()
                     }
                 }
                 if (page == R.string.cloud_title) AccountSettings(
@@ -482,6 +497,61 @@ fun SettingsOverlay(
                                                 onSetAccent(accentOption)
                                             },
                                             modifier = Modifier.weight(1f).fillMaxHeight()
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    SettingsSectionCard(title = stringResource(R.string.execute_theme_picker_title)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            com.zero.todo.domain.model.ExecuteTheme.entries.forEach { option ->
+                                val selected = executeTheme == option
+                                val titleRes = when (option) {
+                                    com.zero.todo.domain.model.ExecuteTheme.MONOLITH -> R.string.execute_theme_monolith_title
+                                    com.zero.todo.domain.model.ExecuteTheme.RUNWAY -> R.string.execute_theme_runway_title
+                                    com.zero.todo.domain.model.ExecuteTheme.ATLAS -> R.string.atlas_brand
+                                }
+                                val descRes = when (option) {
+                                    com.zero.todo.domain.model.ExecuteTheme.MONOLITH -> R.string.execute_theme_monolith_desc
+                                    com.zero.todo.domain.model.ExecuteTheme.RUNWAY -> R.string.execute_theme_runway_desc
+                                    com.zero.todo.domain.model.ExecuteTheme.ATLAS -> R.string.execute_theme_atlas_desc
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(ZeroSmallShape)
+                                        .background(if (selected) colors.accentSubtle else colors.background)
+                                        .hairlineBorder(
+                                            shape = ZeroSmallShape,
+                                            color = if (selected) colors.accent else colors.hairlineBorder
+                                        )
+                                        .clickable {
+                                            haptics.reorderTick()
+                                            onSetExecuteTheme(option)
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = stringResource(titleRes),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = if (selected) colors.accent else colors.textPrimary
+                                        )
+                                        Text(
+                                            text = stringResource(descRes),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.textMuted
+                                        )
+                                    }
+                                    if (selected) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = colors.accent,
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }

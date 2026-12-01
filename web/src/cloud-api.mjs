@@ -69,6 +69,9 @@ export async function rpc(name,body) {
   const s=await validSession();
   return post('/rest/v1/rpc/zero_'+name,body,s.token);
 }
+export async function accessToken() {
+  return (await validSession()).token;
+}
 export function logout() {
   const s=session();
   setOfflineMode(false);

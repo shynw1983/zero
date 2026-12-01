@@ -406,6 +406,21 @@ fun TriageDeckOverlay(
                             style = MaterialTheme.typography.labelMedium,
                             color = if (dueDate == null) colors.textSecondary else colors.priorityUrgent
                         )
+                        if (currentTask.deferCount >= 3) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(ZeroCapsuleShape)
+                                    .background(colors.priorityHigh.copy(alpha = 0.12f))
+                                    .hairlineBorder(shape = ZeroCapsuleShape, color = colors.priorityHigh.copy(alpha = 0.45f))
+                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.triage_deferred_hint, currentTask.deferCount),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.priorityHigh
+                                )
+                            }
+                        }
                         if (currentTask.description.isNotBlank()) {
                             Text(
                                 text = currentTask.description,
