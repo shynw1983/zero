@@ -76,6 +76,7 @@ class ZeroReminderReceiver : BroadcastReceiver() {
                 val modeName = intent.getStringExtra(EXTRA_FOCUS_MODE)
                 val mode = FocusMode.entries.firstOrNull { it.name == modeName } ?: FocusMode.POMODORO
                 val taskTitle = intent.getStringExtra(EXTRA_TASK_TITLE)
+                ZeroNotificationHelper.cancelOngoingFocusNotification(context)
                 ZeroNotificationHelper.showFocusCompletion(context, mode, taskTitle)
             }
 

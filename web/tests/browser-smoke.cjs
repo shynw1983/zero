@@ -189,6 +189,12 @@ async function checkEntry(browser,mobile) {
     await page.getByLabel('Nickname',{exact:true}).fill('Robin');
     await submit(page.locator('form'));
     await page.locator('.shell').waitFor();
+    const persisted = await page.evaluate(() => JSON.parse(localStorage.getItem('zero-pilot-session') ?? 'null')?.nickname);
+    assert.equal(persisted, 'Robin');
+    const reopened = await context.newPage();
+    await reopened.goto(origin + '/');
+    await reopened.locator('.shell').waitFor();
+    await reopened.close();
     await control(page,'settings').click();
     await control(page.getByRole('dialog'),'settingsPage','account').click();
     await page.getByText('Robin',{exact:true}).waitFor();
@@ -200,6 +206,12 @@ async function checkEntry(browser,mobile) {
     await submit(page.locator('form'));
     await page.locator('.shell').waitFor();
     assert.deepEqual(requests.filter(r=>r.path.endsWith('/otp')).map(r=>r.data.create_user),[true,false]);
+    await control(page,'settings').click();
+    await control(page.getByRole('dialog'),'settingsPage','account').click();
+    await control(page.getByRole('dialog'),'cloudLogout').click();
+    await page.locator('[data-entry=offline]').click();
+    await page.locator('.shell').waitFor();
+    assert.equal(await page.evaluate(()=>localStorage.getItem('zero-offline-mode')),'1');
   } finally {await context.close();}
 }
 async function scenario(browser, engine, mobile) {
@@ -239,7 +251,9 @@ async function scenario(browser, engine, mobile) {
     await control(page, 'task', id).click();
     const detail = page.locator('form[data-form=detail]:visible');
     assert.equal(await detail.locator('[name=title]').inputValue(), title);
+    assert.equal(await detail.locator('.detailbar [data-action=complete]').count(), 0);
     await control(detail, 'rowoptions', id).click();
+    assert.ok(await control(page.locator('dialog[open]'), 'complete', id).isVisible());
     await control(page.locator('dialog[open]'), 'shareTask', id).click();
     const shareDialog = page.getByRole('dialog');
     await shareDialog.getByText(title, {exact:true}).waitFor();

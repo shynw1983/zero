@@ -65,8 +65,8 @@ fun AccountEntry(vm: AccountViewModel = hiltViewModel(), workspace: @Composable 
         val restored = account.identity.value
         if (restored.email != null && restored.nickname == null) run { account.restoreProfile() }
     }
-    if (identity.loaded && identity.nickname != null) {
-        key(identity.email) { workspace() }
+    if (identity.loaded && (identity.nickname != null || identity.offline)) {
+        key(identity.email ?: "offline") { workspace() }
         return
     }
     val dark = prefs.isDarkTheme
@@ -191,6 +191,14 @@ fun AccountEntry(vm: AccountViewModel = hiltViewModel(), workspace: @Composable 
                         colors = ButtonDefaults.textButtonColors(contentColor = zc.accent),
                         onClick = { run { account.send(email, registering); code = ""; notice = R.string.cloud_sent } }
                     ) { Text(stringResource(R.string.cloud_resend)) }
+                }
+                if (!needsName && !sent) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    TextButton(
+                        enabled = !busy,
+                        modifier = Modifier.heightIn(min = 44.dp),
+                        colors = ButtonDefaults.textButtonColors(contentColor = zc.textSecondary),
+                        onClick = { run { account.enterOfflineMode() } }
+                    ) { Text(stringResource(R.string.cloud_continue_offline)) }
                 }
                 if (needsName) TextButton(
                     enabled = !busy,

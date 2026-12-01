@@ -58,7 +58,7 @@ dialog[data-view=settings] .modalstatus:not(:empty) {
 .pending-invite p {margin:4px 0 8px}
 [data-account-inbox]:empty,[data-cloud-status]:empty {display:none}
 [data-cloud-status][data-error=true] {color:var(--priority-urgent)}
-.pref-ops button.danger {color:var(--priority-urgent)}
+.pref-ops button.danger,.access-panel button.danger {color:var(--priority-urgent)}
 .access-panel [hidden] {display:none}
 
 .access-panel {display:grid;gap:10px}

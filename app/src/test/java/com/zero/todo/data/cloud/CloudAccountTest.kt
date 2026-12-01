@@ -100,4 +100,60 @@ class CloudAccountTest {
             assertEquals("cloud_auth_error", failure?.message)
         } finally { db.close() }
     }
+
+    @Test fun offlineModeNicknameUpdateLeaveSharingAndDeleteAccount() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, ZeroDatabase::class.java).build()
+        val backup = ZeroBackupManager(db, db.folderDao(), db.taskDao(), db.tagDao(), db.focusSessionDao(), context)
+        val calls = mutableListOf<Pair<String, JSONObject>>()
+        val service = CloudAccountRepository(db, backup, context, { path, args, _ ->
+            calls.add(path to args)
+            when (path) {
+                "/auth/v1/verify" -> JSONObject()
+                    .put("user", JSONObject().put("id", UUID.randomUUID().toString()).put("email", args.getString("email")))
+                    .put("access_token", "access").put("refresh_token", "refresh").put("expires_in", 3600)
+                "/rest/v1/rpc/zero_profile" -> JSONObject().put("nickname", "Mina")
+                "/rest/v1/rpc/zero_update_nickname" -> args.getString("nickname")
+                "/rest/v1/rpc/zero_leave_task_access" -> true
+                "/rest/v1/rpc/zero_delete_account" -> true
+                else -> JSONObject()
+            }
+        }, { it }, { it })
+        suspend fun saveGuestTask(title: String) {
+            val incoming = emptyWorkspace()
+            incoming.getJSONArray("tasks").put(JSONObject().put("id", "guest-1").put("title", title))
+            backup.importJson(incoming.toString())
+        }
+        suspend fun titles() = JSONObject(backup.exportJson()).getJSONArray("tasks").objects().map { it.getString("title") }
+        try {
+            saveGuestTask("Offline task")
+            service.load()
+            assertFalse(service.identity.value.offline)
+            service.enterOfflineMode()
+            assertTrue(service.identity.value.offline)
+            service.load()
+            assertTrue(service.identity.value.offline)
+            service.exitOfflineMode()
+            assertFalse(service.identity.value.offline)
+
+            service.enterOfflineMode()
+            service.verify("a@example.test", "123456")
+            assertFalse(service.identity.value.offline)
+            assertEquals("Mina", service.identity.value.nickname)
+
+            service.updateNickname("MinaUpdated")
+            assertEquals("MinaUpdated", service.identity.value.nickname)
+            assertEquals("MinaUpdated", db.cloudState().get("nickname"))
+
+            service.leaveSharing("shared-root")
+            assertTrue(calls.any { it.first == "/rest/v1/rpc/zero_leave_task_access" && it.second.getString("task_id") == "shared-root" })
+
+            service.deleteAccount()
+            assertTrue(calls.any { it.first == "/rest/v1/rpc/zero_delete_account" })
+            assertNull(service.identity.value.email)
+            assertNull(service.identity.value.nickname)
+            assertFalse(service.identity.value.offline)
+            assertEquals(listOf("Offline task"), titles())
+        } finally { db.close() }
+    }
 }

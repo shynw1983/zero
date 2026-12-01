@@ -240,7 +240,7 @@ export function detail(db,t,u,hideCompleted = true) {
   return `<form data-form="detail" data-id="${esc(t.id)}" class="detailform"><header class="detailbar">
   ${btn('closeDetail',tr('cd_back_to_list'),{art:'prev',only:true,cls:'detailback'})}
   ${btn('folderpick',folder?.name??tr('nav_inbox'),{art:'folder',id:t.id,cls:'folderchip'})}<div class="spacer"></div>
-  ${btn('execstarter',tr('detail_start_2min'),{art:'play',id:t.id,cls:'tinted'})}${btn('complete',tr(t.isCompleted?'action_completed':'action_done'),{id:t.id})}${btn('rowoptions',tr('cd_task_actions'),{art:'more',id:t.id,only:true})}</header>
+  ${btn('execstarter',tr('detail_start_2min'),{art:'play',id:t.id,cls:'tinted'})}${btn('rowoptions',tr('cd_task_actions'),{art:'more',id:t.id,only:true})}</header>
   <div class="detailbody">
   ${parent?btn('task',tr('task_parent_link',parent.title),{id:parent.id,cls:'parentlink'}):''}
   <div class="detailheading">

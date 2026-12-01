@@ -218,6 +218,7 @@ class FocusTimerController(
     ) {
         stopTicker()
         reminderScheduler.cancelFocusAlert()
+        reminderScheduler.cancelOngoingFocus()
         sessionId = UUID.randomUUID().toString()
         val duration = durationForMode(initialMode)
         _state.update { current ->
@@ -251,6 +252,7 @@ class FocusTimerController(
         }
         stopTicker()
         reminderScheduler.cancelFocusAlert()
+        reminderScheduler.cancelOngoingFocus()
         sessionId = UUID.randomUUID().toString()
         val duration = durationForMode(mode)
         _state.update { current ->
@@ -290,6 +292,7 @@ class FocusTimerController(
         syncWithWallClock()
         stopTicker()
         reminderScheduler.cancelFocusAlert()
+        reminderScheduler.cancelOngoingFocus()
         _state.update { current ->
             if (current.phase == FocusPhase.RUNNING && finishingSessionId != sessionId) {
                 current.copy(phase = FocusPhase.PAUSED)
@@ -304,6 +307,7 @@ class FocusTimerController(
         sessionId = UUID.randomUUID().toString()
         stopTicker()
         reminderScheduler.cancelFocusAlert()
+        reminderScheduler.cancelOngoingFocus()
         _state.update { current ->
             val duration = durationForMode(current.mode)
             current.copy(
@@ -324,6 +328,7 @@ class FocusTimerController(
         sessionId = UUID.randomUUID().toString()
         stopTicker()
         reminderScheduler.cancelFocusAlert()
+        reminderScheduler.cancelOngoingFocus()
         _state.update { current ->
             current.copy(
                 isActive = true,
@@ -343,6 +348,7 @@ class FocusTimerController(
         val current = _state.value
         stopTicker()
         reminderScheduler.cancelFocusAlert()
+        reminderScheduler.cancelOngoingFocus()
         if (current.mode == FocusMode.STOPWATCH && current.elapsedSeconds > 0) {
             val taskId = current.task?.id
             val elapsed = current.elapsedSeconds
@@ -372,6 +378,7 @@ class FocusTimerController(
         val current = _state.value
         stopTicker()
         reminderScheduler.cancelFocusAlert()
+        reminderScheduler.cancelOngoingFocus()
         if (current.mode == FocusMode.STOPWATCH && current.elapsedSeconds >= 10) {
             val taskId = current.task?.id
             val elapsed = current.elapsedSeconds
@@ -411,6 +418,20 @@ class FocusTimerController(
                 mode = snapshot.mode,
                 taskTitle = snapshot.task?.title,
                 triggerAtMillis = triggerAt
+            )
+            reminderScheduler.showOngoingFocus(
+                mode = snapshot.mode,
+                taskTitle = snapshot.task?.title,
+                targetOrStartMillis = triggerAt,
+                isCountDown = true
+            )
+        } else if (snapshot.mode == FocusMode.STOPWATCH) {
+            val startedAt = runAnchorWallMillis - elapsedAtAnchor.toLong() * tickIntervalMs
+            reminderScheduler.showOngoingFocus(
+                mode = snapshot.mode,
+                taskTitle = snapshot.task?.title,
+                targetOrStartMillis = startedAt,
+                isCountDown = false
             )
         }
 
@@ -453,6 +474,7 @@ class FocusTimerController(
             (snapshot.totalDurationSeconds - runStartElapsedSeconds).toLong() * tickIntervalMs
         stopTicker()
         reminderScheduler.cancelFocusAlert()
+        reminderScheduler.cancelOngoingFocus()
         scope.launch {
             try {
                 recordCountdown(snapshot, id, finishedAt)

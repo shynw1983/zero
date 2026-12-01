@@ -20,6 +20,8 @@ interface ReminderScheduler {
     fun cancelTaskReminder(taskId: String)
     fun scheduleFocusAlert(mode: FocusMode, taskTitle: String?, triggerAtMillis: Long)
     fun cancelFocusAlert()
+    fun showOngoingFocus(mode: FocusMode, taskTitle: String?, targetOrStartMillis: Long, isCountDown: Boolean) = Unit
+    fun cancelOngoingFocus() = Unit
     fun syncDailyBriefings(prefs: NotificationPreferences)
 }
 
@@ -85,10 +87,19 @@ class AlarmReminderScheduler @Inject constructor(
     }
 
     override fun cancelFocusAlert() {
+        ZeroNotificationHelper.cancelOngoingFocusNotification(context)
         val am = alarmManager ?: return
         val pending = focusPendingIntent(FocusMode.POMODORO, null)
         am.cancel(pending)
         pending.cancel()
+    }
+
+    override fun showOngoingFocus(mode: FocusMode, taskTitle: String?, targetOrStartMillis: Long, isCountDown: Boolean) {
+        ZeroNotificationHelper.showOngoingFocusNotification(context, mode, taskTitle, targetOrStartMillis, isCountDown)
+    }
+
+    override fun cancelOngoingFocus() {
+        ZeroNotificationHelper.cancelOngoingFocusNotification(context)
     }
 
     override fun syncDailyBriefings(prefs: NotificationPreferences) {

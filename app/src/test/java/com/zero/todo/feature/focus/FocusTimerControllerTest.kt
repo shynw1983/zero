@@ -3,7 +3,9 @@ package com.zero.todo.feature.focus
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.zero.todo.core.notification.ReminderScheduler
 import com.zero.todo.data.local.ZeroDatabase
+import com.zero.todo.data.preferences.NotificationPreferences
 import com.zero.todo.data.repository.FocusRepositoryImpl
 import com.zero.todo.data.repository.TaskRepositoryImpl
 import com.zero.todo.domain.model.FocusMode
@@ -175,5 +177,55 @@ class FocusTimerControllerTest {
         }
         assertEquals(0, done.remainingSeconds)
         controller.exitFocus()
+    }
+
+    @Test
+    fun `ongoing focus notification tracks start pause and completion`() = runBlocking {
+        val task = taskRepository.createTask("Deep work")
+        val events = mutableListOf<String>()
+        val fakeScheduler = object : ReminderScheduler {
+            override fun scheduleTaskReminder(taskId: String, title: String, triggerAtMillis: Long) = Unit
+            override fun cancelTaskReminder(taskId: String) = Unit
+            override fun scheduleFocusAlert(mode: FocusMode, taskTitle: String?, triggerAtMillis: Long) {
+                events.add("alert:${mode.name}")
+            }
+            override fun cancelFocusAlert() {
+                events.add("cancelAlert")
+            }
+            override fun showOngoingFocus(mode: FocusMode, taskTitle: String?, targetOrStartMillis: Long, isCountDown: Boolean) {
+                events.add("ongoing:${mode.name}:$isCountDown")
+            }
+            override fun cancelOngoingFocus() {
+                events.add("cancelOngoing")
+            }
+            override fun syncDailyBriefings(prefs: NotificationPreferences) = Unit
+        }
+        var now = 1_000_000L
+        val controller = FocusTimerController(
+            scope = this,
+            focusRepository = focusRepository,
+            reminderScheduler = fakeScheduler,
+            twoMinSeconds = 2,
+            pomodoroSeconds = 5,
+            tickIntervalMs = 1_000L,
+            wallClockMillis = { now }
+        )
+        controller.openFocus(task, FocusMode.TWO_MIN_STARTER, autoStart = true)
+        assertTrue(events.contains("ongoing:TWO_MIN_STARTER:true"))
+        controller.pause()
+        assertTrue(events.contains("cancelOngoing"))
+        events.clear()
+        controller.startOrResume()
+        assertTrue(events.contains("ongoing:TWO_MIN_STARTER:true"))
+        now += 3_000L
+        controller.syncWithWallClock()
+        withTimeout(5_000L) { controller.state.first { it.phase == FocusPhase.TWO_MIN_FINISHED_PROMPT } }
+        assertTrue(events.contains("cancelOngoing"))
+        controller.selectMode(FocusMode.STOPWATCH)
+        events.clear()
+        controller.startOrResume()
+        assertTrue(events.contains("ongoing:STOPWATCH:false"))
+        controller.exitFocus()
+        assertTrue(events.contains("cancelOngoing"))
     }
 }

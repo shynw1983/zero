@@ -69,6 +69,7 @@ internal fun accountError(error: Exception): Int = when (error.message) {
     "cloud_rate_limit" -> R.string.cloud_rate_limit
     "cloud_conflict" -> R.string.cloud_conflict
     "cloud_retry" -> R.string.cloud_retry
+    "cloud_upgrade_required" -> R.string.cloud_upgrade_required
     else -> R.string.cloud_service_error
 }
 
@@ -106,6 +107,9 @@ fun AccountSettings(beforeSwitch: () -> Unit, vm: AccountViewModel = hiltViewMod
     }
     val identity by account.identity.collectAsStateWithLifecycle()
     var confirm by remember { mutableIntStateOf(0) }
+    var editingNickname by rememberSaveable { mutableStateOf(false) }
+    var nicknameDraft by rememberSaveable(identity.nickname) { mutableStateOf(identity.nickname.orEmpty()) }
+    var nicknameError by remember { mutableIntStateOf(0) }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (identity.email != null) {
             Column(
@@ -117,7 +121,7 @@ fun AccountSettings(beforeSwitch: () -> Unit, vm: AccountViewModel = hiltViewMod
                 Text(identity.email.orEmpty(), style = MaterialTheme.typography.bodySmall, color = zc.textSecondary)
                 InvitationInbox(vm)
                 if (status != 0) {
-                    val isError = status != R.string.cloud_synced
+                    val isError = status != R.string.cloud_synced && status != R.string.cloud_nickname_updated
                     Text(
                         stringResource(status),
                         style = MaterialTheme.typography.bodySmall,
@@ -147,6 +151,17 @@ fun AccountSettings(beforeSwitch: () -> Unit, vm: AccountViewModel = hiltViewMod
                     ) { confirm = R.string.cloud_resolve }
                 }
                 AccountActionRow(
+                    label = stringResource(R.string.cloud_edit_nickname),
+                    enabled = !busy,
+                    background = zc.background,
+                    borderColor = zc.hairlineBorder,
+                    textColor = zc.textPrimary
+                ) {
+                    nicknameDraft = identity.nickname.orEmpty()
+                    nicknameError = 0
+                    editingNickname = true
+                }
+                AccountActionRow(
                     label = stringResource(R.string.cloud_copy_guest),
                     enabled = !busy,
                     background = zc.background,
@@ -160,20 +175,124 @@ fun AccountSettings(beforeSwitch: () -> Unit, vm: AccountViewModel = hiltViewMod
                     borderColor = zc.hairlineBorder,
                     textColor = zc.priorityUrgent
                 ) { vm.signOut(beforeSwitch) }
+                AccountActionRow(
+                    label = stringResource(R.string.cloud_delete_account),
+                    enabled = !busy,
+                    background = zc.background,
+                    borderColor = zc.priorityUrgent,
+                    textColor = zc.priorityUrgent
+                ) { confirm = R.string.cloud_delete_account }
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth().clip(ZeroCardShape).background(zc.surface)
+                    .hairlineBorder(shape = ZeroCardShape).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(stringResource(R.string.cloud_offline_mode_title), style = MaterialTheme.typography.titleMedium, color = zc.textPrimary)
+                Text(stringResource(R.string.cloud_offline_mode_hint), style = MaterialTheme.typography.bodySmall, color = zc.textSecondary)
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth().clip(ZeroCardShape).background(zc.surface)
+                    .hairlineBorder(shape = ZeroCardShape).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AccountActionRow(
+                    label = stringResource(R.string.cloud_login),
+                    enabled = !busy,
+                    background = zc.accentSubtle,
+                    borderColor = zc.accent,
+                    textColor = zc.accent
+                ) { run(0) { beforeSwitch(); account.exitOfflineMode() } }
             }
         }
     }
+    if (editingNickname) {
+        val trimmed = nicknameDraft.trim()
+        val valid = trimmed.codePointCount(0, trimmed.length) in 1..32 && trimmed.none { it == '@' || it.isISOControl() }
+        AlertDialog(
+            onDismissRequest = { if (!busy) editingNickname = false },
+            title = { Text(stringResource(R.string.cloud_edit_nickname)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.cloud_name_hint), style = MaterialTheme.typography.bodySmall, color = zc.textSecondary)
+                    OutlinedTextField(
+                        value = nicknameDraft,
+                        onValueChange = { nicknameDraft = it; nicknameError = 0 },
+                        label = { Text(stringResource(R.string.cloud_nickname)) },
+                        singleLine = true,
+                        enabled = !busy,
+                        shape = ZeroSmallShape,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (nicknameError != 0) {
+                        Text(stringResource(nicknameError), style = MaterialTheme.typography.bodySmall, color = zc.priorityUrgent)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !busy,
+                    onClick = {
+                        if (!valid) {
+                            nicknameError = R.string.cloud_nickname_invalid
+                            return@TextButton
+                        }
+                        if (busy) return@TextButton
+                        busy = true
+                        nicknameError = 0
+                        scope.launch {
+                            try {
+                                account.updateNickname(trimmed)
+                                vm.status.value = R.string.cloud_nickname_updated
+                                editingNickname = false
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (failure: Exception) {
+                                nicknameError = accountError(failure)
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    }
+                ) { Text(stringResource(R.string.action_apply), color = zc.accent) }
+            },
+            dismissButton = {
+                TextButton(enabled = !busy, onClick = { editingNickname = false }) {
+                    Text(stringResource(R.string.action_cancel), color = zc.textSecondary)
+                }
+            }
+        )
+    }
     if (confirm != 0) {
         val reset = confirm == R.string.cloud_resolve
+        val deleting = confirm == R.string.cloud_delete_account
         AlertDialog(
             onDismissRequest = { confirm = 0 },
             title = { Text(stringResource(confirm)) },
-            text = { Text(stringResource(if (reset) R.string.cloud_resolve_hint else R.string.cloud_copy_hint)) },
+            text = {
+                Text(
+                    when {
+                        deleting -> stringResource(R.string.cloud_delete_account_hint, identity.email.orEmpty())
+                        reset -> stringResource(R.string.cloud_resolve_hint)
+                        else -> stringResource(R.string.cloud_copy_hint)
+                    }
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     confirm = 0
-                    run(R.string.cloud_synced) { if (reset) account.sync(true) else account.copyGuest() }
-                }) { Text(stringResource(R.string.action_apply), color = if (reset) zc.priorityUrgent else zc.accent) }
+                    when {
+                        deleting -> run(0) { beforeSwitch(); account.deleteAccount() }
+                        reset -> run(R.string.cloud_synced) { account.sync(true) }
+                        else -> run(R.string.cloud_synced) { account.copyGuest() }
+                    }
+                }) {
+                    Text(
+                        stringResource(if (deleting) R.string.cloud_delete_account else R.string.action_apply),
+                        color = if (reset || deleting) zc.priorityUrgent else zc.accent
+                    )
+                }
             },
             dismissButton = {
                 TextButton(onClick = { confirm = 0 }) { Text(stringResource(R.string.action_cancel), color = zc.textSecondary) }

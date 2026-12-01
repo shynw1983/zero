@@ -448,32 +448,6 @@ fun TaskDetailPane(
                     )
                 }
 
-                Box(
-                    modifier = Modifier
-                        .height(40.dp)
-                        .clip(ZeroSmallShape)
-                        .background(if (task.isCompleted) colors.accentSubtle else colors.surface)
-                        .hairlineBorder(
-                            shape = ZeroSmallShape,
-                            color = if (task.isCompleted) colors.accent else colors.hairlineBorder
-                        )
-                        .clickable {
-                            haptics.taskComplete()
-                            onToggleComplete(task)
-                        }
-                        .padding(horizontal = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = stringResource(
-                            if (task.isCompleted) R.string.action_completed else R.string.action_done
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (task.isCompleted) colors.accent else colors.textPrimary,
-                        maxLines = 1
-                    )
-                }
-
                 Box {
                     IconButton(onClick = { showTaskActions = true }, modifier = Modifier.size(ZeroDimens.ToolbarControl)) {
                         Icon(
@@ -485,6 +459,16 @@ fun TaskDetailPane(
                     }
                     DropdownMenu(expanded = showTaskActions, onDismissRequest = { showTaskActions = false }) {
                         if (!task.isDeleted) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(stringResource(if (task.isCompleted) R.string.cd_reopen_task else R.string.cd_complete_task))
+                                },
+                                onClick = {
+                                    showTaskActions = false
+                                    haptics.taskComplete()
+                                    onToggleComplete(task)
+                                }
+                            )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.cloud_share_task)) },
                                 onClick = { showTaskActions = false; sharingTitle = R.string.cloud_share_task }

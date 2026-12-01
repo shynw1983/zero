@@ -25,14 +25,16 @@ object ZeroNotificationHelper {
 
     const val CHANNEL_TASK_REMINDERS = "zero_task_reminders"
     const val CHANNEL_FOCUS_ALERTS = "zero_focus_alerts"
+    const val CHANNEL_FOCUS_ONGOING = "zero_focus_ongoing"
     const val CHANNEL_DAILY_BRIEFING = "zero_daily_briefing"
     const val CHANNEL_PLACE_REMINDERS = "zero_place_reminders"
 
     private const val FOCUS_NOTIFICATION_ID = 900_001
+    private const val FOCUS_ONGOING_NOTIFICATION_ID = 900_002
     private const val MORNING_BRIEFING_NOTIFICATION_ID = 900_101
     private const val EVENING_REVIEW_NOTIFICATION_ID = 900_102
     private const val TEST_NOTIFICATION_ID = 900_999
-    private const val ACCENT_ARGB = 0xFFFF4D00.toInt()
+    private const val ACCENT_ARGB = 0xFF476996.toInt()
 
     fun ensureChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -54,6 +56,15 @@ object ZeroNotificationHelper {
             description = loc.getString(R.string.notif_channel_focus_desc)
             enableVibration(true)
         }
+        val focusOngoingChannel = NotificationChannel(
+            CHANNEL_FOCUS_ONGOING,
+            loc.getString(R.string.notif_channel_focus_ongoing),
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = loc.getString(R.string.notif_channel_focus_ongoing_desc)
+            enableVibration(false)
+            setSound(null, null)
+        }
         val briefingChannel = NotificationChannel(
             CHANNEL_DAILY_BRIEFING,
             loc.getString(R.string.notif_channel_briefing),
@@ -72,6 +83,7 @@ object ZeroNotificationHelper {
         }
         manager.createNotificationChannel(reminderChannel)
         manager.createNotificationChannel(focusChannel)
+        manager.createNotificationChannel(focusOngoingChannel)
         manager.createNotificationChannel(briefingChannel)
         manager.createNotificationChannel(placeChannel)
     }
@@ -198,7 +210,69 @@ object ZeroNotificationHelper {
         }
     }
 
+    fun showOngoingFocusNotification(
+        context: Context,
+        mode: FocusMode,
+        taskTitle: String?,
+        targetOrStartMillis: Long,
+        isCountDown: Boolean
+    ) {
+        ensureChannels(context)
+        if (!canPostNotifications(context)) return
+
+        val loc = localizedWidgetContext(context)
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val openPending = PendingIntent.getActivity(
+            context,
+            FOCUS_ONGOING_NOTIFICATION_ID,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val title = when (mode) {
+            FocusMode.TWO_MIN_STARTER -> loc.getString(
+                R.string.notif_focus_running_countdown,
+                loc.getString(R.string.focus_tab_two_min)
+            )
+            FocusMode.POMODORO -> loc.getString(
+                R.string.notif_focus_running_countdown,
+                loc.getString(R.string.focus_tab_pomodoro)
+            )
+            FocusMode.STOPWATCH -> loc.getString(R.string.notif_focus_running_stopwatch)
+        }
+        val body = taskTitle?.takeIf { it.isNotBlank() } ?: loc.getString(R.string.focus_status_running)
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_FOCUS_ONGOING)
+            .setSmallIcon(R.drawable.ic_stat_zero)
+            .setColor(ACCENT_ARGB)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setUsesChronometer(true)
+            .setChronometerCountDown(isCountDown)
+            .setWhen(targetOrStartMillis)
+            .setShowWhen(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setContentIntent(openPending)
+            .build()
+
+        runCatching {
+            NotificationManagerCompat.from(context).notify(FOCUS_ONGOING_NOTIFICATION_ID, notification)
+        }
+    }
+
+    fun cancelOngoingFocusNotification(context: Context) {
+        cancelNotification(context, FOCUS_ONGOING_NOTIFICATION_ID)
+    }
+
     fun showFocusCompletion(context: Context, mode: FocusMode, taskTitle: String?) {
+        cancelOngoingFocusNotification(context)
         ensureChannels(context)
         if (!canPostNotifications(context)) return
 

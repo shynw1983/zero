@@ -1,4 +1,4 @@
-import {configured,session,sendCode,verifyCode,loadNickname,logout} from './cloud-api.mjs';
+import {configured,session,isOfflineMode,setOfflineMode,sendCode,verifyCode,loadNickname,logout} from './cloud-api.mjs';
 import {esc,formLabel,input,language,tr} from './ui.mjs';
 
 language('system');
@@ -24,6 +24,7 @@ function render() {
     '<p class="entry-notice" role="status" data-kind="'+esc(noticeKind)+'">'+esc(notice?tr(notice):'')+'</p><button class="entry-submit" type="submit">'+
     esc(tr(edit?'cloud_send':'cloud_continue'))+'</button></form>'+
     (sent&&!profile?'<div class="entry-actions">'+button('edit','cloud_change_email')+button('resend','cloud_resend')+'</div>':'')+
+    (edit?'<div class="entry-actions">'+button('offline','cloud_continue_offline')+'</div>':'')+
     (profile?'<div class="entry-actions">'+button('logout','cloud_logout')+'</div>':'')+'</section></main>';
   if(!configured)feedback('cloud_unconfigured','error');
 }
@@ -58,6 +59,7 @@ function click(e) {
   if(action==='login'||action==='register'){register=action==='register';render();}
   if(action==='edit'){sent=false;render();}
   if(action==='resend')act(async()=>{await sendCode(email,register);feedback('cloud_sent','info');});
+  if(action==='offline')act(async()=>{setOfflineMode(true);await openWorkspace();});
   if(action==='logout')act(async()=>{try{await logout();}finally{register=false;sent=false;nickname='';render();}});
 }
 async function openWorkspace() {
@@ -83,7 +85,7 @@ function submit(e) {
     await openWorkspace();
   });
 }
-if(session()?.nickname)await openWorkspace();
+if(session()?.nickname || isOfflineMode())await openWorkspace();
 else {
   root.addEventListener('click',click);
   root.addEventListener('submit',submit);

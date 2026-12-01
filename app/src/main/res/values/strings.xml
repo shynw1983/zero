@@ -926,4 +926,20 @@
     <string name="cloud_load_sharing_error">Could not load sharing details. Check your connection and try again.</string>
     <string name="cloud_refresh_access">Refresh access</string>
     <string name="task_shared">Shared task</string>
+    <string name="notif_channel_focus_ongoing">Ongoing focus timer</string>
+    <string name="notif_channel_focus_ongoing_desc">Shows remaining or elapsed time while a focus session runs in the background.</string>
+    <string name="notif_focus_running_countdown">Focusing · %1$s</string>
+    <string name="notif_focus_running_stopwatch">Momentum stopwatch running</string>
+    <string name="cloud_continue_offline">Use offline on this device</string>
+    <string name="cloud_offline_mode_title">Offline local workspace</string>
+    <string name="cloud_offline_mode_hint">Your tasks stay on this device. Sign in anytime to sync across devices or share projects.</string>
+    <string name="cloud_offline_share_hint">Sign in under Settings → Account &amp; sync to share tasks or manage collaboration.</string>
+    <string name="cloud_edit_nickname">Edit nickname</string>
+    <string name="cloud_nickname_updated">Nickname updated.</string>
+    <string name="cloud_leave_sharing">Leave shared project</string>
+    <string name="cloud_leave_prompt">Leave “%1$s”? You will lose access to this shared branch on your devices unless invited again.</string>
+    <string name="cloud_left_sharing">Left shared project.</string>
+    <string name="cloud_delete_account">Delete account</string>
+    <string name="cloud_delete_account_hint">Permanently delete %1$s and all synced cloud data, shared projects, and invitations? Local guest tasks on this device are kept. This cannot be undone.</string>
+    <string name="cloud_upgrade_required">Server migration required. Update the Supabase project before using this action.</string>
 </resources>

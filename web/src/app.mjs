@@ -350,7 +350,7 @@ function refreshAccountStatus() {
   const status=modal.querySelector('[data-cloud-status]');
   if(!status)return;
   status.textContent=tr(cloudStatus);
-  if(cloudStatus && cloudStatus!=='cloud_synced')status.dataset.error='true';
+  if(cloudStatus && cloudStatus!=='cloud_synced' && cloudStatus!=='cloud_nickname_updated')status.dataset.error='true';
   else delete status.dataset.error;
   const resolution=modal.querySelector('[data-cloud-resolution]');
   if(resolution)resolution.hidden=!['cloud_conflict','cloud_scope_error'].includes(cloudStatus);
@@ -377,6 +377,10 @@ async function showSharing(taskId,mutation,feedback='') {
   if(!task || task.isDeleted)return;
   sharingAccess=null;
   const heading=tr(sharingOrigin===taskId?sharingHeading:'cloud_manage');
+  if(!account.session()){
+    dialog('manageSharing',heading,'<p class="pref-hint">'+esc(tr('cloud_offline_share_hint'))+'</p>'+btn('cloudSignIn',tr('cloud_login'),{cls:'tinted'}),taskId);
+    return;
+  }
   dialog('manageSharing',heading,'<p aria-busy="true">'+esc(task.title)+'</p>',taskId);
   const screen=epoch;
   try {
@@ -524,6 +528,33 @@ async function action(key,id,el) {
       });await synchronize();showSettings('account');
     });break;
     case 'cloudLogout':try{await account.logout();}finally{location.reload();}break;
+    case 'cloudSignIn':account.setOfflineMode(false);location.reload();break;
+    case 'cloudEditNickname': {
+      const current=account.session()?.nickname??'';
+      dialog('editNickname',tr('cloud_edit_nickname'),
+        '<form class="pref-form" data-form="cloudNickname"><p class="pref-hint">'+esc(tr('cloud_name_hint'))+'</p>'+
+        formLabel(tr('cloud_nickname'),input('nickname',current,'text','required maxlength="32" autocomplete="nickname"'))+
+        '<div class="wrap"><button type="submit" class="primary">'+esc(tr('action_apply'))+'</button>'+btn('close',tr('action_cancel'))+'</div></form>');
+      cancelConfirmation=()=>showSettings('account');
+      modal.querySelector('[name=nickname]')?.focus();
+      break;
+    }
+    case 'cloudDeleteAccount':
+      confirmChange(tr('cloud_delete_account'),tr('cloud_delete_account_hint',account.session()?.email??''),async()=>{
+        await account.deleteAccount();
+        location.reload();
+      },'cloud_delete_account');
+      cancelConfirmation=()=>showSettings('account');
+      break;
+    case 'leaveSharing':
+      confirmChange(tr('cloud_leave_sharing'),tr('cloud_leave_prompt',bracketState(id)?.title??''),async()=>{
+        await account.leaveTaskAccess(id);
+        await synchronize();
+        closeModal();
+        message(tr('cloud_left_sharing'));
+      },'cloud_leave_sharing');
+      cancelConfirmation=()=>showSharing(id);
+      break;
     case 'settings':showSettings();break;
     case 'settingsPage':showSettings(id);break;
     case 'preference':await applySettingsPreference(...splitGroup(id));break;
@@ -588,9 +619,10 @@ async function action(key,id,el) {
         closeModal();render();
       } finally {el.disabled=false;}
       break;}
-    case 'rowoptions':dialog('rowoptions',bracketState(id).title,menu([
+    case 'rowoptions':{const t=bracketState(id);dialog('rowoptions',t.title,menu([
+      ...(t.isDeleted?[]:[['complete',t.isCompleted?'cd_reopen_task':'cd_complete_task',id,'check']]),
       ['shareTask','cloud_share_task',id],['manageSharing','cloud_manage',id],['task','cd_open_task_detail',id,'all'],['donow','plan_start_now',id,'play'],['plantoday','plan_do_today',id,'today'],
-      ['orderrow','web_move_up',id+':-1','up'],['orderrow','web_move_down',id+':1','down'],['delete','cd_delete_task',id,'trash']]));break;
+      ['orderrow','web_move_up',id+':-1','up'],['orderrow','web_move_down',id+':1','down'],['delete','cd_delete_task',id,'trash']]));break;}
     case 'orderrow':{const cut=id.lastIndexOf(':'),tid=id.slice(0,cut),step=Number(id.slice(cut+1));
       await change(s=>{const t=s.backup.tasks.find(t=>t.id===tid);
         const peers=s.backup.tasks.filter(r=>!r.isDeleted&&r.folderId===t.folderId&&r.parentTaskId===t.parentTaskId).sort((a,b)=>(a.sortOrder??0)-(b.sortOrder??0));
@@ -745,6 +777,14 @@ async function submitForm(f,op) {
       break;
     }
     case 'cloudJoin':await account.rpc('join',{invitation:inviteToken(data.invite)});sessionStorage.removeItem('zero-pending-invite');await synchronize();navigate('all');message(tr('cloud_joined'));break;
+    case 'cloudNickname': {
+      const chosen=(data.nickname??'').trim();
+      if(!chosen||[...chosen].length>32||/[@\x00-\x1f\x7f]/.test(chosen))throw Error('cloud_nickname_invalid');
+      await account.updateNickname(chosen);
+      cloudStatus='cloud_nickname_updated';
+      showSettings('account');
+      break;
+    }
     case 'quick':if(data.title.trim()){
       await change(s=>createCaptured(s.backup,{title:data.title,plannedDate:u.quickPlan??defaultQuickPlan(u),folderId:u.page==='folder'?u.scope:null},null),{paint:false});
       u.quickText='';delete u.quickPlan;render();if(state.prefs.continuous)root.querySelector('form[data-form=quick] [name=title]')?.focus();message(tr('web_saved'));

@@ -926,4 +926,20 @@
     <string name="cloud_load_sharing_error">共有情報を取得できません。接続を確認して再試行してください。</string>
     <string name="cloud_refresh_access">共有情報を更新</string>
     <string name="task_shared">共有中のタスク</string>
+    <string name="notif_channel_focus_ongoing">進行中のフォーカス</string>
+    <string name="notif_channel_focus_ongoing_desc">フォーカス中の残り時間や経過時間を通知バーに表示します。</string>
+    <string name="notif_focus_running_countdown">フォーカス中 · %1$s</string>
+    <string name="notif_focus_running_stopwatch">ストップウォッチ計測中</string>
+    <string name="cloud_continue_offline">ログインせずローカルで使う</string>
+    <string name="cloud_offline_mode_title">オフライン・ローカル作業領域</string>
+    <string name="cloud_offline_mode_hint">データはこの端末にのみ保存されます。設定からいつでもログインして同期や共有を始められます。</string>
+    <string name="cloud_offline_share_hint">タスクの共有や管理には「設定 → アカウントと同期」からログインしてください。</string>
+    <string name="cloud_edit_nickname">ニックネームを変更</string>
+    <string name="cloud_nickname_updated">ニックネームを更新しました。</string>
+    <string name="cloud_leave_sharing">共有から退出</string>
+    <string name="cloud_leave_prompt">「%1$s」の共有から退出しますか？再度招待されるまでこのブランチにはアクセスできなくなります。</string>
+    <string name="cloud_left_sharing">共有から退出しました。</string>
+    <string name="cloud_delete_account">アカウントを削除</string>
+    <string name="cloud_delete_account_hint">%1$s とクラウド上のすべてのデータ・共有プロジェクト・招待を完全に削除しますか？端末内のゲストデータは保持されます。この操作は取り消せません。</string>
+    <string name="cloud_upgrade_required">サーバーの更新が必要です。Supabase プロジェクトに最新マイグレーションを適用してから再試行してください。</string>
 </resources>

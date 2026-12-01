@@ -32,21 +32,22 @@ internal object CloudTransport {
             val status = connection.responseCode
             if (status !in 200..299) {
                 val reason = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                val code = runCatching { JSONObject(reason).optString("message") }.getOrDefault("")
-                error(when (code) {
-                    "zero_nickname_invalid" -> "cloud_nickname_invalid"
-                    "zero_nickname_taken" -> "cloud_nickname_taken"
-                    "zero_conflict" -> "cloud_conflict"
-                    "zero_scope" -> "cloud_scope_error"
-                    "zero_access" -> "cloud_access"
-                    "zero_profile_required" -> "cloud_auth_error"
-                    "zero_invitation" -> "cloud_invite_invalid"
-                    "zero_recipient" -> "cloud_recipient_error"
-                    else -> when {
-                        status == 429 -> "cloud_rate_limit"
-                        path.startsWith("/auth/") -> "cloud_auth_error"
-                        else -> "cloud_service_error"
-                    }
+                val jsonError = runCatching { JSONObject(reason) }.getOrNull()
+                val code = jsonError?.optString("message").orEmpty()
+                val pgCode = jsonError?.optString("code").orEmpty()
+                error(when {
+                    code == "zero_nickname_invalid" -> "cloud_nickname_invalid"
+                    code == "zero_nickname_taken" -> "cloud_nickname_taken"
+                    code == "zero_conflict" -> "cloud_conflict"
+                    code == "zero_scope" -> "cloud_scope_error"
+                    code == "zero_access" -> "cloud_access"
+                    code == "zero_profile_required" -> "cloud_auth_error"
+                    code == "zero_invitation" -> "cloud_invite_invalid"
+                    code == "zero_recipient" -> "cloud_recipient_error"
+                    code == "zero_rate_limit" || status == 429 -> "cloud_rate_limit"
+                    pgCode == "PGRST202" -> "cloud_upgrade_required"
+                    path.startsWith("/auth/") -> "cloud_auth_error"
+                    else -> "cloud_service_error"
                 })
             }
             val text = connection.inputStream.bufferedReader().use { it.readText() }

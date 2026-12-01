@@ -18,16 +18,23 @@ export function inboxList(invitations) {
 export function accountView(status,invitations) {
   if(!configured)return '<p>'+esc(tr('cloud_unconfigured'))+'</p>';
   const s=session();
-  const isError=status && status!=='cloud_synced';
+  if(!s) {
+    return '<section class="pref-card"><h3>'+esc(tr('cloud_offline_mode_title'))+'</h3>'+
+      '<p class="pref-hint">'+esc(tr('cloud_offline_mode_hint'))+'</p></section>'+
+      '<section class="pref-card"><div class="pref-ops">'+btn('cloudSignIn',tr('cloud_login'),{cls:'tinted'})+'</div></section>';
+  }
+  const isError=status && status!=='cloud_synced' && status!=='cloud_nickname_updated';
   return '<section class="pref-card"><h3>'+esc(s.nickname)+'</h3><p class="pref-hint">'+esc(s.email)+'</p>'+
     '<div data-account-inbox>'+inboxButton(invitations)+'</div>'+
     '<p role="status" class="pref-hint" data-cloud-status'+(isError?' data-error="true"':'')+'>'+esc(status?tr(status):'')+'</p></section>'+
     '<section class="pref-card"><div class="pref-ops">'+
     btn('cloudSync',tr('cloud_sync'),{cls:'tinted'})+
     '<span data-cloud-resolution '+(['cloud_conflict','cloud_scope_error'].includes(status)?'':'hidden')+'>'+btn('cloudResolve',tr('cloud_resolve'),{cls:'danger'})+'</span>'+
+    btn('cloudEditNickname',tr('cloud_edit_nickname'))+
     btn('cloudCopyLocal',tr('cloud_copy_guest'))+
     (sessionStorage.getItem('zero-pending-invite')?'<form data-form="cloudJoin">'+input('invite',sessionStorage.getItem('zero-pending-invite'),'hidden')+'<button type="submit">'+esc(tr('cloud_join'))+'</button></form>':'')+
-    btn('cloudLogout',tr('cloud_logout'),{cls:'danger'})+'</div></section>';
+    btn('cloudLogout',tr('cloud_logout'),{cls:'danger'})+
+    btn('cloudDeleteAccount',tr('cloud_delete_account'),{cls:'danger'})+'</div></section>';
 }
 
 export function sharingView(task,access) {
@@ -41,8 +48,9 @@ export function sharingView(task,access) {
     return person(entry.name,role,action);
   }).join('');
   const pending=rows(true);
+  const memberAccess='<p>'+esc(tr('cloud_my_access'))+'</p>'+btn('leaveSharing',tr('cloud_leave_sharing'),{id:task.id,cls:'danger'});
   return '<section class="access-panel"><h3>'+esc(task.title)+'</h3><h4>'+esc(tr('cloud_members'))+'</h4>'+
-    person(access.owner,tr('cloud_owner'))+(access.canManage?rows(false):'<p>'+esc(tr('cloud_my_access'))+'</p>')+
+    person(access.owner,tr('cloud_owner'))+(access.canManage?rows(false):memberAccess)+
     (pending?'<h4>'+esc(tr('cloud_pending'))+'</h4>'+pending:'')+
     '<div class="wrap">'+(access.canManage?btn('addSharePerson',tr('cloud_add_person'),{id:task.id}):'')+
     btn('refreshAccess',tr('cloud_refresh_access'),{id:task.id})+'</div>'+(access.canManage?inviteForm(task):'')+'</section>';

@@ -21,7 +21,12 @@ import javax.inject.Singleton
 
 data class PendingTaskInvitation(val token: String, val title: String, val sender: String)
 
-data class AccountIdentity(val loaded: Boolean = false, val email: String? = null, val nickname: String? = null)
+data class AccountIdentity(
+    val loaded: Boolean = false,
+    val email: String? = null,
+    val nickname: String? = null,
+    val offline: Boolean = false
+)
 data class RecipientProfile(val id: String, val nickname: String)
 
 data class SharingEntry(val handle: String, val name: String, val pending: Boolean, val source: String, val sourceTitle: String)
@@ -92,8 +97,21 @@ class CloudAccountRepository internal constructor(
     suspend fun load() = serialized {
         repairLegacyFolders()
         val email = dao.get("email").takeIf { dao.get("session") != null }
+        val offline = email == null && dao.get("offline_mode") == "1"
         _sharedTaskIds.value = sharedIds(if (email != null) dao.get("account")?.let { sharingCache(it) } else null)
-        _identity.value = AccountIdentity(true, email, email?.let { dao.get("nickname") })
+        _identity.value = AccountIdentity(true, email, email?.let { dao.get("nickname") }, offline)
+    }
+    suspend fun enterOfflineMode() = serialized {
+        dao.put(CloudState("offline_mode", "1"))
+        _invitations.value = emptyList()
+        _sharedTaskIds.value = emptySet()
+        _identity.value = AccountIdentity(loaded = true, offline = true)
+        _workspaceChanges.value++
+    }
+    suspend fun exitOfflineMode() = serialized {
+        dao.remove("offline_mode")
+        _identity.value = AccountIdentity(loaded = true, offline = false)
+        _workspaceChanges.value++
     }
     private fun nicknameOf(profile: JSONObject) = if (profile.isNull("nickname")) null else profile.getString("nickname")
     suspend fun restoreProfile() = serialized {
@@ -108,6 +126,9 @@ class CloudAccountRepository internal constructor(
     }
     suspend fun registerProfile(name: String) = serialized {
         saveNickname(rpc("register_profile", JSONObject().put("nickname", name.trim())) as String)
+    }
+    suspend fun updateNickname(name: String) = serialized {
+        saveNickname(rpc("update_nickname", JSONObject().put("nickname", name.trim())) as String)
     }
     suspend fun send(email: String, register: Boolean = false) = serialized {
         request("/auth/v1/otp", JSONObject().put("email", email.trim()).put("create_user", register), null)
@@ -135,6 +156,7 @@ class CloudAccountRepository internal constructor(
                 backup.importJson((readFile("park-$id") ?: emptyWorkspace()).toString())
             }
             if (nickname == null) dao.remove("nickname") else dao.put(CloudState("nickname", nickname))
+            dao.remove("offline_mode")
             dao.put(CloudState("account",id))
             dao.put(CloudState("email",auth.getString("email")))
             dao.put(CloudState("session",seal(auth.toString())))
@@ -142,7 +164,7 @@ class CloudAccountRepository internal constructor(
         }
         _invitations.value = emptyList()
         _sharedTaskIds.value = sharedIds(sharingCache(auth.getString("id")))
-        _identity.value = AccountIdentity(true, auth.getString("email"), nickname)
+        _identity.value = AccountIdentity(true, auth.getString("email"), nickname, offline = false)
         _workspaceChanges.value++
         com.zero.todo.widget.ZeroWidgetUpdater.refreshIdentity(context)
     }
@@ -245,6 +267,35 @@ class CloudAccountRepository internal constructor(
         _invitations.value = _invitations.value.filterNot { it.token == token }
         syncLocked()
     }
+    suspend fun leaveSharing(task: String) = serialized {
+        rpc("leave_task_access", JSONObject().put("task_id", task))
+        syncLocked()
+    }
+    suspend fun deleteAccount() = serialized {
+        rpc("delete_account", JSONObject())
+        val id = dao.get("account")
+        db.withTransaction {
+            val departing = workspace()
+            clearAccountAlarms(departing.getJSONArray("tasks").objects().map { it.getString("id") })
+            backup.importJson((readFile("park-guest") ?: emptyWorkspace()).toString())
+            if (id != null) {
+                listOf("park-$id", "base-$id", "sharing-$id", "subtask-folders-v1-$id").forEach { dao.remove(it) }
+            }
+            listOf("account", "email", "session", "nickname", "offline_mode").forEach { dao.remove(it) }
+        }
+        if (id != null) {
+            listOf("park-$id", "base-$id").forEach { name ->
+                listOf("a", "b").forEach { slot ->
+                    File(context.noBackupFilesDir, "cloud-$name-$slot.json").delete()
+                }
+            }
+        }
+        _invitations.value = emptyList()
+        _sharedTaskIds.value = emptySet()
+        _identity.value = AccountIdentity(loaded = true)
+        _workspaceChanges.value++
+        com.zero.todo.widget.ZeroWidgetUpdater.refreshIdentity(context)
+    }
     suspend fun logout() {
         val token = serialized {
             val id = dao.get("account") ?: return@serialized null
@@ -254,7 +305,7 @@ class CloudAccountRepository internal constructor(
                 writeFile("park-$id", departing)
                 clearAccountAlarms(departing.getJSONArray("tasks").objects().map { it.getString("id") })
                 backup.importJson((readFile("park-guest") ?: emptyWorkspace()).toString())
-                listOf("account", "email", "session", "nickname").forEach { dao.remove(it) }
+                listOf("account", "email", "session", "nickname", "offline_mode").forEach { dao.remove(it) }
             }
             _invitations.value = emptyList()
             _sharedTaskIds.value = emptySet()

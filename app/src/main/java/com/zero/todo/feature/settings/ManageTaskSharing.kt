@@ -15,6 +15,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zero.todo.R
 import com.zero.todo.core.designsystem.ZeroDimens
 import com.zero.todo.core.designsystem.ZeroSmallShape
@@ -29,6 +30,16 @@ import kotlinx.coroutines.launch
 @Composable
 fun ManageTaskSharing(taskId: String, title: String, @StringRes heading: Int, onDismiss: () -> Unit, vm: AccountViewModel = hiltViewModel()) {
     val zc = ZeroTheme.colors
+    val identity by vm.account.identity.collectAsStateWithLifecycle()
+    if (identity.email == null) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(stringResource(heading)) },
+            text = { Text(stringResource(R.string.cloud_offline_share_hint), style = MaterialTheme.typography.bodySmall, color = zc.textSecondary) },
+            confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close), color = zc.textSecondary) } }
+        )
+        return
+    }
     var source by rememberSaveable(taskId) { mutableStateOf(taskId) }
     var sourceTitle by rememberSaveable(taskId) { mutableStateOf(title) }
     var inviting by rememberSaveable(source) { mutableStateOf(false) }
@@ -36,6 +47,7 @@ fun ManageTaskSharing(taskId: String, title: String, @StringRes heading: Int, on
     var details by remember(source) { mutableStateOf<TaskSharing?>(null) }
     var feedback by remember(source) { mutableStateOf<Pair<Int, String>?>(null) }
     var selected by remember(source) { mutableStateOf<SharingEntry?>(null) }
+    var confirmLeave by remember(source) { mutableStateOf(false) }
     var error by remember(source) { mutableIntStateOf(0) }
     var busy by remember(source) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -49,6 +61,39 @@ fun ManageTaskSharing(taskId: String, title: String, @StringRes heading: Int, on
             error = accountError(failure).takeUnless { it == R.string.cloud_service_error } ?: R.string.cloud_load_sharing_error
         }
         finally { busy = false }
+    }
+    if (confirmLeave) {
+        AlertDialog(
+            onDismissRequest = { if (!busy) confirmLeave = false },
+            title = { Text(stringResource(R.string.cloud_leave_sharing)) },
+            text = { Text(stringResource(R.string.cloud_leave_prompt, sourceTitle)) },
+            dismissButton = {
+                TextButton(enabled = !busy, onClick = { confirmLeave = false }) {
+                    Text(stringResource(R.string.action_cancel), color = zc.textSecondary)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = {
+                    if (busy) return@TextButton
+                    busy = true
+                    confirmLeave = false
+                    error = 0
+                    scope.launch {
+                        try {
+                            vm.account.leaveSharing(source)
+                            onDismiss()
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (failure: Exception) {
+                            error = accountError(failure)
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }) { Text(stringResource(R.string.cloud_leave_sharing), color = zc.priorityUrgent) }
+            }
+        )
+        return
     }
     val entry = selected
     if (entry != null) {
@@ -84,6 +129,16 @@ fun ManageTaskSharing(taskId: String, title: String, @StringRes heading: Int, on
                     SharingPerson(access.owner, stringResource(R.string.cloud_owner))
                     if (!access.canManage) {
                         Text(stringResource(R.string.cloud_my_access), style = MaterialTheme.typography.bodySmall, color = zc.textSecondary)
+                        OutlinedButton(
+                            enabled = !busy,
+                            shape = ZeroSmallShape,
+                            modifier = Modifier.heightIn(min = 44.dp),
+                            border = BorderStroke(ZeroDimens.HairlineWidth, zc.priorityUrgent),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = zc.priorityUrgent),
+                            onClick = { confirmLeave = true }
+                        ) {
+                            Text(stringResource(R.string.cloud_leave_sharing))
+                        }
                     } else {
                         listOf(false, true).forEach { pending ->
                             val entries = access.entries.filter { it.pending == pending }
