@@ -621,7 +621,7 @@ async function checkTaskSharing(browser, mobile) {
     assert.equal(await dialog.getByText('Mina',{exact:true}).count(),0);
     assert.deepEqual(removed,['pending','member']);
     await marked(tasks[1]).waitFor({state:'detached'});
-    assert.equal(await marked(tasks[1]).count(),1);
+    assert.equal(await marked(tasks[2]).count(),1);
   } finally { await context.close(); }
 }
 
@@ -646,8 +646,7 @@ async function checkP1Features(browser, mobile) {
     await control(dForm,'addattachment',origId).waitFor();
     await control(dForm,'rowoptions',origId).click();
     await control(page.locator('dialog[open]'),'duplicate',origId).click();
-    await page.locator('form[data-form=detail]:visible [name=title]').waitFor();
-    assert.equal(await page.locator('form[data-form=detail]:visible [name=title]').inputValue(),'Original Project (Copy)');
+    await page.waitForFunction(() => document.querySelector('form[data-form=detail] [name=title]')?.value === 'Original Project (Copy)');
     if(mobile) await control(page.locator('form[data-form=detail]:visible'),'closeDetail').click();
     await page.locator('.taskcards .rowtitle',{hasText:'Original Project (Copy)'}).waitFor();
 
@@ -660,6 +659,10 @@ async function checkP1Features(browser, mobile) {
     await fForm.locator('button[name=op][value=save]').click();
     await page.locator('dialog[open]').waitFor({state:'hidden'});
 
+    await page.locator('.filter-summary').waitFor();
+    await control(page.locator('.filter-summary'),'clearfilters').click();
+    await page.locator('.filter-summary').waitFor({state:'detached'});
+
     if(mobile) await control(page,'drawer').click();
     const savedNav=page.locator('.sidenav [data-action=applyfilterview]',{hasText:'P1 High View'});
     await savedNav.waitFor();
@@ -671,8 +674,9 @@ async function checkP1Features(browser, mobile) {
     const delBtn=page.locator('dialog[open] [data-action=deletefilterview]');
     await delBtn.waitFor();
     await delBtn.click();
+    await delBtn.waitFor({state:'detached'});
     await control(page.locator('dialog[open]'),'close').click();
-    assert.equal(await savedNav.count(),0);
+    await savedNav.waitFor({state:'detached'});
 
     // Verify Weekly Review calibration section
     await control(page,'listmenu').click();
