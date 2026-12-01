@@ -44,6 +44,12 @@ data class NotificationPreferences(
     }
 }
 
+data class SavedVaultFilterView(
+    val id: String,
+    val name: String,
+    val filterJson: String
+)
+
 data class UserPreferences(
     val isDarkTheme: Boolean = true,
     val accent: ZeroAccent = ZeroAccent.SlateBlue,
@@ -63,6 +69,7 @@ data class UserPreferences(
     val atlasMapSettings: AtlasMapSettings = AtlasMapSettings(),
     val hideCompletedTasks: Boolean = true,
     val savedVaultFilter: String? = null,
+    val savedVaultFilters: List<SavedVaultFilterView> = emptyList(),
     val recentTriageFolderIds: List<String> = emptyList()
 )
 
@@ -89,6 +96,8 @@ interface UserPreferencesRepository {
     fun writeActiveFocus(checkpoint: String?)
     fun setHideCompletedTasks(hide: Boolean)
     fun saveVaultFilter(filter: String)
+    fun saveNamedVaultFilter(name: String, filterJson: String)
+    fun deleteNamedVaultFilter(id: String)
     fun recordTriageFolder(folderId: String)
 }
 
@@ -231,8 +240,29 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
     }
 
     override fun saveVaultFilter(filter: String) {
-        prefs.edit().putString(KEY_SAVED_VAULT_FILTER, filter).apply()
-        _preferences.update { it.copy(savedVaultFilter = filter) }
+        saveNamedVaultFilter("", filter)
+    }
+
+    override fun saveNamedVaultFilter(name: String, filterJson: String) {
+        val updated = upsertSavedFilterView(_preferences.value.savedVaultFilters, name, filterJson)
+        val legacyTop = updated.firstOrNull()?.filterJson
+        prefs.edit()
+            .putString(KEY_SAVED_VAULT_FILTER, legacyTop)
+            .putString(KEY_SAVED_VAULT_FILTERS, encodeSavedFilterViews(updated))
+            .apply()
+        _preferences.update { it.copy(savedVaultFilter = legacyTop, savedVaultFilters = updated) }
+    }
+
+    override fun deleteNamedVaultFilter(id: String) {
+        val updated = _preferences.value.savedVaultFilters.filterNot { it.id == id }
+        val legacyTop = updated.firstOrNull()?.filterJson
+        prefs.edit()
+            .apply {
+                if (legacyTop == null) remove(KEY_SAVED_VAULT_FILTER) else putString(KEY_SAVED_VAULT_FILTER, legacyTop)
+                putString(KEY_SAVED_VAULT_FILTERS, encodeSavedFilterViews(updated))
+            }
+            .apply()
+        _preferences.update { it.copy(savedVaultFilter = legacyTop, savedVaultFilters = updated) }
     }
 
     override fun recordTriageFolder(folderId: String) {
@@ -322,6 +352,10 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
             aiConfig = aiConfig,
             hideCompletedTasks = prefs.getBoolean(KEY_HIDE_COMPLETED_TASKS, true),
             savedVaultFilter = prefs.getString(KEY_SAVED_VAULT_FILTER, null),
+            savedVaultFilters = decodeSavedFilterViews(
+                rawArray = prefs.getString(KEY_SAVED_VAULT_FILTERS, null),
+                legacySingle = prefs.getString(KEY_SAVED_VAULT_FILTER, null)
+            ),
             recentTriageFolderIds = runCatching {
                 val array = org.json.JSONArray(prefs.getString(KEY_RECENT_TRIAGE_FOLDERS, "[]"))
                 (0 until array.length()).map { array.getString(it) }.distinct().take(6)
@@ -380,9 +414,60 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
         private const val KEY_AI_CUSTOM_INSTRUCTIONS = "ai_custom_instructions"
         private const val KEY_HIDE_COMPLETED_TASKS = "hide_completed_tasks"
         private const val KEY_SAVED_VAULT_FILTER = "saved_vault_filter"
+        private const val KEY_SAVED_VAULT_FILTERS = "saved_vault_filters"
         private const val KEY_RECENT_TRIAGE_FOLDERS = "recent_triage_folders"
         private const val KEY_ACTIVE_FOCUS = "active_focus"
         private const val KEY_AI_REASONING_EFFORT = "ai_reasoning_effort"
+    }
+}
+
+private fun upsertSavedFilterView(
+    existing: List<SavedVaultFilterView>,
+    rawName: String,
+    filterJson: String
+): List<SavedVaultFilterView> {
+    val cleanName = rawName.trim().take(48)
+    val entry = if (cleanName.isEmpty()) {
+        SavedVaultFilterView(id = "legacy", name = "", filterJson = filterJson)
+    } else {
+        val reusedId = existing.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }?.id
+            ?: java.util.UUID.randomUUID().toString()
+        SavedVaultFilterView(id = reusedId, name = cleanName, filterJson = filterJson)
+    }
+    return (listOf(entry) + existing.filterNot {
+        it.id == entry.id || (cleanName.isNotEmpty() && it.name.equals(cleanName, ignoreCase = true))
+    }).take(12)
+}
+
+private fun encodeSavedFilterViews(views: List<SavedVaultFilterView>): String =
+    org.json.JSONArray().apply {
+        views.forEach { view ->
+            put(
+                org.json.JSONObject()
+                    .put("id", view.id)
+                    .put("name", view.name)
+                    .put("filter", view.filterJson)
+            )
+        }
+    }.toString()
+
+private fun decodeSavedFilterViews(rawArray: String?, legacySingle: String?): List<SavedVaultFilterView> {
+    if (rawArray != null) {
+        val parsed = runCatching {
+            val array = org.json.JSONArray(rawArray)
+            (0 until array.length()).mapNotNull { index ->
+                val obj = array.optJSONObject(index) ?: return@mapNotNull null
+                val id = obj.optString("id").ifBlank { "view_$index" }
+                val filter = obj.optString("filter").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                SavedVaultFilterView(id = id, name = obj.optString("name"), filterJson = filter)
+            }
+        }.getOrNull()
+        if (parsed != null) return parsed
+    }
+    return if (!legacySingle.isNullOrBlank()) {
+        listOf(SavedVaultFilterView(id = "legacy", name = "", filterJson = legacySingle))
+    } else {
+        emptyList()
     }
 }
 
@@ -408,7 +493,21 @@ class InMemoryUserPreferencesRepository(
     }
 
     override fun saveVaultFilter(filter: String) {
-        _preferences.update { it.copy(savedVaultFilter = filter) }
+        saveNamedVaultFilter("", filter)
+    }
+
+    override fun saveNamedVaultFilter(name: String, filterJson: String) {
+        _preferences.update { prefs ->
+            val updated = upsertSavedFilterView(prefs.savedVaultFilters, name, filterJson)
+            prefs.copy(savedVaultFilter = updated.firstOrNull()?.filterJson, savedVaultFilters = updated)
+        }
+    }
+
+    override fun deleteNamedVaultFilter(id: String) {
+        _preferences.update { prefs ->
+            val updated = prefs.savedVaultFilters.filterNot { it.id == id }
+            prefs.copy(savedVaultFilter = updated.firstOrNull()?.filterJson, savedVaultFilters = updated)
+        }
     }
 
     override fun recordTriageFolder(folderId: String) {

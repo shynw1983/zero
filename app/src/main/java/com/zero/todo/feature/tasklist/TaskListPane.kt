@@ -117,6 +117,7 @@ fun TaskListPane(
     scheduledTodayMinutes: Int,
     overdueMinutes: Int = 0,
     weeklyFocusMinutes: Int = 0,
+    focusSessions: List<com.zero.todo.domain.model.FocusSession> = emptyList(),
     allTags: List<com.zero.todo.domain.model.TagItem> = emptyList(),
     tagPathById: Map<String, String> = emptyMap(),
     folderTree: List<com.zero.todo.domain.model.FolderNode> = emptyList(),
@@ -127,6 +128,10 @@ fun TaskListPane(
     onSetHideCompletedTasks: (Boolean) -> Unit = {},
     savedFilter: String? = null,
     onSaveFilter: (String) -> Unit = {},
+    savedFilters: List<com.zero.todo.data.preferences.SavedVaultFilterView> = emptyList(),
+    onSaveNamedFilter: (String, String) -> Unit = { _, json -> onSaveFilter(json) },
+    onDeleteSavedFilter: (String) -> Unit = {},
+    onApplySavedFilterView: (com.zero.todo.data.preferences.SavedVaultFilterView) -> Unit = { onChangeFilter(it.filterJson) },
     onBatchMove: suspend (List<String>, String?) -> Unit = { _, _ -> },
     onBatchTag: suspend (List<String>, String) -> Unit = { _, _ -> },
     onBatchReschedule: suspend (List<String>, LocalDate) -> Unit = { _, _ -> },
@@ -247,8 +252,18 @@ fun TaskListPane(
         )
     }
     if (showFilter) {
-        VaultFilterDialog(filter, allTags, tagPathById, savedFilter, onSaveFilter,
-            onApply = { onChangeFilter(it); showFilter = false }, onDismiss = { showFilter = false })
+        VaultFilterDialog(
+            initial = filter,
+            tags = allTags,
+            tagPaths = tagPathById,
+            savedFilter = savedFilter,
+            onSaveFilter = onSaveFilter,
+            onApply = { onChangeFilter(it); showFilter = false },
+            onDismiss = { showFilter = false },
+            savedFilters = savedFilters,
+            onSaveNamedFilter = onSaveNamedFilter,
+            onDeleteSavedFilter = onDeleteSavedFilter
+        )
     }
     if (showWeekReview) {
         WeeklyReviewDialog(
@@ -256,7 +271,8 @@ fun TaskListPane(
             allTasks = allActiveTasks,
             focusMinutes = weeklyFocusMinutes,
             onOpenTask = onSelectTask,
-            onDismiss = { showWeekReview = false }
+            onDismiss = { showWeekReview = false },
+            focusSessions = focusSessions
         )
     }
 
@@ -401,8 +417,18 @@ fun TaskListPane(
                                 )
                                 DropdownMenuItem(text = { Text(stringResource(R.string.list_filter)) },
                                     onClick = { more = false; showFilter = true })
-                                if (savedFilter != null) DropdownMenuItem(text = { Text(stringResource(R.string.vault_saved_filter_short)) },
-                                    onClick = { more = false; onChangeFilter(savedFilter) })
+                                if (savedFilters.isNotEmpty()) {
+                                    savedFilters.forEach { view ->
+                                        DropdownMenuItem(
+                                            text = { Text(view.name.ifBlank { stringResource(R.string.vault_saved_filter_short) }) },
+                                            trailingIcon = { if (activeFilter == view.filterJson) Icon(Icons.Rounded.Check, null) },
+                                            onClick = { more = false; onApplySavedFilterView(view) }
+                                        )
+                                    }
+                                } else if (savedFilter != null) {
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.vault_saved_filter_short)) },
+                                        onClick = { more = false; onChangeFilter(savedFilter) })
+                                }
                                 DropdownMenuItem(text = { Text(stringResource(R.string.list_select)) },
                                     onClick = { more = false; showBatch = true })
                                 DropdownMenuItem(text = { Text(stringResource(R.string.cd_task_sort) + " · " + stringResource(taskSortMode.labelRes)) },

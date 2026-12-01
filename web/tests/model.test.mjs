@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  completeTask, dateKey, emptyBackup, newTask, overdue, runway, taskCardLocations, validateBackup,
+  completeTask, dateKey, duplicateTaskSubtree, emptyBackup, newTask, overdue, runway, taskCardLocations, validateBackup, weeklyCalibration,
 } from '../src/model.mjs'
 
 // Construct local calendar times so the same examples work in Tokyo, UTC and DST zones.
@@ -146,4 +146,46 @@ test('card locations resolve the top-level project and qualify only visible name
   assert.deepEqual(both.get('sub'),{project:'Shop',folder:'Daily'});
   assert.deepEqual(both.get('q'),{project:null,folder:'Daily'});
   assert.equal(taskCardLocations(all,[project,leaf],folders,'a').has('p'),false);
+});
+
+test('duplicateTaskSubtree clones subtree, tags and attachments cleanly', () => {
+  const db = emptyBackup();
+  const root = task('root', { title: 'Trip', folderId: 'f1', estimatedMinutes: 40, isCompleted: true, completedAt: now, plannedDate: '2026-12-01', deferCount: 3 });
+  const child = task('child', { title: 'Pack', parentTaskId: 'root', folderId: 'f1', firstStep: 'Find passport', isCompleted: true });
+  db.tasks.push(root, child);
+  db.taskTagCrossRefs.push({ taskId: 'root', tagId: 'tag1' }, { taskId: 'child', tagId: 'tag2' });
+  db.taskAttachments.push({ taskId: 'root', jpeg: 'AAAA' });
+
+  const copy = duplicateTaskSubtree(db, 'root', ' (Copy)', now + 1000);
+  assert.ok(copy);
+  assert.notEqual(copy.id, 'root');
+  assert.equal(copy.title, 'Trip (Copy)');
+  assert.equal(copy.isCompleted, false);
+  assert.equal(copy.plannedDate, null);
+  assert.equal(copy.deferCount, 0);
+  const copyChild = db.tasks.find(t => t.parentTaskId === copy.id);
+  assert.ok(copyChild);
+  assert.equal(copyChild.title, 'Pack');
+  assert.equal(copyChild.firstStep, 'Find passport');
+  assert.equal(copyChild.isCompleted, false);
+  assert.equal(db.taskTagCrossRefs.some(r => r.taskId === copy.id && r.tagId === 'tag1'), true);
+  assert.equal(db.taskTagCrossRefs.some(r => r.taskId === copyChild.id && r.tagId === 'tag2'), true);
+  assert.equal(db.taskAttachments.some(a => a.taskId === copy.id && a.jpeg === 'AAAA'), true);
+});
+
+test('weeklyCalibration computes project focus breakdown and estimate bias', () => {
+  const db = emptyBackup();
+  const root = task('p1', { title: 'Launch' });
+  const child = task('c1', { title: 'Write', parentTaskId: 'p1', estimatedMinutes: 20 });
+  db.tasks.push(root, child);
+  db.focusSessions.push(
+    { id: 's1', taskId: 'c1', mode: 'POMODORO', durationSeconds: 30 * 60, completedAt: now + 100, createdAt: now, updatedAt: now, isDeleted: false },
+  );
+  const cal = weeklyCalibration(db, now, now + 86400000);
+  assert.equal(cal.totalFocusMinutes, 30);
+  assert.equal(cal.projectBreakdown[0].root.id, 'p1');
+  assert.equal(cal.projectBreakdown[0].minutes, 30);
+  assert.equal(cal.entries[0].estimatedMinutes, 20);
+  assert.equal(cal.entries[0].actualMinutes, 30);
+  assert.equal(cal.biasPercent, 50);
 });

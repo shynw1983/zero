@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GridView
@@ -73,6 +74,7 @@ import com.zero.todo.core.designsystem.hairlineBorder
 import com.zero.todo.core.designsystem.hairlineDividerBottom
 import com.zero.todo.core.designsystem.hairlineDividerTop
 import com.zero.todo.core.designsystem.parseFolderColorHex
+import com.zero.todo.data.preferences.SavedVaultFilterView
 import com.zero.todo.data.repository.TagWithCount
 import com.zero.todo.domain.model.Folder
 import com.zero.todo.domain.model.FolderNode
@@ -107,7 +109,10 @@ fun FolderTreePanel(
     onToggleTheme: () -> Unit,
     onToggleAccent: () -> Unit,
     onOpenSettings: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    savedFilterViews: List<SavedVaultFilterView> = emptyList(),
+    activeFilterJson: String? = null,
+    onSelectSavedFilterView: (SavedVaultFilterView) -> Unit = {}
 ) {
     val colors = ZeroTheme.colors
     val tabular = ZeroTheme.tabularTypography
@@ -390,6 +395,34 @@ fun FolderTreePanel(
                         selected = selectedDestination == NavigationDestination.Matrix,
                         onClick = { onSelectDestination(NavigationDestination.Matrix) }
                     )
+                }
+
+                if (savedFilterViews.isNotEmpty()) {
+                    item(key = "saved_views_header") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 12.dp, bottom = 4.dp)
+                                .hairlineDividerTop()
+                                .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.vault_saved_views_section),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.textMuted
+                            )
+                        }
+                    }
+                    items(savedFilterViews, key = { "saved_view_" + it.id }) { view ->
+                        SmartViewRow(
+                            label = view.name.ifBlank { stringResource(R.string.vault_saved_filter_short) },
+                            icon = Icons.Rounded.FilterList,
+                            count = 0,
+                            selected = activeFilterJson == view.filterJson,
+                            onClick = { onSelectSavedFilterView(view) }
+                        )
+                    }
                 }
 
                 // Folder Section Header

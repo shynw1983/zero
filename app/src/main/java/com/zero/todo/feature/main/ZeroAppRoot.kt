@@ -35,6 +35,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -52,7 +53,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.zero.todo.feature.settings.AccountViewModel
 import com.zero.todo.feature.settings.ForegroundAccountSync
+import com.zero.todo.feature.folder.NavigationDestination
 import com.zero.todo.feature.tasklist.LocalSharedTaskIds
+import com.zero.todo.feature.tasklist.VaultFilter
 import com.zero.todo.core.designsystem.ZeroTheme
 import com.zero.todo.domain.model.AppLanguage
 import com.zero.todo.domain.model.ExecuteTheme
@@ -199,9 +202,32 @@ fun ZeroAppRoot(
     }
 
     val activeFilter = rememberSaveable(uiState.selectedDestination.toStorageKey()) { mutableStateOf<String?>(null) }
-    val callbacks = remember(viewModel, baseContext, activeLanguageTag, activeFilter) {
+    var pendingSavedFilter by remember { mutableStateOf<String?>(null) }
+    val latestDestination by rememberUpdatedState(uiState.selectedDestination)
+    LaunchedEffect(uiState.selectedDestination, pendingSavedFilter) {
+        val pending = pendingSavedFilter ?: return@LaunchedEffect
+        activeFilter.value = pending
+        pendingSavedFilter = null
+    }
+    val callbacks = remember(viewModel, baseContext, localizedContext, activeLanguageTag, activeFilter) {
         ZeroShellCallbacks(
             onChangeVaultFilter = { activeFilter.value = it },
+            onSaveNamedVaultFilter = viewModel::saveNamedVaultFilter,
+            onDeleteNamedVaultFilter = viewModel::deleteNamedVaultFilter,
+            onApplySavedFilterView = { view ->
+                val decoded = VaultFilter.decode(view.filterJson)
+                val dest = latestDestination
+                val needsSwitch = decoded?.currentListOnly == false ||
+                    dest is NavigationDestination.Calendar ||
+                    dest is NavigationDestination.Matrix ||
+                    dest is NavigationDestination.Trash
+                if (needsSwitch && dest != NavigationDestination.All) {
+                    pendingSavedFilter = view.filterJson
+                    viewModel.selectDestination(NavigationDestination.All)
+                } else {
+                    activeFilter.value = view.filterJson
+                }
+            },
             onSetWorkspaceMode = viewModel::setWorkspaceMode,
             onSetExecuteTheme = viewModel::setExecuteTheme,
             onSetAtlasMapSettings = viewModel::setAtlasMapSettings,
@@ -279,6 +305,11 @@ fun ZeroAppRoot(
             onRemoveTag = viewModel::removeTagFromTask,
             onUpdateTaskPlaceTriggerOverride = viewModel::updateTaskPlaceTriggerOverride,
             onDeleteTask = viewModel::deleteTask,
+            onDuplicateTask = { task ->
+                viewModel.duplicateTask(task, localizedContext.getString(R.string.task_copy_suffix))
+            },
+            onSaveTaskAttachment = viewModel::saveTaskAttachment,
+            onDeleteTaskAttachment = viewModel::deleteTaskAttachment,
             onRestoreDeletedTask = viewModel::restoreDeletedTask,
             trashTreeIds = viewModel::trashTreeIds,
             onPermanentlyDeleteTask = viewModel::permanentlyDeleteTask,

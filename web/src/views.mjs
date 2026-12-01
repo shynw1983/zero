@@ -1,5 +1,5 @@
 import {tr,esc,icon,btn,formLabel,input,select,textArea,fmtDate,clockTime,minute,priority,named,pathsFor,checklist,lang} from './ui.mjs';
-import {dateKey,localDay,overdue,triageItems,treeRows,treeRowsFrom,taskCardLocations} from './model.mjs';
+import {dateKey,localDay,overdue,triageItems,treeRows,treeRowsFrom,taskCardLocations,weeklyCalibration} from './model.mjs';
 import {quickCapsule} from './quick-input.mjs';
 export const pages={now:['web_now','now'],all:['nav_all_tasks','all'],inbox:['nav_inbox','inbox'],today:['nav_today','today'],tomorrow:['nav_tomorrow','cal'],week:['nav_next_7_days','cal'],calendar:['nav_calendar','cal'],matrix:['nav_matrix','matrix'],review:['weekly_review_title','review'],trash:['nav_trash','trash']};
 export const priorityChoices=[1,2,3,4].map(i=>[i,()=>priority(i)]);
@@ -22,14 +22,17 @@ function sideTree(db,table,u) {
   }
   return `<div class="sectionlabel" data-droptype="${key}"><span>${esc(tr(tag?'section_tags':'section_folders'))}</span>${btn('newgroup',tr(tag?'cd_create_root_tag':'cd_create_root_folder'),{id:key,art:'plus',only:true})}</div>${level(null,0)||`<p class="tree-empty">${esc(tr(tag?'tags_empty_hint':'folders_empty_hint'))}</p>`}`;
 }
-export function sidebar(db,u) {
+export function sidebar(db,u,savedFilters=[]) {
   const count=page=>listTasks(db,{...u,page,scope:null,filters:{},search:''}).filter(t=>!t.isCompleted).length;
   const triage=triageItems(db.tasks).length;
+  const sameView=v=>u.sort===(v.sort??'manual')&&JSON.stringify(u.filters??{})===JSON.stringify(v.filters??{});
+  const savedSection=savedFilters.length?`<div class="sectionlabel"><span>${esc(tr('vault_saved_views_section'))}</span></div>`+
+    savedFilters.map(v=>`<button type="button" data-action="applyfilterview" data-id="${esc(v.id)}" class="navitem ${sameView(v)?'active':''}">${icon('sort')}<span>${esc(v.name||tr('vault_saved_filter_short'))}</span></button>`).join(''):'';
   return `<aside class="side" aria-label="${tr('mode_vault')}"><header class="sidehead"><b class="dot-title">ZERO</b><div class="side-tools">
   ${btn('cycleaccent',tr('settings_section_accent'),{only:true,cls:'accent-button'})}${btn('toggletheme',tr('cd_toggle_theme'),{art:'moon',only:true})}${btn('settings',tr('cd_open_settings'),{art:'gear',only:true})}</div></header>
   <div class="sidenav">${triage?`<div class="triagelink">${btn('triage',tr('triage_title'),{art:'triage'})}<small>${tally(triage)}</small></div>`:''}
   ${['inbox','today','tomorrow','week','calendar','all','matrix'].map(key=>navLink(key,tr(pages[key][0]),pages[key][1],['calendar','matrix'].includes(key)?null:count(key)||null,u)).join('')}
-  ${sideTree(db,'folders',u)}${sideTree(db,'tags',u)}</div>
+  ${savedSection}${sideTree(db,'folders',u)}${sideTree(db,'tags',u)}</div>
   <footer class="sidefoot"><small>${tr('section_folders')} <b>${tally(named(db.folders).length)}</b></small>${navLink('trash',tr('nav_trash'),'trash',db.tasks.filter(t=>t.isDeleted).length||null,u)}</footer></aside>`;
 }
 function taskButton(task,u,cls) {
@@ -131,14 +134,21 @@ export function calendarView(db,u) {
 export function weeklyView(db,u) {
   const today=localDay(),start=localDay(-((today.getDay()+6)%7)),end=localDay(7,start);
   const items=active(db),completed=items.filter(t=>t.isCompleted&&t.completedAt>=+start&&t.completedAt<+end).sort((a,b)=>b.completedAt-a.completedAt);
-  const minutes=Math.floor(db.focusSessions.filter(s=>!s.isDeleted&&s.completedAt>=+start&&s.completedAt<+end).reduce((sum,s)=>sum+s.durationSeconds,0)/60);
+  const cal=weeklyCalibration(db,+start,+end);
+  const minutes=cal.totalFocusMinutes;
   const groups=items.filter(t=>!t.parentTaskId).map(root=>{
     const members=treeRows(items,root.id);
     return {root,project:members.length>1||root.projectStartMonth,late:members.filter(t=>overdue(t)).length};
   }).filter(g=>g.late).sort((a,b)=>b.late-a.late);
-  const section=(key,rows)=>`<section class="review-section"><h3>${esc(tr(key))}</h3>${rows.join('')||`<p class="emptyline">${tr('weekly_review_none')}</p>`}</section>`;
+  const section=(key,rows,empty='weekly_review_none')=>`<section class="review-section"><h3>${esc(tr(key))}</h3>${rows.join('')||`<p class="emptyline">${esc(tr(empty))}</p>`}</section>`;
   const item=(t,label=t.title)=>btn('task',label,{id:t.id});
+  const bias=cal.biasPercent??0,biasLabel=bias>0?'+'+bias+'%':bias+'%';
+  const calSummary=cal.entries.length?`<p class="calibration-summary">${esc(tr('weekly_review_calibration_summary',cal.totalEstimatedMinutes,cal.totalActualMinutes,biasLabel))}</p>`:'';
+  const calRows=cal.entries.map(e=>item(e.task,tr('weekly_review_calibration_item',e.task.title,e.estimatedMinutes,e.actualMinutes)));
+  const focusRows=cal.projectBreakdown.map(e=>item(e.root,tr('weekly_review_focus_item',e.root.title,e.minutes)));
   return `<div class="review-pane"><p>${esc(tr('weekly_review_dates',fmtDate(start),fmtDate(localDay(6,start))))}</p><p>${tr('weekly_review_summary',completed.length,minutes)}</p>
+    <section class="review-section"><h3>${esc(tr('weekly_review_calibration_title'))}</h3>${calSummary}${calRows.join('')||`<p class="emptyline">${esc(tr('weekly_review_calibration_empty'))}</p>`}</section>
+    ${section('weekly_review_focus_breakdown',focusRows)}
     ${section('section_completed_tasks',completed.map(t=>item(t)))}
     ${section('weekly_review_deferred',items.filter(t=>!t.isCompleted&&t.deferCount>=2).sort((a,b)=>b.deferCount-a.deferCount).map(t=>item(t,tr('weekly_review_deferred_item',t.title,t.deferCount))))}
     ${section('weekly_review_projects',groups.filter(g=>g.project).map(g=>item(g.root,tr('weekly_review_project_item',g.root.title,g.late))))}
@@ -261,6 +271,7 @@ export function detail(db,t,u,hideCompleted = true) {
   <section class="contentblock noteblock">${formLabel(tr('detail_markdown_notes'),textArea('description',t.description,`rows="1" placeholder="${esc(tr('detail_note_hint'))}"`))}
     ${urls.map(url=>`<a class="link" href="${esc(url)}" target="_blank" rel="noreferrer">${esc(url)}</a>`).join('')}
   ${db.taskAttachments.filter(a=>a.taskId===t.id).map(a=>`<img class="attachment" alt="${esc(tr('ai_capture_image_attached'))}" src="data:image/jpeg;base64,${esc(a.jpeg)}">`).join('')}
+  ${(()=>{const hasAtt=db.taskAttachments.some(a=>a.taskId===t.id);return t.isDeleted?'':`<input type="file" accept="image/*" data-attachment-input="${esc(t.id)}" hidden><div class="wrap attachment-actions">${btn('addattachment',tr(hasAtt?'detail_replace_attachment':'detail_add_attachment'),{id:t.id})}${hasAtt?btn('removeattachment',tr('detail_remove_attachment'),{id:t.id,cls:'danger'}):''}</div>`;})()}
   </section>
   <section class="contentblock"><div class="stepheading"><label for="step-${esc(t.id)}">${tr('now_first_step_label')}</label>${btn('breakdown',tr('detail_ai_breakdown_btn'),{id:t.id})}</div>${input('firstStep',t.firstStep,'text',`id="step-${esc(t.id)}"`)}</section>
   <section class="contentblock">

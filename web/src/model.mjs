@@ -252,3 +252,101 @@ export function skipOccurrence(db,id,now=Date.now()) {
     Object.assign(t,{isCompleted:false,completedAt:null,firstStepCompleted:false,updatedAt:now});
   }
 }
+
+export function duplicateTaskSubtree(db,id,copySuffix=' (Copy)',now=Date.now()) {
+  const root=db.tasks.find(t=>t.id===id && !t.isDeleted);
+  if(!root) return null;
+  const sources=treeRows(db.tasks,id).filter(r=>!r.isDeleted);
+  const links=new Map();
+  let orderBase=db.tasks.reduce((max,t)=>Math.max(max,t.sortOrder??0),0)+1;
+  let rootCopy=null;
+  for(const old of sources) {
+    const isRoot=old===root;
+    const copy=newTask(isRoot?old.title+copySuffix:old.title,{
+      ...old,
+      title:isRoot?old.title+copySuffix:old.title,
+      id:crypto.randomUUID(),
+      parentTaskId:isRoot?old.parentTaskId:links.get(old.parentTaskId),
+      dueDate:null,
+      isAllDay:true,
+      reminderAt:null,
+      plannedDate:null,
+      plannedStartMinute:null,
+      recurrenceAnchor:null,
+      projectStartMonth:null,
+      deferCount:0,
+      firstStepCompleted:false,
+      isCompleted:false,
+      completedAt:null,
+      sortOrder:orderBase++,
+      createdAt:+now,
+      updatedAt:+now
+    });
+    links.set(old.id,copy.id);
+    db.tasks.push(copy);
+    for(const ref of db.taskTagCrossRefs.filter(r=>r.taskId===old.id)) {
+      db.taskTagCrossRefs.push({taskId:copy.id,tagId:ref.tagId});
+    }
+    for(const att of db.taskAttachments.filter(a=>a.taskId===old.id)) {
+      db.taskAttachments.push({taskId:copy.id,jpeg:att.jpeg});
+    }
+    if(isRoot) rootCopy=copy;
+  }
+  return rootCopy;
+}
+
+export function weeklyCalibration(db,startMillis,endMillis) {
+  const tasks=db.tasks.filter(t=>!t.isDeleted);
+  const byId=new Map(tasks.map(t=>[t.id,t]));
+  const activeSessions=db.focusSessions.filter(s=>!s.isDeleted && s.durationSeconds>0);
+  const weekSessions=activeSessions.filter(s=>s.completedAt>=startMillis && s.completedAt<endMillis);
+  const rootOf=task=>{
+    let root=task;
+    const seen=new Set([task.id]);
+    while(root.parentTaskId && byId.has(root.parentTaskId)) {
+      const parent=byId.get(root.parentTaskId);
+      if(!seen.add(parent.id)) break;
+      root=parent;
+    }
+    return root;
+  };
+  const projectSeconds=new Map();
+  for(const s of weekSessions) {
+    const task=s.taskId?byId.get(s.taskId):null;
+    if(!task) continue;
+    const root=rootOf(task);
+    projectSeconds.set(root.id,(projectSeconds.get(root.id)??0)+s.durationSeconds);
+  }
+  const projectBreakdown=[...projectSeconds.entries()]
+    .map(([rid,sec])=>({root:byId.get(rid),minutes:Math.floor(sec/60)}))
+    .filter(e=>e.root && e.minutes>0)
+    .sort((a,b)=>b.minutes-a.minutes)
+    .slice(0,5);
+  const totalSecondsByTask=new Map();
+  for(const s of activeSessions) {
+    if(!s.taskId) continue;
+    totalSecondsByTask.set(s.taskId,(totalSecondsByTask.get(s.taskId)??0)+s.durationSeconds);
+  }
+  const candidateIds=new Set();
+  for(const s of weekSessions) if(s.taskId) candidateIds.add(s.taskId);
+  for(const t of tasks) if(t.isCompleted && (t.completedAt??0)>=startMillis && (t.completedAt??0)<endMillis) candidateIds.add(t.id);
+  const entries=[...candidateIds].map(tid=>{
+    const task=byId.get(tid);
+    const est=task?.estimatedMinutes;
+    const actual=Math.floor((totalSecondsByTask.get(tid)??0)/60);
+    if(!task || !(est>0) || actual<=0) return null;
+    return {task,estimatedMinutes:est,actualMinutes:actual,deltaMinutes:actual-est};
+  }).filter(Boolean).sort((a,b)=>Math.abs(b.deltaMinutes)-Math.abs(a.deltaMinutes)).slice(0,5);
+  const totalEstimatedMinutes=entries.reduce((s,e)=>s+e.estimatedMinutes,0);
+  const totalActualMinutes=entries.reduce((s,e)=>s+e.actualMinutes,0);
+  const biasPercent=totalEstimatedMinutes>0?Math.round(((totalActualMinutes-totalEstimatedMinutes)*100)/totalEstimatedMinutes):null;
+  return {
+    totalFocusMinutes:Math.floor(weekSessions.reduce((s,r)=>s+r.durationSeconds,0)/60),
+    sessionCount:weekSessions.length,
+    projectBreakdown,
+    entries,
+    totalEstimatedMinutes,
+    totalActualMinutes,
+    biasPercent
+  };
+}

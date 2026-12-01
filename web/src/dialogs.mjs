@@ -23,13 +23,15 @@ export function placeDialog(tagId,p={}) {
     field(tr('place_radius_label'),input('radius',p.radiusMeters??150,'number','required min="50" max="3000"'))+
     btn('locate',tr('place_use_current_btn'),{art:'pin'})+`<div class="wrap">${submit('action_save')}${p.id?btn('delplace',tr('action_delete'),{id:p.id}):''}</div>`,p.id);
 }
-export function filterDialog(u,stored) {
+export function filterDialog(u,savedFilters=[]) {
   const f=u.filters??{};
+  const savedRows=savedFilters.length?`<section class="stack"><h3>${esc(tr('vault_saved_views_section'))}</h3>${savedFilters.map(v=>`<div class="saved-filter-row">${btn('loadfilterview',v.name||tr('vault_saved_filter_short'),{id:v.id,cls:'flat saved-filter-pick'})}${btn('deletefilterview',tr('vault_filter_delete_view'),{id:v.id,art:'close',only:true})}</div>`).join('')}</section>`:'';
   return form('filters',field(tr('cd_task_sort'),select('sort',[['manual','sort_manual'],['due','sort_due_date'],['priority','sort_priority'],['created','sort_created'],['month','sort_project_month']].map(([v,k])=>[v,tr(k)]),u.sort))+
     field(tr('web_filters'),select('status',[['',tr('vault_filter_any_status')],['open',tr('vault_filter_open')],['done',tr('action_completed')]],f.status))+
     field(tr('deadline'),select('date',[['',tr('vault_filter_any_date')],['late',tr('vault_filter_overdue')],['none',tr('vault_filter_no_date')]],f.date))+
     field(tr('detail_priority'),select('priority',[['',tr('web_all')],...[1,2,3,4].map(i=>[i,priority(i)])],f.priority))+
-    `<div class="wrap">${submit('action_apply')}<button type="submit" value="save" name="op">${tr('vault_filter_save')}</button>${stored?btn('loadfilter',tr('vault_filter_load')):''}</div>`);
+    field(tr('vault_filter_name_hint'),input('viewName','','text',`maxlength="48" placeholder="${esc(tr('vault_filter_name_hint'))}"`))+
+    `<div class="wrap">${submit('action_apply')}<button type="submit" value="save" name="op">${tr('vault_filter_save')}</button></div>`)+savedRows;
 }
 export {triageOverlay as triageDialog,focusOverlay as focusDialog} from './overlays.mjs';
 export function backupPreview(before,after) {

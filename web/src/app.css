@@ -219,6 +219,11 @@ button.primary {color:var(--on-accent);background:var(--accent);border-color:var
 .calendar .othermonth {opacity:.5}
 .timeslot,.agendaitem {display:grid;grid-template-columns:auto 1fr;align-items:center;padding:4px 8px;gap:4px;border-top:var(--hairline) solid var(--line)}
 .attachment {max-width:100%;height:auto}
+.attachment-actions {display:flex;gap:8px;margin-top:8px}
+.attachment-actions .danger {color:var(--priority-urgent)}
+.saved-filter-row {display:flex;align-items:center;gap:6px}
+.saved-filter-pick {flex:1;justify-content:flex-start;min-width:0}
+.calibration-summary {color:var(--secondary);font:var(--type-bodySmall);margin:0}
 dialog {
   color:var(--fg);background:var(--bg);border:var(--hairline) solid var(--line);
   border-radius:var(--card-radius);padding:0;max-width:calc(100vw - 24px);

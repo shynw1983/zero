@@ -1,5 +1,5 @@
 import {tr,esc,btn,icon,formLabel,input,select,lang,language,fmtDate,pathsFor,minute,named,checklist} from './ui.mjs';
-import {dateKey,localDay,newTask,completeTask,nextDue,skipOccurrence,treeRows,overdue,triageItems,validateBackup,runway} from './model.mjs';
+import {dateKey,localDay,newTask,completeTask,nextDue,skipOccurrence,duplicateTaskSubtree,treeRows,overdue,triageItems,validateBackup,runway} from './model.mjs';
 import {installTaskGestures,moveTask} from './task-gestures.mjs';
 import {installTreeDrag,moveGroup} from './tree.mjs';
 import {mountAtlas} from './maps.mjs';
@@ -21,6 +21,28 @@ let cancelConfirmation;
 let state,modalKey='',modalId='',epoch=0,undo=null,noticeTimeout,triage=[],incoming,drafts=[],pendingConfirm,request=null;
 const cfg={};
 const connectionKey=()=>account.session()?.id?'zero2do-connections:'+account.session().id:'zero2do-connections';
+const savedFilterViews=prefs=>{
+  if(Array.isArray(prefs?.savedFilters)) return prefs.savedFilters;
+  return prefs?.filter ? [{id:'legacy',name:'',sort:prefs.filter.sort??'manual',filters:prefs.filter.filters??{}}] : [];
+};
+async function compressImageToBase64(file) {
+  const url=URL.createObjectURL(file);
+  try {
+    const img=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=url;});
+    const maxDim=Math.max(img.naturalWidth,img.naturalHeight);
+    if(!maxDim) return null;
+    const scale=maxDim>1600?1600/maxDim:1;
+    const w=Math.max(1,Math.round(img.naturalWidth*scale)),h=Math.max(1,Math.round(img.naturalHeight*scale));
+    const canvas=document.createElement('canvas');
+    canvas.width=w;canvas.height=h;
+    canvas.getContext('2d').drawImage(img,0,0,w,h);
+    for(const q of [0.9,0.75,0.6,0.45]) {
+      const b64=canvas.toDataURL('image/jpeg',q).split(',')[1]??'';
+      if(b64 && b64.length<=Math.floor(1024*1024/3)*4) return b64;
+    }
+    return null;
+  } finally {URL.revokeObjectURL(url);}
+}
 const systemDark=matchMedia('(prefers-color-scheme: dark)');
 const broadcast=typeof BroadcastChannel==='function'?new BroadcastChannel('zero2do-updates'):null;
 function design() {
@@ -46,7 +68,7 @@ function render() {
   const backlogCount=triageItems(db.tasks).length;
   root.innerHTML=`<div class="shell ${u.drawer?'open':''} ${!isNow&&selected?'withdetail':''} ${u.treeHidden?'treehidden':''}" data-mode="${isNow?'now':'vault'}" data-execution="${esc(theme)}" data-palette="${palette}" data-accent="${esc(state.prefs.accent)}">
     ${isNow?`<main class="execution-stage">${theme==='atlas'?atlasView(state,u):executionView(state,u)}</main>`:
-      `<div class="vaultgrid">${sidebar(db,u)}${btn('drawer',tr('action_close'),{cls:'drawerback',only:true})}<main class="listpane">${vault(state,u)}</main><aside class="detailpane">${detail(db,selected,u,state.prefs.hideCompletedTasks)}</aside></div>`}
+      `<div class="vaultgrid">${sidebar(db,u,savedFilterViews(state.prefs))}${btn('drawer',tr('action_close'),{cls:'drawerback',only:true})}<main class="listpane">${vault(state,u)}</main><aside class="detailpane">${detail(db,selected,u,state.prefs.hideCompletedTasks)}</aside></div>`}
     <div data-inbox-bar ${cloudInvitations.length?'':'hidden'}>${inboxButton(cloudInvitations)}</div>
     <nav class="modebar" aria-label="${tr('web_workspace')}">${switchPart('now','mode_now','bolt',runway(db.tasks,u).queue.length,isNow)}${switchPart('all','mode_vault','vaultmode',backlogCount,!isNow)}</nav>
     <span id="update-control">${updateButton()}</span></div>`;
@@ -619,10 +641,27 @@ async function action(key,id,el) {
         closeModal();render();
       } finally {el.disabled=false;}
       break;}
-    case 'rowoptions':{const t=bracketState(id);dialog('rowoptions',t.title,menu([
+    case 'rowoptions':{const t=bracketState(id);
+      const hasChildren=db.tasks.some(r=>!r.isDeleted&&r.parentTaskId===id);
+      dialog('rowoptions',t.title,menu([
       ...(t.isDeleted?[]:[['complete',t.isCompleted?'cd_reopen_task':'cd_complete_task',id,'check']]),
+      ...(t.isDeleted?[]:[['duplicate',hasChildren?'task_duplicate_project':'task_duplicate',id,'all']]),
       ['shareTask','cloud_share_task',id],['manageSharing','cloud_manage',id],['task','cd_open_task_detail',id,'all'],['donow','plan_start_now',id,'play'],['plantoday','plan_do_today',id,'today'],
       ['orderrow','web_move_up',id+':-1','up'],['orderrow','web_move_down',id+':1','down'],['delete','cd_delete_task',id,'trash']]));break;}
+    case 'duplicate':{
+      const original=bracketState(id);
+      let created=null;
+      closeModal();
+      await change(s=>{created=duplicateTaskSubtree(s.backup,id,tr('task_copy_suffix'));},{undoKey:'undo_task_duplicated',undoName:original?.title??''});
+      if(created) openTask(created.id);
+      break;}
+    case 'addattachment':{
+      el.closest('.detailform')?.querySelector(`[data-attachment-input="${CSS.escape(id)}"]`)?.click();
+      break;}
+    case 'removeattachment':{
+      await change(s=>{s.backup.taskAttachments=s.backup.taskAttachments.filter(a=>a.taskId!==id);});
+      if(modal.open)openTask(id);
+      break;}
     case 'orderrow':{const cut=id.lastIndexOf(':'),tid=id.slice(0,cut),step=Number(id.slice(cut+1));
       await change(s=>{const t=s.backup.tasks.find(t=>t.id===tid);
         const peers=s.backup.tasks.filter(r=>!r.isDeleted&&r.folderId===t.folderId&&r.parentTaskId===t.parentTaskId).sort((a,b)=>(a.sortOrder??0)-(b.sortOrder??0));
@@ -632,8 +671,33 @@ async function action(key,id,el) {
     case 'search':{
       if(u.page==='now'||['calendar','review','matrix'].includes(u.page)){navigate('all');}
       u.searchOpen=!u.searchOpen || !el;if(!u.searchOpen)u.search='';u.drawer=false;render();root.querySelector('[name=search]')?.focus();break;}
-    case 'filters':dialog('filters',tr('web_filters'),filterDialog(u,state.prefs.filter));break;
+    case 'filters':dialog('filters',tr('web_filters'),filterDialog(u,savedFilterViews(state.prefs)));break;
     case 'clearfilters':u.filters={};render();break;
+    case 'applyfilterview':{
+      const view=savedFilterViews(state.prefs).find(v=>v.id===id);
+      if(!view)break;
+      if(!isTaskList(u.page)) navigate('all');
+      u.sort=view.sort??'manual';
+      u.filters=structuredClone(view.filters??{});
+      u.drawer=false;
+      closeModal();render();break;}
+    case 'loadfilterview':{
+      const view=savedFilterViews(state.prefs).find(v=>v.id===id);
+      if(!view)break;
+      u.sort=view.sort??'manual';
+      u.filters=structuredClone(view.filters??{});
+      dialog('filters',tr('web_filters'),filterDialog(u,savedFilterViews(state.prefs)));
+      const nameField=modal.querySelector('[name=viewName]');
+      if(nameField)nameField.value=view.name??'';
+      break;}
+    case 'deletefilterview':{
+      await change(s=>{
+        const next=savedFilterViews(s.prefs).filter(v=>v.id!==id);
+        s.prefs.savedFilters=next;
+        s.prefs.filter=next[0]?{sort:next[0].sort,filters:next[0].filters}:null;
+      },{paint:false});
+      if(modalKey==='filters')dialog('filters',tr('web_filters'),filterDialog(u,savedFilterViews(state.prefs)));
+      render();break;}
     case 'loadfilter':Object.assign(u,structuredClone(state.prefs.filter));closeModal();render();break;
     case 'day':u.day=id;render();break;
     case 'calmode':u.calMode=id;render();break;
@@ -821,7 +885,16 @@ async function submitForm(f,op) {
       const tag=s.backup.tags.find(t=>t.id===data.tag);tag.isPlaceTag=true;tag.updatedAt=Date.now();
     });group('tag',data.tag);break;
     case 'filters':u.sort=data.sort;u.filters={priority:data.priority,status:data.status,date:data.date};
-      if(op==='save')await change(s=>{s.prefs.filter={sort:u.sort,filters:u.filters};});
+      if(op==='save'){
+        const cleanName=(data.viewName??'').trim().slice(0,48);
+        await change(s=>{
+          const existing=savedFilterViews(s.prefs);
+          const id=cleanName?(existing.find(v=>v.name.toLowerCase()===cleanName.toLowerCase())?.id??crypto.randomUUID()):'legacy';
+          const entry={id,name:cleanName,sort:u.sort,filters:structuredClone(u.filters)};
+          s.prefs.savedFilters=[entry,...existing.filter(v=>v.id!==id && (!cleanName || v.name.toLowerCase()!==cleanName.toLowerCase()))].slice(0,12);
+          s.prefs.filter={sort:u.sort,filters:u.filters};
+        },{paint:false});
+      }
       closeModal();render();break;
     case 'schedule':await updateTask(data.taskId,t=>{t.plannedDate=u.day;t.plannedStartMinute=minute(data.time);});closeModal();break;
     case 'triagedeadline':{
@@ -970,6 +1043,14 @@ document.addEventListener('change',guarded(async e=>{
     const gen=epoch,file=el.files[0];
     try{const data=JSON.parse(await file.text());if(epoch===gen)preview(data);}
     catch{message(tr('backup_invalid'));el.value='';}
+  } else if(el.matches('[data-attachment-input]') && el.files?.[0]){
+    const tid=el.dataset.attachmentInput,file=el.files[0];
+    try {
+      const jpeg=await compressImageToBase64(file);
+      if(!jpeg){message(tr('detail_attachment_error'));return;}
+      await change(s=>{s.backup.taskAttachments=s.backup.taskAttachments.filter(a=>a.taskId!==tid).concat({taskId:tid,jpeg});});
+      if(modal.open)openTask(tid);
+    } catch {message(tr('detail_attachment_error'));} finally {el.value='';}
   } else if(el.matches('[data-check]')){
     const f=el.closest('form'),notes=f.elements.description,lines=notes.value.split('\n'),index=+el.dataset.check;
     const item=checklist(notes.value).find(c=>c.index===index);

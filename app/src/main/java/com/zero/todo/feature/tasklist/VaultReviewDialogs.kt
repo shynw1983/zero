@@ -18,12 +18,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,6 +48,8 @@ import androidx.compose.ui.unit.dp
 import com.zero.todo.R
 import com.zero.todo.core.common.ZeroDateFormatter
 import com.zero.todo.core.common.TaskSchedule
+import com.zero.todo.data.preferences.SavedVaultFilterView
+import com.zero.todo.domain.model.FocusSession
 import com.zero.todo.domain.model.FolderNode
 import com.zero.todo.domain.model.TagItem
 import com.zero.todo.domain.model.TaskItem
@@ -121,15 +128,29 @@ internal fun VaultFilter.matching(source: List<TaskItem>, schedule: TaskSchedule
 }
 
 @Composable
-internal fun VaultFilterDialog(initial: VaultFilter?, tags: List<TagItem>, tagPaths: Map<String, String>,
-    savedFilter: String?, onSaveFilter: (String) -> Unit, onApply: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun VaultFilterDialog(
+    initial: VaultFilter?,
+    tags: List<TagItem>,
+    tagPaths: Map<String, String>,
+    savedFilter: String?,
+    onSaveFilter: (String) -> Unit,
+    onApply: (String) -> Unit,
+    onDismiss: () -> Unit,
+    savedFilters: List<SavedVaultFilterView> = emptyList(),
+    onSaveNamedFilter: (String, String) -> Unit = { _, json -> onSaveFilter(json) },
+    onDeleteSavedFilter: (String) -> Unit = {}
+) {
     var filter by remember { mutableStateOf(initial ?: VaultFilter()) }
+    var viewName by remember { mutableStateOf("") }
     var showTags by remember { mutableStateOf(false) }
     val existingTagIds = tags.mapTo(hashSetOf()) { it.id }
     fun update(value: VaultFilter) { filter = value }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.list_filter)) },
         text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(
                         selected = filter.currentListOnly,
@@ -178,11 +199,60 @@ internal fun VaultFilterDialog(initial: VaultFilter?, tags: List<TagItem>, tagPa
                             }
                         }
                     }
-                    TextButton(onClick = { onSaveFilter(filter.encode()) }) {
-                        Text(stringResource(R.string.vault_filter_save))
+                    if (savedFilters.isEmpty() && savedFilter != null) {
+                        TextButton(onClick = { VaultFilter.decode(savedFilter)?.let(::update) }) {
+                            Text(stringResource(R.string.vault_filter_load))
+                        }
                     }
-                    TextButton(onClick = { VaultFilter.decode(savedFilter)?.let(::update) }, enabled = savedFilter != null) {
-                        Text(stringResource(R.string.vault_filter_load))
+                }
+                OutlinedTextField(
+                    value = viewName,
+                    onValueChange = { viewName = it.take(48) },
+                    placeholder = { Text(stringResource(R.string.vault_filter_name_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                TextButton(onClick = {
+                    onSaveNamedFilter(viewName, filter.encode())
+                    viewName = ""
+                }) {
+                    Text(stringResource(R.string.vault_filter_save))
+                }
+                if (savedFilters.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.vault_saved_views_section),
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    savedFilters.forEach { saved ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    VaultFilter.decode(saved.filterJson)?.let(::update)
+                                    viewName = saved.name
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = saved.name.ifBlank { stringResource(R.string.vault_saved_filter_short) },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            IconButton(
+                                onClick = { onDeleteSavedFilter(saved.id) },
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.vault_filter_delete_view),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -359,13 +429,17 @@ fun WeeklyReviewDialog(
     allTasks: List<TaskItem>,
     focusMinutes: Int,
     onOpenTask: (TaskItem) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    focusSessions: List<FocusSession> = emptyList()
 ) {
     val schedule = remember(scheduleNowMillis) { TaskSchedule(scheduleNowMillis) }
     val weekStart = schedule.today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
     val start = ZeroDateFormatter.startOfDayMillis(weekStart)
     val end = ZeroDateFormatter.startOfDayMillis(weekStart.plusWeeks(1))
     val locale = LocalConfiguration.current.locales[0]
+    val calibration = remember(allTasks, focusSessions, start, end) {
+        buildWeeklyFocusCalibration(allTasks, focusSessions, start, end)
+    }
     val completed = allTasks.filter { it.isCompleted && (it.completedAt ?: 0) in start until end }
         .sortedByDescending { it.completedAt }
     val deferred = allTasks.filter { !it.isCompleted && it.deferCount >= 2 }.sortedByDescending { it.deferCount }
@@ -397,6 +471,48 @@ fun WeeklyReviewDialog(
                         ZeroDateFormatter.formatMonthDayWeekday(weekStart.plusDays(6), locale)
                     ))
                     Text(stringResource(R.string.weekly_review_summary, completed.size, focusMinutes))
+                }
+                item {
+                    Text(stringResource(R.string.weekly_review_calibration_title), style = MaterialTheme.typography.titleSmall)
+                }
+                if (calibration.entries.isEmpty()) {
+                    item { Text(stringResource(R.string.weekly_review_calibration_empty), style = MaterialTheme.typography.bodySmall) }
+                } else {
+                    item {
+                        val bias = calibration.biasPercent ?: 0
+                        val biasLabel = if (bias > 0) "+$bias%" else "$bias%"
+                        Text(
+                            stringResource(
+                                R.string.weekly_review_calibration_summary,
+                                calibration.totalEstimatedMinutes,
+                                calibration.totalActualMinutes,
+                                biasLabel
+                            ),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    items(calibration.entries, key = { "cal_" + it.task.id }) { entry ->
+                        TextButton(onClick = { onOpenTask(entry.task); onDismiss() }) {
+                            Text(stringResource(
+                                R.string.weekly_review_calibration_item,
+                                entry.task.title,
+                                entry.estimatedMinutes,
+                                entry.actualMinutes
+                            ))
+                        }
+                    }
+                }
+                item {
+                    Text(stringResource(R.string.weekly_review_focus_breakdown), style = MaterialTheme.typography.titleSmall)
+                }
+                if (calibration.projectBreakdown.isEmpty()) {
+                    item { Text(stringResource(R.string.weekly_review_none)) }
+                } else {
+                    items(calibration.projectBreakdown, key = { "focus_proj_" + it.rootTask.id }) { entry ->
+                        TextButton(onClick = { onOpenTask(entry.rootTask); onDismiss() }) {
+                            Text(stringResource(R.string.weekly_review_focus_item, entry.rootTask.title, entry.minutes))
+                        }
+                    }
                 }
                 item { Text(stringResource(R.string.section_completed_tasks), style = MaterialTheme.typography.titleSmall) }
                 if (completed.isEmpty()) item { Text(stringResource(R.string.weekly_review_none)) }

@@ -61,7 +61,8 @@ enum class UndoType {
     REVERT_UNCOMPLETE,
     RESTORE_DELETED_TASK,
     RESTORE_TASK_PLACEMENT,
-    RESTORE_TASK_OCCURRENCE
+    RESTORE_TASK_OCCURRENCE,
+    RESTORE_DUPLICATED_TASK
 }
 
 /**
@@ -105,6 +106,7 @@ fun UndoCapsule(
             UndoType.RESTORE_DELETED_TASK -> stringResource(R.string.undo_deleted, activeBanner.taskTitle)
             UndoType.RESTORE_TASK_PLACEMENT -> stringResource(R.string.undo_task_moved, activeBanner.taskTitle)
             UndoType.RESTORE_TASK_OCCURRENCE -> stringResource(R.string.undo_task_occurrence_skipped, activeBanner.taskTitle)
+            UndoType.RESTORE_DUPLICATED_TASK -> stringResource(R.string.undo_task_duplicated, activeBanner.taskTitle)
         }
 
         Box(

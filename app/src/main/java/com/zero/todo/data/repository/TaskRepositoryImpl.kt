@@ -98,6 +98,51 @@ class TaskRepositoryImpl @Inject constructor(
             task
         }
 
+    override suspend fun saveAttachment(taskId: String, jpeg: ByteArray) {
+        require(jpeg.isNotEmpty() && jpeg.size <= TaskAttachmentEntity.MAX_BYTES)
+        taskDao.saveAttachment(TaskAttachmentEntity(taskId, jpeg))
+    }
+
+    override suspend fun deleteAttachment(taskId: String) {
+        taskDao.deleteAttachment(taskId)
+    }
+
+    override suspend fun duplicateTaskSubtree(taskId: String, copySuffix: String): TaskItem? =
+        database.withTransaction {
+            val root = taskDao.getTaskWithTags(taskId)?.toDomain() ?: return@withTransaction null
+            val sources = listOf(root) + getDescendantSubtasksSnapshot(taskId)
+            val clonedIds = mutableMapOf<String, String>()
+            val tagDao = database.tagDao()
+            var rootCopy: TaskItem? = null
+            sources.forEach { source ->
+                val isRoot = source.id == taskId
+                val copy = createTask(
+                    title = if (isRoot) source.title + copySuffix else source.title,
+                    folderId = source.folderId,
+                    parentTaskId = if (isRoot) source.parentTaskId else clonedIds.getValue(source.parentTaskId!!),
+                    description = source.description,
+                    priority = source.priority,
+                    dueDate = null,
+                    isAllDay = true,
+                    reminderAt = null,
+                    recurrenceRule = source.recurrenceRule,
+                    firstStep = source.firstStep,
+                    estimatedMinutes = source.estimatedMinutes,
+                    placeTriggerOverride = source.placeTriggerOverride,
+                    reminderDisabled = source.reminderDisabled,
+                    recurrenceAnchor = null,
+                    plannedDate = null
+                )
+                source.tags.forEach { tag -> tagDao.attachTagToTask(TaskTagCrossRef(copy.id, tag.id)) }
+                taskDao.getAttachment(source.id)?.let { jpeg ->
+                    taskDao.saveAttachment(TaskAttachmentEntity(copy.id, jpeg))
+                }
+                clonedIds[source.id] = copy.id
+                if (isRoot) rootCopy = copy
+            }
+            rootCopy?.let { taskDao.getTaskWithTags(it.id)?.toDomain() ?: it }
+        }
+
     override suspend fun createTask(
         title: String,
         folderId: String?,

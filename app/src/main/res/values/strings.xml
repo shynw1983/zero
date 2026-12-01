@@ -942,4 +942,21 @@
     <string name="cloud_delete_account">Delete account</string>
     <string name="cloud_delete_account_hint">Permanently delete %1$s and all synced cloud data, shared projects, and invitations? Local guest tasks on this device are kept. This cannot be undone.</string>
     <string name="cloud_upgrade_required">Server migration required. Update the Supabase project before using this action.</string>
+    <string name="task_duplicate">Duplicate task</string>
+    <string name="task_duplicate_project">Duplicate project</string>
+    <string name="task_copy_suffix"> (Copy)</string>
+    <string name="undo_task_duplicated">Duplicated “%1$s”</string>
+    <string name="weekly_review_calibration_title">Time calibration</string>
+    <string name="weekly_review_calibration_summary">Estimated %1$d min vs actual %2$d min (%3$s)</string>
+    <string name="weekly_review_calibration_item">%1$s · est %2$dm → %3$dm</string>
+    <string name="weekly_review_calibration_empty">Focus on tasks with an estimate to calibrate your time sense.</string>
+    <string name="weekly_review_focus_breakdown">Focus time by project</string>
+    <string name="weekly_review_focus_item">%1$s · %2$d min</string>
+    <string name="vault_saved_views_section">SAVED VIEWS</string>
+    <string name="vault_filter_name_hint">View name (e.g. High priority)</string>
+    <string name="vault_filter_delete_view">Delete saved view</string>
+    <string name="detail_add_attachment">Add photo</string>
+    <string name="detail_replace_attachment">Replace photo</string>
+    <string name="detail_remove_attachment">Remove photo</string>
+    <string name="detail_attachment_error">Could not read or compress this image.</string>
 </resources>

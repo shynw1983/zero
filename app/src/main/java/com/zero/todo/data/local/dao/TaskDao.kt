@@ -28,6 +28,9 @@ interface TaskDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun saveAttachment(attachment: TaskAttachmentEntity)
 
+    @Query("DELETE FROM task_attachments WHERE taskId = :taskId")
+    suspend fun deleteAttachment(taskId: String)
+
 
     @Transaction
     @Query(

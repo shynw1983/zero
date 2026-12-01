@@ -99,6 +99,7 @@ import com.zero.todo.data.ai.AiSubtaskDraft
 import com.zero.todo.data.ai.AiTestStatus
 import com.zero.todo.data.backup.WebDavConfig
 import com.zero.todo.data.preferences.NotificationPreferences
+import com.zero.todo.data.preferences.SavedVaultFilterView
 import com.zero.todo.domain.model.AntiMisclickMode
 import com.zero.todo.domain.model.AppLanguage
 import com.zero.todo.domain.model.AtlasMapSettings
@@ -181,6 +182,9 @@ data class ZeroShellCallbacks(
     val onChangeVaultFilter: (String?) -> Unit = {},
     val onSetHideCompletedTasks: (Boolean) -> Unit = {},
     val onSaveVaultFilter: (String) -> Unit = {},
+    val onSaveNamedVaultFilter: (String, String) -> Unit = { _, _ -> },
+    val onDeleteNamedVaultFilter: (String) -> Unit = {},
+    val onApplySavedFilterView: (SavedVaultFilterView) -> Unit = {},
     val onBatchMove: suspend (List<String>, String?) -> Unit = { _, _ -> },
     val onBatchTag: suspend (List<String>, String) -> Unit = { _, _ -> },
     val onBatchReschedule: suspend (List<String>, LocalDate) -> Unit = { _, _ -> },
@@ -234,6 +238,9 @@ data class ZeroShellCallbacks(
     val onRemoveTag: (taskId: String, tagId: String) -> Unit = { _, _ -> },
     val onUpdateTaskPlaceTriggerOverride: (task: TaskItem, triggerMode: PlaceTriggerMode?) -> Unit = { _, _ -> },
     val onDeleteTask: (TaskItem) -> Unit = {},
+    val onDuplicateTask: (TaskItem) -> Unit = {},
+    val onSaveTaskAttachment: (String, ByteArray) -> Unit = { _, _ -> },
+    val onDeleteTaskAttachment: (String) -> Unit = {},
     val onRestoreDeletedTask: (String) -> Unit = {},
     val trashTreeIds: suspend (String) -> Set<String> = { emptySet() },
     val onPermanentlyDeleteTask: suspend (String, Set<String>) -> Boolean = { _, _ -> false },
@@ -1239,6 +1246,7 @@ private fun CenterWorkspacePane(
                 scheduledTodayMinutes = uiState.scheduledTodayMinutes,
                 overdueMinutes = uiState.overdueMinutes,
                 weeklyFocusMinutes = uiState.weeklyFocusMinutes,
+                focusSessions = uiState.allFocusSessions,
                 allTags = uiState.tagsWithCounts.map { it.tag },
                 tagPathById = uiState.tagPathById,
                 folderTree = uiState.folderTree,
@@ -1249,6 +1257,10 @@ private fun CenterWorkspacePane(
                 activeFilter = uiState.activeVaultFilter,
                 onChangeFilter = callbacks.onChangeVaultFilter,
                 onSaveFilter = callbacks.onSaveVaultFilter,
+                savedFilters = uiState.savedVaultFilters,
+                onSaveNamedFilter = callbacks.onSaveNamedVaultFilter,
+                onDeleteSavedFilter = callbacks.onDeleteNamedVaultFilter,
+                onApplySavedFilterView = callbacks.onApplySavedFilterView,
                 onBatchMove = callbacks.onBatchMove,
                 onBatchTag = callbacks.onBatchTag,
                 onBatchReschedule = callbacks.onBatchReschedule,
@@ -1372,6 +1384,8 @@ private fun BoundTaskDetailPane(
         subtasks = uiState.selectedTaskSubtasks,
         hideCompletedTasks = uiState.hideCompletedTasks,
         attachmentJpeg = uiState.selectedAttachment,
+        onSaveAttachment = callbacks.onSaveTaskAttachment,
+        onDeleteAttachment = callbacks.onDeleteTaskAttachment,
         parentTask = uiState.selectedTask?.parentTaskId?.let { id -> uiState.allActiveTasks.firstOrNull { it.id == id } },
         showBackButton = showBackButton,
         onNavigateBack = onNavigateBack,
@@ -1400,6 +1414,7 @@ private fun BoundTaskDetailPane(
             onNavigateBack()
         },
         onDeleteTask = callbacks.onDeleteTask,
+        onDuplicateTask = callbacks.onDuplicateTask,
         onSkipOccurrence = callbacks.onSkipTaskOccurrence,
         onOpenAiBreakdown = callbacks.onOpenAiBreakdown,
         tagPathById = uiState.tagPathById,
@@ -1491,6 +1506,12 @@ private fun CompactSinglePaneLayout(
                     onOpenSettings = {
                         scope.launch { drawerState.close() }
                         callbacks.onOpenSettings()
+                    },
+                    savedFilterViews = uiState.savedVaultFilters,
+                    activeFilterJson = uiState.activeVaultFilter,
+                    onSelectSavedFilterView = { view ->
+                        callbacks.onApplySavedFilterView(view)
+                        scope.launch { drawerState.close() }
                     }
                 )
             }
@@ -1609,6 +1630,12 @@ private fun MediumTwoPaneLayout(
                     onOpenSettings = {
                         scope.launch { drawerState.close() }
                         callbacks.onOpenSettings()
+                    },
+                    savedFilterViews = uiState.savedVaultFilters,
+                    activeFilterJson = uiState.activeVaultFilter,
+                    onSelectSavedFilterView = { view ->
+                        callbacks.onApplySavedFilterView(view)
+                        scope.launch { drawerState.close() }
                     }
                 )
             }
@@ -1650,6 +1677,9 @@ private fun MediumTwoPaneLayout(
                         onToggleTheme = callbacks.onToggleTheme,
                         onToggleAccent = callbacks.onToggleAccent,
                         onOpenSettings = callbacks.onOpenSettings,
+                        savedFilterViews = uiState.savedVaultFilters,
+                        activeFilterJson = uiState.activeVaultFilter,
+                        onSelectSavedFilterView = callbacks.onApplySavedFilterView,
                         modifier = Modifier
                             .width(sidebarWidth)
                             .fillMaxHeight()
@@ -1729,6 +1759,9 @@ private fun ExpandedThreePaneLayout(
             onToggleTheme = callbacks.onToggleTheme,
             onToggleAccent = callbacks.onToggleAccent,
             onOpenSettings = callbacks.onOpenSettings,
+            savedFilterViews = uiState.savedVaultFilters,
+            activeFilterJson = uiState.activeVaultFilter,
+            onSelectSavedFilterView = callbacks.onApplySavedFilterView,
             modifier = Modifier
                 .width(268.dp)
                 .fillMaxHeight()

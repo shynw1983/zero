@@ -3,13 +3,13 @@
 > **给 AI 的强制指令**：
 > 1. **禁止全盘扫描项目**。先阅读本文件，仅根据下方列出的“当前涉及文件”按需读取代码。
 > 2. 忽略 `build/`、`app/build/`、`.gradle/`、`.kotlin/`、`.codex-attachments/` 等构建、缓存与附件目录。
-> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.26.0）。
+> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.27.0）。
 
 ---
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.26.0`（`versionCode = 92`）。Room 9，备份 v7。
+* **当前发布版本**：`v2.27.0`（`versionCode = 93`）。Room 9，备份 v7。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -18,7 +18,7 @@
     --no-daemon --max-workers=4 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m"
   ```
   * v2.19.0 完整构建约 14 分钟，含 Mapbox SDK、R8 和资源压缩。发布构建使用 `--no-daemon` 和 4G 堆。
-  * v2.26.0 安卓单元测试 232 项（231 通过，0 失败，1 项仅连本地 Supabase 的 `LocalSupabaseAccountTest` 按条件跳过；含 `CloudAccountTest`、`FocusTimerControllerTest` 新增 P0 回归）。Web 单元测试 27/27 通过。
+  * v2.27.0 新增 P1 完整闭环回归测试（`P1FeaturesTest` + Web `model.test.mjs` / `browser-smoke.cjs`）；v2.26.0 提交为 `d6a5946`。
   * Android SDK：`/Users/wushengyin/Library/Android/sdk`。
 
 ## 2. 核心目录与关键文件（无需扫盘，直接定位）
@@ -47,6 +47,11 @@
 * **测试**：`app/src/test/java/com/zero/todo/`（含 `LocalizationCompletenessTest`、`MainViewModelStateTest`、`core/geofence/PlaceGeofenceTest.kt`）
 
 ## 3. 已完成功能（默认不要改动）
+* [x] **v2.27.0 P1 核心增强（双端同步上线）**：
+  * **项目/任务树一键复制**：Android 与 Web 任务详情/行菜单支持「复制任务 / 复制整个项目」，深拷贝整棵未删除子树、标签与图片附件（重设完成态、计划、截止、提醒与拖延次数），并支持撤销回滚。
+  * **专注时间感校准与项目耗时分布**：周回顾（`WeeklyReviewDialog` / `weeklyView`）新增「时间感校准」（汇总预计耗时 vs 实际专注用时偏差与偏离率）与「项目专注时间分布」（按顶层项目汇总本周专注分钟数）。
+  * **多套命名智能筛选视图**：整理库筛选支持保存/切换/删除多组命名筛选视图（向下迁移旧版单个 `saved_vault_filter`），非空时固定显示在 VAULT 侧栏与筛选菜单。
+  * **任务详情手动图片附件**：双端任务详情支持直接添加、更换与移除图片附件（统一压缩为 1600px / 1MB JPEG，沿用既有 Room `task_attachments` 与 JSON/WebDAV/云同步通道）。
 * [x] **v2.26.0 P0 账户生命周期、离线模式、Web 持久化与专注常驻通知**：
   * Supabase（`20261202000100_p0_account_lifecycle_and_sync_cleanup.sql`）：新增 `zero_private.lookup_limits` 与限流版 `zero_find_recipient`（10 分钟 20 次上限 + PostgREST 400/429 防回滚计数）、`zero_update_nickname`、`zero_leave_task_access`（协作者主动退出非本人所有的共享分支）、`zero_delete_account`（含外键安全清理与 `overlay:` 行清理），并将三层 `zero_sync` 包装扁平化为单一 `public.zero_sync`；配套 `supabase/tests/zero_p0_lifecycle.sql` 事务回滚回归。
   * Web / iOS PWA：登录态 `zero-pilot-session` 改用 `localStorage` 持久化（兼容既有 `sessionStorage` 测试夹具），支持离线入口与退出登录状态区分，补充 `zero_rate_limit` 与 `PGRST202` 错误提示。
@@ -123,6 +128,8 @@
 
 ## 4. 当前进度与待解决问题
 
+**2026-12-02（v2.27.0）交接。** v2.27.0 完成全部 **P1** 路线图功能并同步至 Android 与 Web / iOS PWA（任务树复制、周回顾时间感校准与项目专注分布、多命名智能筛选视图、详情页手动图片附件管理，无需数据库版本升级）。**P0 + P1** 均已闭环；下一步可推进 **P2**（轻协作负责人/实时推送、日历时间块双向同步/拖拽、快捷指令/Tile）与日语折叠屏实机验收。
+
 **2026-12-02 交接。** v2.26.0 完成 P0 路线图全部修复（Supabase 账号生命周期/限流/同步扁平化迁移已由用户在云端执行，Web `localStorage` 持久登录与离线模式，Android 进行中专注常驻通知，详情页移除顶栏文本完成按钮，修改昵称/协作者退出共享/永久注销账号）。后续继续按既定路线图推进 P1 与 P2（并在日语折叠屏真机验收第 6 节项目）。
 
 **2026-12-01 交接。** v2.25.13 的代码和发布记录已推送到 `main`。已完成代码缺陷排查与账号/详情/小组件界面统一。下轮优先在用户的日语折叠屏复核项目图标、账号设置与详情顶栏，以及厂商桌面刷新，再按第 6 节继续。
@@ -141,6 +148,7 @@
 * **五人内测基线（v2.24.0 / code 74）**：设置内的邮箱验证码、个人跨端同步、指定邮箱项目邀请、共享任务编辑和冲突恢复。本地 Supabase Auth、Mailpit 和 PostgreSQL 已验证邮箱验证码登录、同账号个人同步、邀请和成员回写，以及重试和个人计划隔离。Android 204 项及 Web 24 项测试通过，通用 Release APK 构建通过，签名与 v2.23.5 一致；已从同一账号的 iPhone 尺寸 WebKit 读到 Android Room 写入的私人任务和共享修改。Chrome、WebKit 均通过布局及离线回归。Android 切换账号会清空上个工作区的撤销、搜索、任务选择和未确认的恢复预览。内测分支为 `codex/supabase-five-user-pilot`。
 * **托管验证码（2026-11-30）**：东京 `zero` 使用 Resend 通过 TLS SMTP 发信，发件人为 `ZERO <no-reply@foundr1.jp>`。专用密钥仅能从已验证的 `foundr1.jp` 发信。正式环境按仓库模板显示六位验证码，十分钟有效。两个内测地址各请求一次，Auth 均返回 HTTP 200，Resend 均记录为 `delivered`。
 * **当前涉及的核心文件**：
+  * v2.27.0 P1 核心增强：`data/local/dao/TaskDao.kt`、`data/repository/{TaskRepository,TaskRepositoryImpl}.kt`、`data/preferences/UserPreferencesRepository.kt`、`feature/tasklist/{WeeklyFocusCalibration,VaultReviewDialogs,TaskListPane,UndoCapsule}.kt`、`feature/folder/FolderTreePanel.kt`、`feature/taskdetail/TaskDetailPane.kt`、`feature/main/{MainViewModel,ZeroAppRoot,ZeroAdaptiveShell}.kt`、`web/src/{model,dialogs,views,app}.mjs`、`web/src/app.css`、`app/src/main/res/values{,-zh,-ja,-ko}/strings.xml`；回归见 `feature/tasklist/P1FeaturesTest.kt`、`web/tests/{model.test.mjs,browser-smoke.cjs}`。
   * v2.26.0 P0 账号生命周期、离线模式、通知与详情菜单：`supabase/migrations/20261202000100_p0_account_lifecycle_and_sync_cleanup.sql`、`supabase/tests/zero_p0_lifecycle.sql`、`core/notification/{ZeroNotificationHelper,ReminderScheduler,ZeroReminderReceiver}.kt`、`feature/focus/FocusTimerController.kt`、`feature/account/AccountEntry.kt`、`feature/settings/{AccountSettings,ManageTaskSharing}.kt`、`feature/taskdetail/TaskDetailPane.kt`、`data/cloud/{CloudAccountRepository,CloudTransport}.kt`、`web/src/{app,cloud-account,cloud-api,entry,views}.mjs`、`web/src/settings.css`、`app/src/main/res/values{,-zh,-ja,-ko}/strings.xml`；回归见 `CloudAccountTest.kt`、`FocusTimerControllerTest.kt`、`web/tests/browser-smoke.cjs`。
   * 账号与共享视觉统一及可靠性修复：`feature/account/AccountEntry.kt`、`feature/settings/{AccountSettings,ManageTaskSharing}.kt`、`feature/taskdetail/TaskDetailPane.kt`、`data/cloud/{CloudAccountRepository,CloudTransport}.kt`、`widget/TodayTasksWidget.kt`、`res/layout/widget_task_line.xml`、`web/src/{app,cloud-account,cloud-api,entry}.mjs`、`web/src/{entry,settings}.css`；回归见 `data/cloud/CloudAccountTest.kt`。
   * 项目图标由 `AntiMisclickTaskCard.kt` 中的 `TaskLocationBadge` 绘制。安卓矢量资源 `app/src/main/res/drawable/ic_task_project_branch.xml`，Web 等效图形在 `web/src/ui.mjs`。
@@ -262,7 +270,7 @@
 * 在用户实际使用的厂商桌面连续翻日、翻周、切换列表与日历，再完成和撤销任务。重点观察桌面是否跟着刷新，以及原内容是否短暂变白。Android 11 Launcher3 的新旧版本对照见第 4 节。
 * 在折叠屏「今日」左栏调出分体键盘，核对输入行、日期换行与保存。用两台设备复核共享图标的小字号辨识度、父子任务分别分享、已有成员与待接受邀请，以及接受、撤回、移除和离线后重连的可见性。
 
-每项功能或修复做完并验证后，在同一轮发布到现有 APK 下载渠道和网页版。所有功能完工、首次上架应用商店前，与用户统一审查各开关和操作入口的一致性、便利性和效率。入口评估记录：详情右上角文本「完了 / Done」已在 v2.26.0 从顶栏移除，保留列表勾选，并在详情 `···` 更多菜单首项提供明确的完成/恢复操作。后续功能路线图：P0 已完成，下一步推进 **P1 / P2** 功能完善与真机验收。
+每项功能或修复做完并验证后，在同一轮发布到现有 APK 下载渠道和网页版。所有功能完工、首次上架应用商店前，与用户统一审查各开关和操作入口的一致性、便利性和效率。入口评估记录：详情右上角文本「完了 / Done」已在 v2.26.0 从顶栏移除，保留列表勾选，并在详情 `···` 更多菜单首项提供明确的完成/恢复操作。后续功能路线图：**P0 与 P1 已全部完成**，下一步推进 **P2**（轻协作进阶、日历时间块双向同步/拖拽、系统快捷指令/磁贴）与真机验收。
 
 0. 后续界面按当前 Android Compose 原样移植，对照 NOW、VAULT 及弹层；同步实现 Web / iOS 行为、增加回归并刷新 `web/android-baseline`。运行两端测试，推送后核对 Web 生产域名。Web 单独修复沿用 Android 基线版本。
 1. 优先复核截图中的 ATLAS 场景。在日语折叠屏外屏选两个都有截止日期的地点，一个有一项任务，另一个有两项。来回切换，检查选择器与完成按钮上下对齐。点标题应打开详情，点箭头应只翻页，长按完成应作用于当前显示的任务。

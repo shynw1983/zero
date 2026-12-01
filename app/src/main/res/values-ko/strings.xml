@@ -942,4 +942,21 @@
     <string name="cloud_delete_account">계정 삭제</string>
     <string name="cloud_delete_account_hint">%1$s 계정과 동기화된 모든 클라우드 데이터, 공유 프로젝트, 초대 기록을 영구 삭제할까요? 이 기기의 게스트 데이터는 유지되며 되돌릴 수 없습니다.</string>
     <string name="cloud_upgrade_required">서버 마이그레이션이 필요합니다. Supabase 프로젝트에 최신 마이그레이션을 적용한 후 다시 시도하세요.</string>
+    <string name="task_duplicate">작업 복제</string>
+    <string name="task_duplicate_project">프로젝트 복제</string>
+    <string name="task_copy_suffix"> (사본)</string>
+    <string name="undo_task_duplicated">“%1$s” 복제됨</string>
+    <string name="weekly_review_calibration_title">시간 감각 보정</string>
+    <string name="weekly_review_calibration_summary">예상 %1$d분 vs 실제 %2$d분 (%3$s)</string>
+    <string name="weekly_review_calibration_item">%1$s · 예상 %2$d분 → 실제 %3$d분</string>
+    <string name="weekly_review_calibration_empty">예상 시간이 있는 작업에 집중하면 시간 오차를 확인할 수 있습니다.</string>
+    <string name="weekly_review_focus_breakdown">프로젝트별 집중 시간</string>
+    <string name="weekly_review_focus_item">%1$s · %2$d분</string>
+    <string name="vault_saved_views_section">저장된 뷰</string>
+    <string name="vault_filter_name_hint">뷰 이름 (예: 중요 작업)</string>
+    <string name="vault_filter_delete_view">저장된 뷰 삭제</string>
+    <string name="detail_add_attachment">사진 추가</string>
+    <string name="detail_replace_attachment">사진 변경</string>
+    <string name="detail_remove_attachment">사진 제거</string>
+    <string name="detail_attachment_error">이미지를 읽거나 압축할 수 없습니다.</string>
 </resources>

@@ -96,6 +96,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import com.zero.todo.data.preferences.SavedVaultFilterView
+import com.zero.todo.domain.model.FocusSession
 import com.zero.todo.domain.model.TagTreeBuilder
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -118,8 +120,10 @@ data class MainUiState(
     val nowTaskRequest: NowTaskRequest? = null,
     val todayCompletedCount: Int = 0,
     val weeklyFocusMinutes: Int = 0,
+    val allFocusSessions: List<FocusSession> = emptyList(),
     val hideCompletedTasks: Boolean = true,
     val savedVaultFilter: String? = null,
+    val savedVaultFilters: List<SavedVaultFilterView> = emptyList(),
     val activeVaultFilter: String? = null,
     val runwayQueue: List<TaskItem> = emptyList(),
     val focusedRunwayTaskId: String? = null,
@@ -427,12 +431,19 @@ class MainViewModel @Inject constructor(
         val failedFilingTaskId: String? = null
     )
 
-    private val weeklyFocusMinutesFlow = currentDateFlow.flatMapLatest { date ->
+    private val allFocusSessionsFlow: Flow<List<FocusSession>> = focusRepository.observeAllSessions()
+
+    private val weeklyFocusSummaryFlow: Flow<Pair<Int, List<FocusSession>>> = combine(
+        currentDateFlow,
+        allFocusSessionsFlow
+    ) { date, sessions ->
         val monday = date.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
-        focusRepository.observeTotalFocusSecondsBetween(
-            ZeroDateFormatter.startOfDayMillis(monday),
-            ZeroDateFormatter.startOfDayMillis(monday.plusWeeks(1))
-        ).map { it / 60 }
+        val start = ZeroDateFormatter.startOfDayMillis(monday)
+        val end = ZeroDateFormatter.startOfDayMillis(monday.plusWeeks(1))
+        val minutes = sessions
+            .filter { !it.isDeleted && it.completedAt in start until end }
+            .sumOf { it.durationSeconds } / 60
+        minutes to sessions
     }
 
     private data class SearchAndTrashBundle(
@@ -445,6 +456,7 @@ class MainViewModel @Inject constructor(
         val pinnedRunwayTaskId: String?,
         val focusedRunwayTaskId: String?,
         val weeklyFocusMinutes: Int,
+        val allFocusSessions: List<FocusSession>,
         val nowTaskRequest: NowTaskRequest?
     )
 
@@ -510,7 +522,7 @@ class MainViewModel @Inject constructor(
         skippedRunwayIdsFlow,
         pinnedRunwayTaskIdFlow,
         focusedRunwayTaskIdFlow,
-        weeklyFocusMinutesFlow,
+        weeklyFocusSummaryFlow,
         nowTaskRequestFlow
     ) { values ->
         val query = values[0] as String
@@ -523,10 +535,11 @@ class MainViewModel @Inject constructor(
         val skippedIds = values[5] as List<String>
         val pinnedId = values[6] as String?
         val focusedId = values[7] as String?
-        val weeklyFocusMinutes = values[8] as Int
+        @Suppress("UNCHECKED_CAST")
+        val focusSummary = values[8] as Pair<Int, List<FocusSession>>
         SearchAndTrashBundle(
             query, isOpen, deleted, webDavStatus, triageSession, skippedIds, pinnedId, focusedId,
-            weeklyFocusMinutes, values[9] as NowTaskRequest?
+            focusSummary.first, focusSummary.second, values[9] as NowTaskRequest?
         )
     }
 
@@ -711,8 +724,10 @@ class MainViewModel @Inject constructor(
             nowTaskRequest = searchTrash.nowTaskRequest,
             todayCompletedCount = todayCompletedCount,
             weeklyFocusMinutes = searchTrash.weeklyFocusMinutes,
+            allFocusSessions = searchTrash.allFocusSessions,
             hideCompletedTasks = ui.preferences.hideCompletedTasks,
             savedVaultFilter = ui.preferences.savedVaultFilter,
+            savedVaultFilters = ui.preferences.savedVaultFilters,
             runwayQueue = runwayQueue,
             focusedRunwayTaskId = resolvedFocusedId,
             triageQueue = triageQueue,
@@ -795,6 +810,8 @@ class MainViewModel @Inject constructor(
         executeTheme = prefs.executeTheme,
         atlasMapSettings = prefs.atlasMapSettings,
         dailyCapacityMinutes = prefs.dailyCapacityMinutes,
+        savedVaultFilter = prefs.savedVaultFilter,
+        savedVaultFilters = prefs.savedVaultFilters,
         isDarkTheme = prefs.isDarkTheme,
         activeAccent = prefs.accent,
         antiMisclickMode = prefs.antiMisclickMode,
@@ -1634,6 +1651,12 @@ class MainViewModel @Inject constructor(
 
     fun saveVaultFilter(filter: String) = userPreferencesRepository.saveVaultFilter(filter)
 
+    fun saveNamedVaultFilter(name: String, filterJson: String) =
+        userPreferencesRepository.saveNamedVaultFilter(name, filterJson)
+
+    fun deleteNamedVaultFilter(id: String) =
+        userPreferencesRepository.deleteNamedVaultFilter(id)
+
     suspend fun moveVaultTasks(taskIds: List<String>, folderId: String?) {
         taskRepository.moveTasksToFolder(taskIds, folderId)
         widgetRefresher.refreshTasks()
@@ -1955,6 +1978,31 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    fun duplicateTask(task: TaskItem, copySuffix: String = " (Copy)") {
+        viewModelScope.launch {
+            val copy = taskRepository.duplicateTaskSubtree(task.id, copySuffix) ?: return@launch
+            selectTask(copy.id)
+            undoBannerFlow.value = UndoBannerState(
+                taskId = copy.id,
+                taskTitle = task.title,
+                undoType = UndoType.RESTORE_DUPLICATED_TASK
+            )
+            widgetRefresher.refreshTasks()
+        }
+    }
+
+    fun saveTaskAttachment(taskId: String, jpeg: ByteArray) {
+        viewModelScope.launch {
+            runCatching { taskRepository.saveAttachment(taskId, jpeg) }
+        }
+    }
+
+    fun deleteTaskAttachment(taskId: String) {
+        viewModelScope.launch {
+            taskRepository.deleteAttachment(taskId)
+        }
+    }
+
     fun deleteTask(task: TaskItem) {
         viewModelScope.launch {
             val deletedIds = taskRepository.softDeleteTask(task.id)
@@ -2030,6 +2078,12 @@ class MainViewModel @Inject constructor(
                     if (taskRepository.undoSkipTaskOccurrence(change)) {
                         change.before.forEach(::syncTaskReminder)
                         focusController.syncFocusedTask(change.before.first())
+                    }
+                }
+                UndoType.RESTORE_DUPLICATED_TASK -> {
+                    taskRepository.permanentlyDeleteTask(banner.taskId)
+                    if (selectedTaskIdFlow.value == banner.taskId) {
+                        selectTask(null)
                     }
                 }
             }

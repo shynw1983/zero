@@ -621,7 +621,66 @@ async function checkTaskSharing(browser, mobile) {
     assert.equal(await dialog.getByText('Mina',{exact:true}).count(),0);
     assert.deepEqual(removed,['pending','member']);
     await marked(tasks[1]).waitFor({state:'detached'});
-    assert.equal(await marked(tasks[2]).count(),1);
+    assert.equal(await marked(tasks[1]).count(),1);
+  } finally { await context.close(); }
+}
+
+async function checkP1Features(browser, mobile) {
+  const context = await browser.newContext(mobile ? devices['iPhone 13'] : {viewport:{width:1280,height:900}});
+  try {
+    await signedInFixture(context);
+    const page = await context.newPage();
+    await page.goto(origin);
+    await page.locator('.shell').waitFor();
+    await control(page,'nav','all').click();
+    await page.locator('[data-form=quick] [name=title]').fill('Original Project');
+    await page.locator('[data-form=quick] .quick-send').click();
+    const rowTitle=page.locator('.taskcards .rowtitle',{hasText:'Original Project'});
+    await rowTitle.waitFor();
+    const origId=await rowTitle.getAttribute('data-id');
+
+    // Duplicate task via detail actions menu
+    await rowTitle.click();
+    const dForm=page.locator('form[data-form=detail]:visible');
+    await dForm.waitFor();
+    await control(dForm,'addattachment',origId).waitFor();
+    await control(dForm,'rowoptions',origId).click();
+    await control(page.locator('dialog[open]'),'duplicate',origId).click();
+    await page.locator('form[data-form=detail]:visible [name=title]').waitFor();
+    assert.equal(await page.locator('form[data-form=detail]:visible [name=title]').inputValue(),'Original Project (Copy)');
+    if(mobile) await control(page.locator('form[data-form=detail]:visible'),'closeDetail').click();
+    await page.locator('.taskcards .rowtitle',{hasText:'Original Project (Copy)'}).waitFor();
+
+    // Save, apply, and delete a named filter view
+    if(await control(page,'filters').isVisible()) await control(page,'filters').click();
+    else { await control(page,'listmenu').click(); await control(page.locator('dialog[open]'),'filters').click(); }
+    const fForm=page.locator('dialog[open] form[data-form=filters]');
+    await fForm.locator('[name=viewName]').fill('P1 High View');
+    await fForm.locator('[name=status]').selectOption('open');
+    await fForm.locator('button[name=op][value=save]').click();
+    await page.locator('dialog[open]').waitFor({state:'hidden'});
+
+    if(mobile) await control(page,'drawer').click();
+    const savedNav=page.locator('.sidenav [data-action=applyfilterview]',{hasText:'P1 High View'});
+    await savedNav.waitFor();
+    await savedNav.click();
+    await page.locator('.filter-summary').waitFor();
+
+    if(await control(page,'filters').isVisible()) await control(page,'filters').click();
+    else { await control(page,'listmenu').click(); await control(page.locator('dialog[open]'),'filters').click(); }
+    const delBtn=page.locator('dialog[open] [data-action=deletefilterview]');
+    await delBtn.waitFor();
+    await delBtn.click();
+    await control(page.locator('dialog[open]'),'close').click();
+    assert.equal(await savedNav.count(),0);
+
+    // Verify Weekly Review calibration section
+    await control(page,'listmenu').click();
+    await control(page.locator('dialog[open]'),'review').click();
+    await page.locator('dialog[open] .review-pane').getByText('Time calibration').waitFor();
+    await page.locator('dialog[open] .review-pane').getByText('Focus time by project').waitFor();
+    await control(page.locator('dialog[open]'),'close').click();
+    console.log('Verified P1 duplicate, named saved views and weekly calibration on '+(mobile?'phone':'desktop'));
   } finally { await context.close(); }
 }
 
@@ -633,6 +692,7 @@ async function main() {
       await checkEntry(browser,false);
       await checkProjectFolders(browser, false);
       await checkTaskSharing(browser, false);
+      await checkP1Features(browser, false);
       await scenario(browser, 'chromium', false);
       await scenario(browser, 'chromium', true);
     } finally { await browser.close(); }
@@ -643,6 +703,7 @@ async function main() {
       await checkEntry(browser,true);
       await checkProjectFolders(browser, true);
       await checkTaskSharing(browser, true);
+      await checkP1Features(browser, true);
       await scenario(browser, 'webkit', true);
     } finally { await browser.close(); }
   }

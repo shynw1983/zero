@@ -32,6 +32,9 @@ interface TaskRepository {
     fun observeAttachment(taskId: String): Flow<ByteArray?>
 
     suspend fun createSharedTask(title: String, originalText: String, jpeg: ByteArray?): TaskItem
+    suspend fun saveAttachment(taskId: String, jpeg: ByteArray)
+    suspend fun deleteAttachment(taskId: String)
+    suspend fun duplicateTaskSubtree(taskId: String, copySuffix: String): TaskItem?
 
     suspend fun getTaskById(taskId: String): TaskItem?
     suspend fun getDescendantSubtasksSnapshot(rootTaskId: String): List<TaskItem>

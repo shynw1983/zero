@@ -69,6 +69,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -94,6 +95,10 @@ import com.zero.todo.R
 import com.zero.todo.feature.tasklist.TaskSharingMark
 import com.zero.todo.core.common.RecurrenceRule
 import com.zero.todo.core.common.ZeroDateFormatter
+import com.zero.todo.core.common.readSharedTaskImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.zero.todo.core.notification.ZeroNotificationHelper
 import com.zero.todo.core.designsystem.ZeroCardShape
 import com.zero.todo.core.designsystem.ZeroDimens
@@ -189,11 +194,14 @@ fun TaskDetailPane(
     onUpdatePlaceTriggerOverride: (task: TaskItem, triggerMode: PlaceTriggerMode?) -> Unit = { _, _ -> },
     onSelectTag: (tagId: String) -> Unit,
     onDeleteTask: (TaskItem) -> Unit,
+    onDuplicateTask: (TaskItem) -> Unit = {},
     onSkipOccurrence: (TaskItem) -> Unit = {},
     onOpenAiBreakdown: (TaskItem) -> Unit = {},
     onPlanTask: (TaskItem, LocalDate?, Int?) -> Unit = { _, _, _ -> },
     onSetProjectStartMonth: (TaskItem, YearMonth?) -> Unit = { _, _ -> },
     attachmentJpeg: ByteArray? = null,
+    onSaveAttachment: (String, ByteArray) -> Unit = { _, _ -> },
+    onDeleteAttachment: (String) -> Unit = {},
     onStartTaskNow: (TaskItem) -> Unit = {},
     tagPathById: Map<String, String> = emptyMap(),
     allTags: List<TagItem> = emptyList(),
@@ -206,6 +214,7 @@ fun TaskDetailPane(
     val haptics = rememberZeroHaptics()
     val context = LocalContext.current
     val activeLocale = LocalConfiguration.current.locales[0]
+    val coroutineScope = rememberCoroutineScope()
 
     var pendingReminderMillis by remember { mutableStateOf<Long?>(null) }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -216,6 +225,22 @@ fun TaskDetailPane(
             onUpdateReminder(task, pending)
         }
         pendingReminderMillis = null
+    }
+    val attachmentPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        val currentTask = task ?: return@rememberLauncherForActivityResult
+        if (uri == null || currentTask.isDeleted) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            val jpeg = withContext(Dispatchers.IO) {
+                runCatching { readSharedTaskImage(context.contentResolver, uri) }.getOrNull()
+            }
+            if (jpeg != null) {
+                onSaveAttachment(currentTask.id, jpeg)
+            } else {
+                Toast.makeText(context, R.string.detail_attachment_error, Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     fun applyReminderWithPermission(targetTask: TaskItem, reminderMillis: Long?) {
@@ -528,6 +553,21 @@ fun TaskDetailPane(
                                 onClick = {
                                     showTaskActions = false
                                     onSkipOccurrence(task)
+                                }
+                            )
+                        }
+                        if (!task.isDeleted) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(stringResource(
+                                        if (flattenedSubtasks.isNotEmpty()) R.string.task_duplicate_project
+                                        else R.string.task_duplicate
+                                    ))
+                                },
+                                onClick = {
+                                    showTaskActions = false
+                                    haptics.confirm()
+                                    onDuplicateTask(task)
                                 }
                             )
                         }
@@ -912,6 +952,56 @@ fun TaskDetailPane(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).clip(ZeroCardShape),
                     contentScale = ContentScale.Fit
                 )
+            }
+            if (!task.isDeleted) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 44.dp)
+                            .clip(ZeroSmallShape)
+                            .background(colors.surface)
+                            .hairlineBorder(shape = ZeroSmallShape)
+                            .clickable(role = Role.Button) {
+                                haptics.reorderTick()
+                                attachmentPickerLauncher.launch("image/*")
+                            }
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (sharedImage != null) R.string.detail_replace_attachment
+                                else R.string.detail_add_attachment
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.textSecondary
+                        )
+                    }
+                    if (sharedImage != null) {
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 44.dp)
+                                .clip(ZeroSmallShape)
+                                .background(colors.surface)
+                                .hairlineBorder(shape = ZeroSmallShape)
+                                .clickable(role = Role.Button) {
+                                    haptics.confirm()
+                                    onDeleteAttachment(task.id)
+                                }
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = stringResource(R.string.detail_remove_attachment),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.priorityUrgent
+                            )
+                        }
+                    }
+                }
             }
 
             // Lightweight "First Tiny Step" Icebreaker Field
