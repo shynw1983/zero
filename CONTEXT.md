@@ -118,6 +118,8 @@
 
 ## 4. 当前进度与待解决问题
 
+**2026-12-01 交接。** v2.25.12 的代码和发布记录均已推送到 `main`。本轮工作已提交，工作区仅留本地附件、构建日志及验收产物。下轮优先在用户的日语折叠屏复核项目图标和厂商桌面刷新，再按第 6 节继续。
+
 **2026-11-29 交接。** 前端审查的 17 项改动已随 v2.23.0 发布，v2.23.1 统一了 ATLAS 任务选择器高度，v2.23.2 恢复了任务详情的直接编辑，v2.23.3 将优先级和时间安排移到顶部，v2.23.4 统一了详情的对齐、间距和录入行。待折叠屏真机验收。本机保留[原始设计审查](outputs/design-review-v2.22.1/ZERO-前端设计审查.html)和[五组新旧界面对照](outputs/design-review-v2.23.0/ZERO-界面对照.html)。
 
 * **当前进度**：v2.25.12 / code 90（`30940a2`）已发布至 GitHub、App Labs（`86ba74a`）及网页版。两包签名、架构、16 KB 对齐、SHA-256 和公网下载已核对。网页生产资源与本地构建一致，线上浏览器回归与 CI 通过。[下载](https://github.com/shynw1983/zero/releases/tag/v2.25.12) · [发布回归](https://github.com/shynw1983/zero/actions/runs/46543770462)。
@@ -131,7 +133,7 @@
 * **五人内测基线（v2.24.0 / code 74）**：设置内的邮箱验证码、个人跨端同步、指定邮箱项目邀请、共享任务编辑和冲突恢复。本地 Supabase Auth、Mailpit 和 PostgreSQL 已验证邮箱验证码登录、同账号个人同步、邀请和成员回写，以及重试和个人计划隔离。Android 204 项及 Web 24 项测试通过，通用 Release APK 构建通过，签名与 v2.23.5 一致；已从同一账号的 iPhone 尺寸 WebKit 读到 Android Room 写入的私人任务和共享修改。Chrome、WebKit 均通过布局及离线回归。Android 切换账号会清空上个工作区的撤销、搜索、任务选择和未确认的恢复预览。内测分支为 `codex/supabase-five-user-pilot`。
 * **托管验证码（2026-11-30）**：东京 `zero` 使用 Resend 通过 TLS SMTP 发信，发件人为 `ZERO <no-reply@foundr1.jp>`。专用密钥仅能从已验证的 `foundr1.jp` 发信。正式环境按仓库模板显示六位验证码，十分钟有效。两个内测地址各请求一次，Auth 均返回 HTTP 200，Resend 均记录为 `delivered`。
 * **当前涉及的核心文件**：
-  * 项目图标：安卓矢量资源 `app/src/main/res/drawable/ic_task_project_branch.xml`，Web 等效图形在 `web/src/ui.mjs`。
+  * 项目图标由 `AntiMisclickTaskCard.kt` 中的 `TaskLocationBadge` 绘制。安卓矢量资源 `app/src/main/res/drawable/ic_task_project_branch.xml`，Web 等效图形在 `web/src/ui.mjs`。
   * 卡片归属计算与展示：`feature/tasklist/{TaskCardLocation,TaskListPane,AntiMisclickTaskCard}.kt`、`feature/calendar/CalendarPane.kt`、`web/src/{model,views,ui}.mjs`、`web/src/app.css`。回归覆盖 Android `TaskCardLocationTest`、`TaskCardGestureTest` 及 Web `model.test.mjs`、`browser-smoke.cjs`。
   * 已完成可见性：`data/preferences/UserPreferencesRepository.kt`、`feature/main/{MainViewModel,ZeroAppRoot,ZeroAdaptiveShell}.kt`、`feature/tasklist/{TaskListHierarchy,TaskListPane}.kt`、`feature/taskdetail/TaskDetailPane.kt`、`web/src/{views,app}.mjs`。回归见 `VaultVisibilityPreferencesTest.kt`、`TaskCardGestureTest.kt`、`web/tests/browser-smoke.cjs`。
 
@@ -243,7 +245,12 @@
 
 ## 6. 下一步计划（新对话直接从这里开始）
 
-在日语真机升级到 v2.25.12 后，先看项目图标的小圆点与分支在实际字号下是否清楚，再核对「今日」卡片的项目名、独立任务的文件夹、同名项目的区分和窄屏换行，再核对整理库全局开关、重启记忆、项目内临时展开，以及 J+ 的全部、未完成与已完成三组结果，复核原有「物件申込み」的文件夹，以及跨项目拖拽和撤销。继续在用户实际使用的厂商桌面复核快速翻日/翻周、切换视图、完成与撤销。Android 11 Launcher3 已完成新旧版本对照。再在两台实体设备上复核共享图标的小字号辨识度，以及协作者接受、移除后的跨端更新。使用 v2.25.4 在日语折叠屏「今日」左栏调出分体键盘，核对输入行、日期换行与保存。另在两台真机核对日语任务详情「分享任务」直接显示已有成员和待接受邀请、父子任务分别分享、撤回邀请、从来源移除成员，以及离线设备重新同步后的任务可见性。
+在日语折叠屏升级到 v2.25.12 后，按以下场景验收。此前的网页截图使用本地示例任务，用户设备上的实际任务数和归属需在真机查看。
+
+* 在 J+ 打开「仕様確認」和「物件申込み」所在的列表，检查父项目名前的三个小圆点在浅色、深色和常用字号下是否清晰。再到「今日」核对独立任务的文件夹、同名项目的区分和长名称在窄栏的显示。
+* 在同一文件夹依次切换全部、未完成和已完成，核对行与计数。重启后检查全局隐藏偏好，在项目内临时展开已完成项；核对「物件申込み」的文件夹以及跨项目拖拽后的归属和撤销。
+* 在用户实际使用的厂商桌面连续翻日、翻周、切换列表与日历，再完成和撤销任务。重点观察桌面是否跟着刷新，以及原内容是否短暂变白。Android 11 Launcher3 的新旧版本对照见第 4 节。
+* 在折叠屏「今日」左栏调出分体键盘，核对输入行、日期换行与保存。用两台设备复核共享图标的小字号辨识度、父子任务分别分享、已有成员与待接受邀请，以及接受、撤回、移除和离线后重连的可见性。
 
 每项功能或修复做完并验证后，在同一轮发布到现有 APK 下载渠道和网页版。所有功能完工、首次上架应用商店前，与用户统一审查各开关和操作入口的一致性、便利性和效率。入口评估记录：详情右上角日语「完了」容易被理解为结束编辑；候选方案是从顶栏移除，保留列表勾选，并在单栏详情的更多菜单提供明确的完成与恢复操作。
 
