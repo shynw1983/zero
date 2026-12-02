@@ -361,14 +361,15 @@ dialog[data-view=settings] h2::before {content:"";width:7px;height:7px;border-ra
 .cal-today {flex:none;min-width:var(--toolbar-control);min-height:var(--toolbar-control);padding:0 12px;border-radius:var(--small-radius);border:var(--hairline) solid var(--line);background:var(--surface);color:color-mix(in srgb,var(--muted) 60%,transparent);font:var(--type-labelMedium)}
 .cal-today.active {background:var(--wash);border-color:color-mix(in srgb,var(--accent) 55%,transparent);color:var(--accent)}
 .cal-content {overscroll-behavior:contain}
+.cal-content-month {overflow:hidden;display:flex;flex-direction:column}
 .cal-shell {border-bottom:var(--hairline) solid var(--line)}
 .cal-shell .calendar {padding:6px var(--pane-gutter) 2px;border-bottom:0}
-.cal-month {display:flex;flex-direction:column;min-height:100%}
-.cal-weekdays {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;padding:6px var(--pane-gutter);text-align:center;color:var(--muted);border-bottom:var(--hairline) solid var(--line)}
-.cal-month-rows {flex:1;display:flex;flex-direction:column}
+.cal-month {flex:1;min-height:0;display:flex;flex-direction:column}
+.cal-weekdays {flex:none;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;padding:6px var(--pane-gutter);text-align:center;color:var(--muted);border-bottom:var(--hairline) solid var(--line)}
+.cal-month-rows {flex:1;min-height:0;display:flex;flex-direction:column}
 .cal-month:not(.has-drawer) .cal-week-row {flex:1}
 .cal-week-row {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;padding:2px var(--pane-gutter);min-height:66px;border-bottom:var(--hairline) solid color-mix(in srgb,var(--line) 65%,transparent)}
-.cal-week-row.compact {min-height:46px}
+.cal-week-row.compact {flex:none;min-height:38px}
 .cal-day-cell {display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;padding:4px 1px;border:0;border-radius:var(--small-radius);background:transparent}
 .cal-num {width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font:var(--type-counter);color:var(--fg)}
 .cal-day-cell.istoday .cal-num {background:var(--wash);color:var(--accent)}
@@ -381,10 +382,11 @@ dialog[data-view=settings] h2::before {content:"";width:7px;height:7px;border-ra
 .cal-dots {width:4px;height:4px;border-radius:50%}
 .cal-day-cell.occupied .cal-dots {background:var(--accent)}
 .cal-day-cell.overdue .cal-dots {background:var(--priority-urgent)}
-.cal-inline-agenda {padding:8px var(--pane-gutter);background:var(--surface);border-bottom:1px solid color-mix(in srgb,var(--accent) 28%,var(--line))}
-.cal-inline-agenda header {display:flex;align-items:center;gap:4px;margin-bottom:6px}
+.cal-inline-agenda {flex:1;min-height:0;display:flex;flex-direction:column;padding:8px var(--pane-gutter) 0;background:var(--surface);border-bottom:1px solid color-mix(in srgb,var(--accent) 28%,var(--line))}
+.cal-inline-agenda header {flex:none;display:flex;align-items:center;gap:4px;margin-bottom:6px}
 .cal-inline-agenda h2 {margin-right:auto;font:var(--type-titleSmall)}
 .cal-inline-agenda .cal-close .icon {transform:rotate(180deg)}
+.cal-inline-scroll {flex:1;min-height:0;overflow-y:auto;padding-bottom:8px}
 .cal-agenda {padding:10px var(--pane-gutter)}
 .cal-content .timeslot {margin-inline:var(--pane-gutter)}
 .cal-agenda header {margin-bottom:8px}

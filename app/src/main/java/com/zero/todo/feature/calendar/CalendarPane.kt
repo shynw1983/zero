@@ -1,9 +1,5 @@
 package com.zero.todo.feature.calendar
 
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.runtime.LaunchedEffect
 import com.zero.todo.core.designsystem.ZeroDimens
 import com.zero.todo.core.designsystem.rememberZeroHaptics
 import java.time.temporal.ChronoUnit
@@ -515,16 +511,6 @@ private fun MonthAccordionView(
     val allWeeks = remember(yearMonth) {
         List(totalDays) { offset -> gridStart.plusDays(offset.toLong()) }.chunked(7)
     }
-    val listState = key(yearMonth) { rememberLazyListState() }
-
-    LaunchedEffect(expandedDate, allWeeks) {
-        if (expandedDate != null) {
-            val weekIdx = allWeeks.indexOfFirst { it.contains(expandedDate) }
-            if (weekIdx >= 0) {
-                listState.animateScrollToItem(weekIdx)
-            }
-        }
-    }
 
     Column(modifier = modifier.fillMaxWidth()) {
         // Pinned 7-column weekday header
@@ -547,172 +533,166 @@ private fun MonthAccordionView(
         }
 
         BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            val fullRowHeight = ((maxHeight - 8.dp) / allWeeks.size).coerceIn(60.dp, 108.dp)
-            val weekRowHeight by animateDpAsState(
-                targetValue = if (expandedDate == null) fullRowHeight else 46.dp,
-                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                label = "monthWeekRowHeight"
-            )
+            val compactRowHeight = ((maxHeight - 140.dp) / allWeeks.size).coerceIn(28.dp, 38.dp)
+            val showCompactDots = compactRowHeight >= 34.dp
 
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 12.dp)
-            ) {
+            Column(modifier = Modifier.fillMaxSize()) {
                 allWeeks.forEach { week ->
                     val weekContainsExpanded = expandedDate != null && week.contains(expandedDate)
 
-                    item(key = "week_${week.first()}") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(weekRowHeight)
-                                .hairlineDividerBottom(
-                                    color = if (weekContainsExpanded) {
-                                        colors.accent.copy(alpha = 0.35f)
-                                    } else {
-                                        colors.hairlineBorder.copy(alpha = 0.55f)
-                                    }
-                                )
-                                .padding(horizontal = ZeroDimens.PaneGutter),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            week.forEach { date ->
-                                val inMonth = date.month == yearMonth.month
-                                val isExpandedDay = expandedDate == date
-                                val isToday = date == today
-                                val dayTasks = tasksByDate[date].orEmpty()
-                                val incompleteTasks = dayTasks.filter { !it.isCompleted }
-                                val hasOverdue = incompleteTasks.any { task ->
-                                    date.isBefore(today) ||
-                                        (task.dueDate != null && !task.isAllDay && task.dueDate < scheduleNowMillis)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (expandedDate == null) Modifier.weight(1f)
+                                else Modifier.height(compactRowHeight)
+                            )
+                            .hairlineDividerBottom(
+                                color = if (weekContainsExpanded) {
+                                    colors.accent.copy(alpha = 0.35f)
+                                } else {
+                                    colors.hairlineBorder.copy(alpha = 0.55f)
                                 }
-                                val activeCount = incompleteTasks.size
-                                val hasCompletedOnly = activeCount == 0 && dayTasks.isNotEmpty()
+                            )
+                            .padding(horizontal = ZeroDimens.PaneGutter),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        week.forEach { date ->
+                            val inMonth = date.month == yearMonth.month
+                            val isExpandedDay = expandedDate == date
+                            val isToday = date == today
+                            val dayTasks = tasksByDate[date].orEmpty()
+                            val incompleteTasks = dayTasks.filter { !it.isCompleted }
+                            val hasOverdue = incompleteTasks.any { task ->
+                                date.isBefore(today) ||
+                                    (task.dueDate != null && !task.isAllDay && task.dueDate < scheduleNowMillis)
+                            }
+                            val activeCount = incompleteTasks.size
+                            val hasCompletedOnly = activeCount == 0 && dayTasks.isNotEmpty()
 
-                                Column(
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clip(ZeroSmallShape)
+                                    .clickable { onTapDate(date) }
+                                    .padding(horizontal = 1.dp, vertical = if (expandedDate == null) 4.dp else 2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = if (expandedDate == null) Arrangement.Top else Arrangement.Center
+                            ) {
+                                Box(
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                        .clip(ZeroSmallShape)
-                                        .clickable { onTapDate(date) }
-                                        .padding(horizontal = 1.dp, vertical = 4.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(24.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                when {
-                                                    isExpandedDay -> colors.accent
-                                                    isToday -> colors.accentSubtle
-                                                    else -> Color.Transparent
-                                                }
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = date.dayOfMonth.toString().padStart(2, '0'),
-                                            style = tabular.counter,
-                                            color = when {
-                                                isExpandedDay -> colors.onAccent
-                                                isToday -> colors.accent
-                                                inMonth -> colors.textPrimary
-                                                else -> colors.textMuted.copy(alpha = 0.4f)
+                                        .size(24.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            when {
+                                                isExpandedDay -> colors.accent
+                                                isToday -> colors.accentSubtle
+                                                else -> Color.Transparent
                                             }
-                                        )
-                                    }
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = date.dayOfMonth.toString().padStart(2, '0'),
+                                        style = tabular.counter,
+                                        color = when {
+                                            isExpandedDay -> colors.onAccent
+                                            isToday -> colors.accent
+                                            inMonth -> colors.textPrimary
+                                            else -> colors.textMuted.copy(alpha = 0.4f)
+                                        }
+                                    )
+                                }
 
-                                    if (expandedDate == null) {
-                                        if (incompleteTasks.isNotEmpty()) {
-                                            Spacer(modifier = Modifier.height(3.dp))
-                                            Column(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                                            ) {
-                                                incompleteTasks.take(2).forEach { task ->
-                                                    val itemOverdue = date.isBefore(today) ||
-                                                        (task.dueDate != null && !task.isAllDay && task.dueDate < scheduleNowMillis)
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .clip(RoundedCornerShape(3.dp))
-                                                            .background(
-                                                                if (itemOverdue) colors.priorityUrgent.copy(alpha = 0.14f)
-                                                                else colors.accentSubtle
-                                                            )
-                                                            .padding(horizontal = 2.dp, vertical = 1.dp)
-                                                    ) {
-                                                        Text(
-                                                            text = task.title,
-                                                            fontSize = 9.sp,
-                                                            lineHeight = 11.sp,
-                                                            color = if (itemOverdue) colors.priorityUrgent else colors.accent,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Clip
+                                if (expandedDate == null) {
+                                    if (incompleteTasks.isNotEmpty()) {
+                                        Spacer(modifier = Modifier.height(3.dp))
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            incompleteTasks.take(2).forEach { task ->
+                                                val itemOverdue = date.isBefore(today) ||
+                                                    (task.dueDate != null && !task.isAllDay && task.dueDate < scheduleNowMillis)
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(3.dp))
+                                                        .background(
+                                                            if (itemOverdue) colors.priorityUrgent.copy(alpha = 0.14f)
+                                                            else colors.accentSubtle
                                                         )
-                                                    }
-                                                }
-                                                if (incompleteTasks.size > 2) {
+                                                        .padding(horizontal = 2.dp, vertical = 1.dp)
+                                                ) {
                                                     Text(
-                                                        text = "+${incompleteTasks.size - 2}",
-                                                        fontSize = 8.sp,
-                                                        lineHeight = 10.sp,
-                                                        color = colors.textMuted,
-                                                        textAlign = TextAlign.Center,
-                                                        modifier = Modifier.fillMaxWidth()
+                                                        text = task.title,
+                                                        fontSize = 9.sp,
+                                                        lineHeight = 11.sp,
+                                                        color = if (itemOverdue) colors.priorityUrgent else colors.accent,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Clip
                                                     )
                                                 }
                                             }
-                                        } else if (hasCompletedOnly) {
-                                            Spacer(modifier = Modifier.height(5.dp))
+                                            if (incompleteTasks.size > 2) {
+                                                Text(
+                                                    text = "+${incompleteTasks.size - 2}",
+                                                    fontSize = 8.sp,
+                                                    lineHeight = 10.sp,
+                                                    color = colors.textMuted,
+                                                    textAlign = TextAlign.Center,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                            }
+                                        }
+                                    } else if (hasCompletedOnly) {
+                                        Spacer(modifier = Modifier.height(5.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .size(3.5.dp)
+                                                .clip(CircleShape)
+                                                .background(colors.textMuted.copy(alpha = 0.35f))
+                                        )
+                                    }
+                                } else if (showCompactDots) {
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Row(
+                                        modifier = Modifier.height(4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(2.5.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (hasOverdue) {
                                             Box(
                                                 modifier = Modifier
                                                     .size(3.5.dp)
                                                     .clip(CircleShape)
-                                                    .background(colors.textMuted.copy(alpha = 0.35f))
+                                                    .background(colors.priorityUrgent)
                                             )
                                         }
-                                    } else {
-                                        Spacer(modifier = Modifier.height(3.dp))
-                                        Row(
-                                            modifier = Modifier.height(4.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(2.5.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            if (hasOverdue) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(3.5.dp)
-                                                        .clip(CircleShape)
-                                                        .background(colors.priorityUrgent)
-                                                )
-                                            }
-                                            val plannedDots = (activeCount - if (hasOverdue) 1 else 0).coerceIn(0, 2)
-                                            repeat(plannedDots) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(3.5.dp)
-                                                        .clip(CircleShape)
-                                                        .background(colors.accent)
-                                                )
-                                            }
-                                            if (isExpandedDay && googleCalendar.events.isNotEmpty()) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(3.5.dp)
-                                                        .clip(CircleShape)
-                                                        .background(colors.textSecondary)
-                                                )
-                                            } else if (hasCompletedOnly && !hasOverdue) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(3.5.dp)
-                                                        .clip(CircleShape)
-                                                        .background(colors.textMuted.copy(alpha = 0.4f))
-                                                )
-                                            }
+                                        val plannedDots = (activeCount - if (hasOverdue) 1 else 0).coerceIn(0, 2)
+                                        repeat(plannedDots) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(3.5.dp)
+                                                    .clip(CircleShape)
+                                                    .background(colors.accent)
+                                            )
+                                        }
+                                        if (isExpandedDay && googleCalendar.events.isNotEmpty()) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(3.5.dp)
+                                                    .clip(CircleShape)
+                                                    .background(colors.textSecondary)
+                                            )
+                                        } else if (hasCompletedOnly && !hasOverdue) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(3.5.dp)
+                                                    .clip(CircleShape)
+                                                    .background(colors.textMuted.copy(alpha = 0.4f))
+                                            )
                                         }
                                     }
                                 }
@@ -720,16 +700,28 @@ private fun MonthAccordionView(
                         }
                     }
 
-                    if (weekContainsExpanded && expandedDate != null) {
-                        item(key = "inline_header_$expandedDate") {
-                            val dateLabel = remember(expandedDate, activeLocale) {
-                                ZeroDateFormatter.formatMonthDayWeekday(expandedDate, activeLocale)
-                            }
+                    if (weekContainsExpanded) {
+                        val activeDay = expandedDate!!
+                        val drawerListState = key(activeDay) { rememberLazyListState() }
+                        val dateLabel = remember(activeDay, activeLocale) {
+                            ZeroDateFormatter.formatMonthDayWeekday(activeDay, activeLocale)
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .background(colors.surface)
+                                .hairlineDividerBottom(color = colors.accent.copy(alpha = 0.25f))
+                        ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(colors.surface)
-                                    .padding(start = ZeroDimens.PaneGutter, end = ZeroDimens.PaneGutter - 6.dp, top = 8.dp, bottom = 2.dp),
+                                    .padding(
+                                        start = ZeroDimens.PaneGutter,
+                                        end = ZeroDimens.PaneGutter - 6.dp,
+                                        top = 6.dp,
+                                        bottom = 2.dp
+                                    ),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -763,87 +755,71 @@ private fun MonthAccordionView(
                                     }
                                 }
                             }
-                        }
 
-                        if (googleCalendar.day !is GoogleCalendarDay.Ready) {
-                            item(key = "inline_gcal_status_$expandedDate") {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(colors.surface)
-                                        .padding(horizontal = ZeroDimens.PaneGutter, vertical = 4.dp)
-                                ) {
-                                    GoogleCalendarStatus(googleCalendar)
+                            LazyColumn(
+                                state = drawerListState,
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                contentPadding = PaddingValues(
+                                    start = ZeroDimens.PaneGutter,
+                                    end = ZeroDimens.PaneGutter,
+                                    bottom = 8.dp
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(0.dp)
+                            ) {
+                                if (googleCalendar.day !is GoogleCalendarDay.Ready) {
+                                    item(key = "inline_gcal_status_$activeDay") {
+                                        Box(modifier = Modifier.padding(vertical = 4.dp)) {
+                                            GoogleCalendarStatus(googleCalendar)
+                                        }
+                                    }
+                                }
+
+                                items(
+                                    items = googleCalendar.events,
+                                    key = { "inline_gcal_${activeDay}_${it.occurrenceKey}" }
+                                ) { event ->
+                                    Box(modifier = Modifier.padding(vertical = 4.dp)) {
+                                        GoogleCalendarEventCard(event, activeDay, zoneId)
+                                    }
+                                }
+
+                                items(
+                                    items = selectedDayTasks,
+                                    key = { "inline_task_${activeDay}_${it.id}" }
+                                ) { task ->
+                                    AntiMisclickTaskCard(
+                                        scheduleNowMillis = scheduleNowMillis,
+                                        task = task,
+                                        isSelected = task.id == selectedTaskId,
+                                        isListScrolling = drawerListState.isScrollInProgress,
+                                        isDragging = false,
+                                        dragOffsetY = 0f,
+                                        location = locations[task.id],
+                                        antiMisclickMode = antiMisclickMode,
+                                        swipeActions = taskSwipeActions,
+                                        onToggleComplete = onToggleTaskComplete,
+                                        onDeleteTask = onDeleteTask,
+                                        onSelectTask = onSelectTask,
+                                        onOpenTaskActions = onOpenTaskActions,
+                                        onTagClick = onSelectTag,
+                                        modifier = Modifier.animateItem(placementSpec = ZeroMotion.IntOffsetSpring)
+                                    )
+                                }
+
+                                if (selectedDayTasks.isEmpty() && googleCalendar.events.isEmpty() && googleCalendar.day != GoogleCalendarDay.Loading) {
+                                    item(key = "inline_empty_$activeDay") {
+                                        Text(
+                                            text = stringResource(R.string.cal_day_empty),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.textMuted,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 14.dp)
+                                        )
+                                    }
                                 }
                             }
-                        }
-
-                        items(
-                            items = googleCalendar.events,
-                            key = { "inline_gcal_${expandedDate}_${it.occurrenceKey}" }
-                        ) { event ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(colors.surface)
-                                    .padding(horizontal = ZeroDimens.PaneGutter, vertical = 4.dp)
-                            ) {
-                                GoogleCalendarEventCard(event, expandedDate, zoneId)
-                            }
-                        }
-
-                        items(
-                            items = selectedDayTasks,
-                            key = { "inline_task_${expandedDate}_${it.id}" }
-                        ) { task ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(colors.surface)
-                                    .padding(horizontal = ZeroDimens.PaneGutter)
-                            ) {
-                                AntiMisclickTaskCard(
-                                    scheduleNowMillis = scheduleNowMillis,
-                                    task = task,
-                                    isSelected = task.id == selectedTaskId,
-                                    isListScrolling = listState.isScrollInProgress,
-                                    isDragging = false,
-                                    dragOffsetY = 0f,
-                                    location = locations[task.id],
-                                    antiMisclickMode = antiMisclickMode,
-                                    swipeActions = taskSwipeActions,
-                                    onToggleComplete = onToggleTaskComplete,
-                                    onDeleteTask = onDeleteTask,
-                                    onSelectTask = onSelectTask,
-                                    onOpenTaskActions = onOpenTaskActions,
-                                    onTagClick = onSelectTag
-                                )
-                            }
-                        }
-
-                        if (selectedDayTasks.isEmpty() && googleCalendar.events.isEmpty() && googleCalendar.day != GoogleCalendarDay.Loading) {
-                            item(key = "inline_empty_$expandedDate") {
-                                Text(
-                                    text = stringResource(R.string.cal_day_empty),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.textMuted,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(colors.surface)
-                                        .padding(horizontal = ZeroDimens.PaneGutter, vertical = 14.dp)
-                                )
-                            }
-                        }
-
-                        item(key = "inline_footer_$expandedDate") {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(8.dp)
-                                    .background(colors.surface)
-                                    .hairlineDividerBottom(color = colors.accent.copy(alpha = 0.25f))
-                            )
                         }
                     }
                 }
