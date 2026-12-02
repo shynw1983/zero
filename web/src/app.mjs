@@ -733,10 +733,18 @@ async function action(key,id,el) {
       if(modalKey==='filters')dialog('filters',tr('web_filters'),filterDialog(u,savedFilterViews(state.prefs)));
       render();break;}
     case 'loadfilter':Object.assign(u,structuredClone(state.prefs.filter));closeModal();render();break;
-    case 'day':if(u.calMode==='month' && id===u.day) u.calCollapsed=!u.calCollapsed;else u.day=id;render();break;
-    case 'togglecal':u.calCollapsed=!u.calCollapsed;render();break;
+    case 'day':
+      if((u.calMode??'month')==='month' && !el?.classList.contains('cal-today')){
+        if(u.calExpandedDay===id) u.calExpandedDay=null;
+        else {u.day=id;u.calExpandedDay=id;}
+      } else {
+        u.day=id;
+        if((u.calMode??'month')==='month') u.calExpandedDay=id;
+      }
+      render();break;
+    case 'togglecal':u.calExpandedDay=null;render();break;
     case 'calmode':u.calMode=id;render();break;
-    case 'calstep':{const d=new Date(u.day+'T12:00');if(u.calMode==='week'||u.calMode==='day'||(u.calMode==='month'&&u.calCollapsed))d.setDate(d.getDate()+Number(id)*(u.calMode==='day'?1:7));else{d.setDate(1);d.setMonth(d.getMonth()+Number(id));}u.day=dateKey(d);render();break;}
+    case 'calstep':{const d=new Date(u.day+'T12:00');if(u.calMode==='week'||u.calMode==='day')d.setDate(d.getDate()+Number(id)*(u.calMode==='day'?1:7));else{d.setDate(1);d.setMonth(d.getMonth()+Number(id));u.calExpandedDay=null;}u.day=dateKey(d);render();break;}
     case 'schedule':{
       const tasks=db.tasks.filter(t=>!t.isCompleted&&!t.isDeleted);
       dialog('schedule',tr('plan_task_title'),(tasks.length?form('schedule',formLabel(tr('web_title'),select('taskId',tasks.map(t=>[t.id,t.title])))+formLabel(tr('plan_start_time_label'),input('time',id,'time'))+submit('action_save')):'')+btn('capture',tr('web_add'),{art:'plus'}));break;}
