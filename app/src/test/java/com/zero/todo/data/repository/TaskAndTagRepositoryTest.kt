@@ -107,6 +107,31 @@ class TaskAndTagRepositoryTest {
     }
 
     @Test
+    fun `month end BYMONTHDAY=-1 and completion-based recurrence compute expected next occurrences`() = runBlocking {
+        fun day(date: java.time.LocalDate) = ZeroDateFormatter.startOfDayMillis(date)
+        val nov30 = LocalDate.of(2026, 11, 30)
+        val dec03 = LocalDate.of(2026, 12, 3)
+
+        val monthEndTask = taskRepository.createTask(
+            title = "Month end bill",
+            dueDate = day(nov30),
+            recurrenceRule = "FREQ=MONTHLY;BYMONTHDAY=-1"
+        )
+        val nextMonthEnd = checkNotNull(taskRepository.completeTask(monthEndTask.id, nov30)).single()
+        assertEquals(day(LocalDate.of(2026, 12, 31)), nextMonthEnd.dueDate)
+
+        val intervalTask = taskRepository.createTask(
+            title = "Replace filter",
+            dueDate = day(nov30),
+            recurrenceRule = "FREQ=MONTHLY;X-ZERO-FROM=COMPLETION"
+        )
+        val nextAfterCompletion = checkNotNull(taskRepository.completeTask(intervalTask.id, dec03)).single()
+        val jan03 = day(LocalDate.of(2027, 1, 3))
+        assertEquals(jan03, nextAfterCompletion.dueDate)
+        assertEquals(jan03, nextAfterCompletion.recurrenceAnchor)
+    }
+
+    @Test
     fun `tag drop keeps its subtree and task links when inserted into a collapsed parent`() = runBlocking {
         val source = tagRepository.createTag("Source")
         val leaf = tagRepository.createTag("Leaf", parentId = source.id)

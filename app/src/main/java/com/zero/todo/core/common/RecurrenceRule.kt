@@ -2,21 +2,30 @@ package com.zero.todo.core.common
 
 import java.time.DayOfWeek
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
 /**
- * Lightweight RFC 5545 RRULE engine supporting presets (Daily, Weekdays, Weekly, Monthly, Yearly)
- * and custom rules (e.g. `FREQ=DAILY;INTERVAL=2`, `FREQ=WEEKLY;BYDAY=MO,WE,FR`) with localized
- * display labels for EN / ZH / JA / KO.
+ * Lightweight RFC 5545 RRULE engine supporting presets (Daily, Weekdays, Weekly, Monthly,
+ * Month End, Yearly), custom rules (e.g. `FREQ=DAILY;INTERVAL=2`, `FREQ=WEEKLY;BYDAY=MO,WE,FR`,
+ * `FREQ=MONTHLY;BYMONTHDAY=-1`), and fixed vs after-completion scheduling (`X-ZERO-FROM=COMPLETION`)
+ * with localized display labels for EN / ZH / JA / KO.
  */
 data class RecurrenceRule(
     val frequency: Frequency,
     val interval: Int = 1,
-    val byDays: Set<DayOfWeek> = emptySet()
+    val byDays: Set<DayOfWeek> = emptySet(),
+    val byMonthDay: Int? = null,
+    val scheduleMode: ScheduleMode = ScheduleMode.FIXED
 ) {
+    enum class ScheduleMode {
+        FIXED,
+        AFTER_COMPLETION
+    }
+
     enum class Frequency(val rruleValue: String) {
         DAILY("DAILY"),
         WEEKLY("WEEKLY"),
@@ -65,20 +74,36 @@ data class RecurrenceRule(
             val ordered = byDays.sortedBy { it.value }.joinToString(",") { it.toRruleCode() }
             append(";BYDAY=").append(ordered)
         }
+        byMonthDay?.takeIf { it == -1 || it in 1..31 }?.let { day ->
+            append(";BYMONTHDAY=").append(day)
+        }
+        if (scheduleMode == ScheduleMode.AFTER_COMPLETION) {
+            append(";X-ZERO-FROM=COMPLETION")
+        }
     }
 
     fun toDisplayLabel(locale: Locale = Locale.getDefault()): String {
         val lang = locale.language.lowercase(Locale.US)
-        if (frequency == Frequency.WEEKLY && interval == 1 && byDays == WEEKDAYS) {
-            return when (lang) {
+        val core = when {
+            frequency == Frequency.MONTHLY && byMonthDay == -1 -> when (lang) {
+                "zh" -> if (interval == 1) "每月最后一天" else "每 $interval 个月最后一天"
+                "ja" -> if (interval == 1) "毎月末" else "${interval}か月ごとの月末"
+                "ko" -> if (interval == 1) "매월 말일" else "${interval}개월마다 말일"
+                else -> if (interval == 1) "Last day of month" else "Last day every $interval months"
+            }
+            frequency == Frequency.MONTHLY && byMonthDay != null && byMonthDay in 1..31 -> when (lang) {
+                "zh" -> if (interval == 1) "每月 ${byMonthDay} 日" else "每 $interval 个月第 $byMonthDay 日"
+                "ja" -> if (interval == 1) "毎月${byMonthDay}日" else "${interval}か月ごとの${byMonthDay}日"
+                "ko" -> if (interval == 1) "매월 ${byMonthDay}일" else "${interval}개월마다 ${byMonthDay}일"
+                else -> if (interval == 1) "Monthly (day $byMonthDay)" else "Every $interval months (day $byMonthDay)"
+            }
+            frequency == Frequency.WEEKLY && interval == 1 && byDays == WEEKDAYS -> when (lang) {
                 "zh" -> "工作日"
                 "ja" -> "平日"
                 "ko" -> "평일"
                 else -> "Weekdays"
             }
-        }
-        if (interval == 1 && byDays.isEmpty()) {
-            return when (lang) {
+            interval == 1 && byDays.isEmpty() -> when (lang) {
                 "zh" -> when (frequency) {
                     Frequency.DAILY -> "每天"
                     Frequency.WEEKLY -> "每周"
@@ -104,22 +129,34 @@ data class RecurrenceRule(
                     Frequency.YEARLY -> "Yearly"
                 }
             }
-        }
-        val base = when (lang) {
-            "zh" -> if (interval == 1) "每${frequency.unitLabel(lang, false)}" else "每 $interval ${frequency.unitLabel(lang, true)}"
-            "ja" -> if (interval == 1) "毎${frequency.unitLabel(lang, false)}" else "${interval}${frequency.unitLabel(lang, true)}ごと"
-            "ko" -> if (interval == 1) "매${frequency.unitLabel(lang, false)}" else "${interval}${frequency.unitLabel(lang, true)}마다"
-            else -> if (interval == 1) "Every ${frequency.unitLabel(lang, false)}" else "Every $interval ${frequency.unitLabel(lang, true)}"
-        }
-        return if (byDays.isNotEmpty()) {
-            val separator = when (lang) {
-                "zh", "ja" -> "、"
-                else -> ", "
+            else -> {
+                val base = when (lang) {
+                    "zh" -> if (interval == 1) "每${frequency.unitLabel(lang, false)}" else "每 $interval ${frequency.unitLabel(lang, true)}"
+                    "ja" -> if (interval == 1) "毎${frequency.unitLabel(lang, false)}" else "${interval}${frequency.unitLabel(lang, true)}ごと"
+                    "ko" -> if (interval == 1) "매${frequency.unitLabel(lang, false)}" else "${interval}${frequency.unitLabel(lang, true)}마다"
+                    else -> if (interval == 1) "Every ${frequency.unitLabel(lang, false)}" else "Every $interval ${frequency.unitLabel(lang, true)}"
+                }
+                if (byDays.isNotEmpty()) {
+                    val separator = when (lang) {
+                        "zh", "ja" -> "、"
+                        else -> ", "
+                    }
+                    val days = byDays.sortedBy { it.value }.joinToString(separator) { it.toShortLabel(lang) }
+                    "$base ($days)"
+                } else {
+                    base
+                }
             }
-            val days = byDays.sortedBy { it.value }.joinToString(separator) { it.toShortLabel(lang) }
-            "$base ($days)"
+        }
+        return if (scheduleMode == ScheduleMode.AFTER_COMPLETION) {
+            when (lang) {
+                "zh" -> "$core · 完成后"
+                "ja" -> "$core · 完了後"
+                "ko" -> "$core · 완료 후"
+                else -> "$core · After completion"
+            }
         } else {
-            base
+            core
         }
     }
 
@@ -144,8 +181,12 @@ data class RecurrenceRule(
             }
             Frequency.MONTHLY -> {
                 val month = current.toLocalDate().withDayOfMonth(1).plusMonths(interval.toLong())
-                month.withDayOfMonth(minOf(anchor.dayOfMonth, month.lengthOfMonth()))
-                    .atTime(current.toLocalTime())
+                val targetDay = when {
+                    byMonthDay == -1 -> month.lengthOfMonth()
+                    byMonthDay != null && byMonthDay in 1..31 -> minOf(byMonthDay, month.lengthOfMonth())
+                    else -> minOf(anchor.dayOfMonth, month.lengthOfMonth())
+                }
+                month.withDayOfMonth(targetDay).atTime(current.toLocalTime())
             }
             Frequency.YEARLY -> {
                 val month = anchor.withDayOfMonth(1).withYear(current.year).plusYears(interval.toLong())
@@ -167,6 +208,49 @@ data class RecurrenceRule(
             next = nextOccurrenceMillis(next, zoneId, seriesAnchorMillis)
         }
         return next
+    }
+
+    private fun combineDateWithTimeOf(
+        date: LocalDate,
+        timeSourceMillis: Long?,
+        zoneId: ZoneId
+    ): Long = if (timeSourceMillis != null) {
+        val time = Instant.ofEpochMilli(timeSourceMillis).atZone(zoneId).toLocalTime()
+        date.atTime(time).atZone(zoneId).toInstant().toEpochMilli()
+    } else {
+        date.atStartOfDay(zoneId).toInstant().toEpochMilli()
+    }
+
+    fun nextDueOnComplete(
+        currentDueMillis: Long?,
+        today: LocalDate,
+        seriesAnchorMillis: Long?,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): Long {
+        if (scheduleMode == ScheduleMode.AFTER_COMPLETION) {
+            val base = combineDateWithTimeOf(today, currentDueMillis, zoneId)
+            return nextOccurrenceMillis(base, zoneId, base)
+        }
+        val todayStart = ZeroDateFormatter.startOfDayMillis(today, zoneId)
+        val anchorMillis = currentDueMillis ?: todayStart
+        val seriesAnchor = seriesAnchorMillis ?: anchorMillis
+        return nextOccurrenceOnOrAfter(anchorMillis, todayStart, seriesAnchor, zoneId)
+    }
+
+    fun nextDueOnSkip(
+        currentDueMillis: Long?,
+        today: LocalDate,
+        seriesAnchorMillis: Long?,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): Long {
+        val todayStart = ZeroDateFormatter.startOfDayMillis(today, zoneId)
+        val anchor = currentDueMillis ?: todayStart
+        if (scheduleMode == ScheduleMode.AFTER_COMPLETION) {
+            val base = if (anchor < todayStart) combineDateWithTimeOf(today, currentDueMillis, zoneId) else anchor
+            return nextOccurrenceMillis(base, zoneId, base)
+        }
+        val seriesAnchor = seriesAnchorMillis ?: anchor
+        return nextOccurrenceOnOrAfter(anchor, todayStart, seriesAnchor, zoneId)
     }
 
     private fun findNextByDay(current: LocalDateTime): LocalDateTime {
@@ -199,6 +283,7 @@ data class RecurrenceRule(
         val PRESET_WEEKDAYS = RecurrenceRule(Frequency.WEEKLY, byDays = WEEKDAYS)
         val PRESET_WEEKLY = RecurrenceRule(Frequency.WEEKLY)
         val PRESET_MONTHLY = RecurrenceRule(Frequency.MONTHLY)
+        val PRESET_MONTH_END = RecurrenceRule(Frequency.MONTHLY, byMonthDay = -1)
 
         fun parse(raw: String?): RecurrenceRule? {
             val cleaned = raw?.trim()?.removePrefix("RRULE:")?.takeIf { it.isNotEmpty() } ?: return null
@@ -215,8 +300,20 @@ data class RecurrenceRule(
                 ?.mapNotNull { parseRruleDay(it.trim()) }
                 ?.toSet()
                 ?: emptySet()
+            val byMonthDay = parts["BYMONTHDAY"]?.toIntOrNull()?.takeIf { it == -1 || it in 1..31 }
+            val scheduleMode = if (parts["X-ZERO-FROM"] == "COMPLETION") {
+                ScheduleMode.AFTER_COMPLETION
+            } else {
+                ScheduleMode.FIXED
+            }
 
-            return RecurrenceRule(frequency = freq, interval = interval, byDays = byDays)
+            return RecurrenceRule(
+                frequency = freq,
+                interval = interval,
+                byDays = byDays,
+                byMonthDay = byMonthDay,
+                scheduleMode = scheduleMode
+            )
         }
 
         fun formatLabel(raw: String?, locale: Locale = Locale.getDefault()): String {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  completeTask, dateKey, duplicateTaskSubtree, emptyBackup, exportIcs, newTask, overdue, rollingEstimationBias, runway, shiftPlannedTime, taskCardLocations, validateBackup, weeklyCalibration,
+  completeTask, dateKey, duplicateTaskSubtree, emptyBackup, exportIcs, newTask, overdue, rollingEstimationBias, runway, shiftPlannedTime, skipOccurrence, taskCardLocations, validateBackup, weeklyCalibration,
 } from '../src/model.mjs'
 
 // Construct local calendar times so the same examples work in Tokyo, UTC and DST zones.
@@ -266,4 +266,31 @@ test('rollingEstimationBias aggregates 30-day calibration samples with clamping 
 
   // Ignore sessions older than 30 days
   assert.equal(rollingEstimationBias(db, now + 35 * 86400000), null);
+});
+
+test('month end BYMONTHDAY=-1 and completion-based recurrence match Android behavior', () => {
+  const db = emptyBackup();
+  const nov30 = new Date(2026, 10, 30, 9, 0).getTime();
+  const dec03 = new Date(2026, 11, 3, 16, 0).getTime();
+  db.tasks.push(
+    task('monthEnd', { dueDate: nov30, isAllDay: false, recurrenceRule: 'FREQ=MONTHLY;BYMONTHDAY=-1', recurrenceAnchor: nov30 }),
+    task('afterDone', { dueDate: nov30, isAllDay: false, recurrenceRule: 'FREQ=MONTHLY;X-ZERO-FROM=COMPLETION', recurrenceAnchor: nov30 }),
+    task('skipLater', { dueDate: new Date(2026, 11, 10, 0, 0).getTime(), recurrenceRule: 'FREQ=DAILY;INTERVAL=3;X-ZERO-FROM=COMPLETION' }),
+  );
+
+  completeTask(db, 'monthEnd', nov30);
+  const nextMonthEnd = db.tasks.find(item => item.title === 'monthEnd' && !item.isCompleted);
+  assert.equal(dateKey(nextMonthEnd.dueDate), '2026-12-31');
+
+  completeTask(db, 'afterDone', dec03);
+  const nextAfter = db.tasks.find(item => item.title === 'afterDone' && !item.isCompleted);
+  assert.equal(dateKey(nextAfter.dueDate), '2027-01-03');
+  assert.equal(nextAfter.dueDate, nextAfter.recurrenceAnchor);
+  assert.equal(new Date(nextAfter.dueDate).getHours(), 9);
+
+  // Skip an overdue completion-mode task -> advances from today; skip a future task -> advances from its due date.
+  skipOccurrence(db, nextAfter.id, dec03);
+  assert.equal(dateKey(nextAfter.dueDate), '2027-02-03');
+  skipOccurrence(db, 'skipLater', dec03);
+  assert.equal(dateKey(db.tasks.find(item => item.id === 'skipLater').dueDate), '2026-12-13');
 });

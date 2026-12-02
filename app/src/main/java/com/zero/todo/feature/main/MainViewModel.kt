@@ -1914,7 +1914,8 @@ class MainViewModel @Inject constructor(
                     isAllDay = isAllDay,
                     reminderAt = updatedReminder,
                     recurrenceAnchor = if (current.recurrenceRule != null) {
-                        current.recurrenceAnchor ?: current.dueDate ?: dueDateMillis
+                        if (current.dueDate != dueDateMillis) dueDateMillis
+                        else current.recurrenceAnchor ?: dueDateMillis
                     } else {
                         null
                     }

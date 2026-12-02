@@ -106,6 +106,12 @@
     <string name="recur_weekdays">Weekdays</string>
     <string name="recur_weekly">Weekly</string>
     <string name="recur_monthly">Monthly</string>
+    <string name="recur_month_end">Last day of month</string>
+    <string name="recur_mode_label">Repeat from</string>
+    <string name="recur_mode_fixed">Scheduled date</string>
+    <string name="recur_mode_completion">Completion date</string>
+    <string name="recur_mode_fixed_hint">Next date follows the original schedule even if completed late.</string>
+    <string name="recur_mode_completion_hint">Next date is counted forward from the day you complete this task.</string>
     <string name="recur_custom">Custom RRULE</string>
     <string name="recur_parsed_preview">Parsed: %1$s</string>
     <string name="recur_rrule_hint">e.g. FREQ=DAILY;INTERVAL=2 or FREQ=WEEKLY;BYDAY=MO,WE,FR</string>

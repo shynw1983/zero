@@ -194,32 +194,104 @@ function shift(stamp,days) {
   d.setDate(d.getDate()+days);
   return +d;
 }
-export function nextDue(rule,from,anchor,now) {
-  const parts=Object.fromEntries((rule??'').replace(/^RRULE:/i,'').toUpperCase().split(';').map(s=>s.split('=')));
-  const step=Math.max(1,parseInt(parts.INTERVAL,10)||1), d=new Date(from), a=new Date(anchor);
-  const days=(parts.BYDAY??'').split(',').map(s=>['MO','TU','WE','TH','FR','SA','SU'].indexOf(s)).filter(i=>i>=0).sort((x,y)=>x-y);
+export function parseRecurrenceRule(raw) {
+  const cleaned = String(raw ?? '').trim().replace(/^RRULE:/i, '');
+  if (!cleaned) return null;
+  const parts = {};
+  for (const entry of cleaned.split(';')) {
+    const idx = entry.indexOf('=');
+    if (idx <= 0) continue;
+    parts[entry.slice(0, idx).trim().toUpperCase()] = entry.slice(idx + 1).trim().toUpperCase();
+  }
+  const freq = parts.FREQ;
+  if (!['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'].includes(freq)) return null;
+  const parsedInterval = parseInt(parts.INTERVAL, 10);
+  const interval = Number.isFinite(parsedInterval) && parsedInterval >= 1 ? parsedInterval : 1;
+  const order = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
+  const byDays = Array.from(new Set((parts.BYDAY ?? '').split(',').map(s => s.trim()).filter(s => order.includes(s))))
+    .sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  const rawMonthDay = parseInt(parts.BYMONTHDAY, 10);
+  const byMonthDay = rawMonthDay === -1 || (rawMonthDay >= 1 && rawMonthDay <= 31) ? rawMonthDay : null;
+  const scheduleMode = parts['X-ZERO-FROM'] === 'COMPLETION' ? 'completion' : 'fixed';
+  return {freq, interval, byDays, byMonthDay, scheduleMode};
+}
+export function serializeRecurrenceRule(rule) {
+  if (!rule?.freq) return '';
+  const parts = [`FREQ=${rule.freq}`];
+  const interval = Math.max(1, parseInt(rule.interval, 10) || 1);
+  if (interval > 1) parts.push(`INTERVAL=${interval}`);
+  const order = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
+  const byDays = Array.from(new Set((rule.byDays ?? []).filter(d => order.includes(d))))
+    .sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  if (byDays.length) parts.push(`BYDAY=${byDays.join(',')}`);
+  if (rule.byMonthDay === -1 || (rule.byMonthDay >= 1 && rule.byMonthDay <= 31)) {
+    parts.push(`BYMONTHDAY=${rule.byMonthDay}`);
+  }
+  if (rule.scheduleMode === 'completion') parts.push('X-ZERO-FROM=COMPLETION');
+  return parts.join(';');
+}
+function combineDateWithTimeOf(dayDate, timeSourceMillis) {
+  const d = localDay(0, dayDate);
+  if (timeSourceMillis != null) {
+    const src = new Date(timeSourceMillis);
+    d.setHours(src.getHours(), src.getMinutes(), src.getSeconds(), src.getMilliseconds());
+  }
+  return +d;
+}
+export function nextDue(rule, from, anchor, now) {
+  const parsed = typeof rule === 'string' ? parseRecurrenceRule(rule) : rule;
+  if (!parsed) return null;
+  const step = parsed.interval, d = new Date(from), a = new Date(anchor);
+  const days = parsed.byDays.map(s => ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'].indexOf(s)).filter(i => i >= 0).sort((x, y) => x - y);
+  const minAllowed = +localDay(0, now);
   do {
-    if(parts.FREQ==='DAILY') d.setDate(d.getDate()+step);
-    else if(parts.FREQ==='WEEKLY') {
-      const day=(d.getDay()+6)%7, next=days.find(i=>i>day);
-      d.setDate(d.getDate()+(days.length ? (next!==undefined ? next-day : 7*step+days[0]-day) : 7*step));
-    } else if(['MONTHLY','YEARLY'].includes(parts.FREQ)) {
+    if (parsed.freq === 'DAILY') d.setDate(d.getDate() + step);
+    else if (parsed.freq === 'WEEKLY') {
+      const day = (d.getDay() + 6) % 7, next = days.find(i => i > day);
+      d.setDate(d.getDate() + (days.length ? (next !== undefined ? next - day : 7 * step + days[0] - day) : 7 * step));
+    } else if (['MONTHLY', 'YEARLY'].includes(parsed.freq)) {
       d.setDate(1);
-      if(parts.FREQ==='MONTHLY') d.setMonth(d.getMonth()+step);
-      else d.setFullYear(d.getFullYear()+step,a.getMonth(),1);
-      d.setDate(Math.min(a.getDate(),new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));
+      if (parsed.freq === 'MONTHLY') d.setMonth(d.getMonth() + step);
+      else d.setFullYear(d.getFullYear() + step, a.getMonth(), 1);
+      const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+      const targetDay = parsed.freq === 'MONTHLY'
+        ? (parsed.byMonthDay === -1 ? lastDay : parsed.byMonthDay ? Math.min(parsed.byMonthDay, lastDay) : Math.min(a.getDate(), lastDay))
+        : Math.min(a.getDate(), lastDay);
+      d.setDate(targetDay);
     } else return null;
-  } while(+d<+localDay(0,now));
+  } while (+d < minAllowed);
   return Number.isFinite(+d) ? +d : null;
+}
+export function nextDueOnComplete(rule, currentDue, anchor, now = Date.now()) {
+  const parsed = typeof rule === 'string' ? parseRecurrenceRule(rule) : rule;
+  if (!parsed) return null;
+  if (parsed.scheduleMode === 'completion') {
+    const base = combineDateWithTimeOf(now, currentDue);
+    return nextDue(parsed, base, base, -Infinity);
+  }
+  const from = currentDue ?? +localDay(0, now);
+  return nextDue(parsed, from, anchor ?? from, now);
+}
+export function nextDueOnSkip(rule, currentDue, anchor, now = Date.now()) {
+  const parsed = typeof rule === 'string' ? parseRecurrenceRule(rule) : rule;
+  if (!parsed) return null;
+  const todayStart = +localDay(0, now), from = currentDue ?? todayStart;
+  if (parsed.scheduleMode === 'completion') {
+    const base = from < todayStart ? combineDateWithTimeOf(now, currentDue) : from;
+    return nextDue(parsed, base, base, -Infinity);
+  }
+  return nextDue(parsed, from, anchor ?? from, now);
 }
 export function completeTask(db,id,now=Date.now()) {
   const t=db.tasks.find(t=>t.id===id);
   if(!t || t.isDeleted || t.isCompleted) return;
   Object.assign(t,{isCompleted:true,completedAt:+now,updatedAt:+now});
-  if(!t.recurrenceRule) return;
+  const parsed=parseRecurrenceRule(t.recurrenceRule);
+  if(!parsed) return;
   const from=t.dueDate ?? +localDay(0,now), anchor=t.recurrenceAnchor ?? from;
-  const next=nextDue(t.recurrenceRule,from,anchor,now);
+  const next=nextDueOnComplete(parsed,t.dueDate,anchor,now);
   if(next==null) return;
+  const nextSeriesAnchor=parsed.scheduleMode==='completion' ? next : anchor;
   const days=(Date.parse(dateKey(next))-Date.parse(dateKey(from)))/86400000, links=new Map();
   const occurrenceId='zr1:'+next+':'+id.replace(/^zr1:[0-9]+:/,'');
   if(db.tasks.some(row=>row.id===occurrenceId))return;
@@ -227,7 +299,7 @@ export function completeTask(db,id,now=Date.now()) {
     const root=t===old, due=root ? next : shift(old.dueDate,days);
     const copy=newTask(old.title,{...old,id:root?occurrenceId:crypto.randomUUID(),parentTaskId:root ? old.parentTaskId : links.get(old.parentTaskId),
       dueDate:due,reminderAt:old.reminderAt!=null && old.dueDate!=null && due!=null ? due-(old.dueDate-old.reminderAt) : shift(old.reminderAt,days),
-      recurrenceAnchor:root ? anchor : shift(old.recurrenceAnchor,days) ?? due,firstStepCompleted:false,
+      recurrenceAnchor:root ? nextSeriesAnchor : shift(old.recurrenceAnchor,days) ?? due,firstStepCompleted:false,
       plannedDate:null,plannedStartMinute:null,projectStartMonth:null,deferCount:0,isCompleted:false,completedAt:null,createdAt:+now,updatedAt:+now});
     links.set(old.id,copy.id);
     db.tasks.push(copy);
@@ -240,14 +312,16 @@ export const triageItems=(tasks,now=Date.now())=>tasks.filter(t=>!t.isCompleted 
 
 export function skipOccurrence(db,id,now=Date.now()) {
   const root=db.tasks.find(t=>t.id===id);
-  if(!root||root.isCompleted||root.isDeleted||!root.recurrenceRule)return;
-  const from=root.dueDate??root.reminderAt??+localDay(0,now),anchor=root.recurrenceAnchor??from;
-  const next=nextDue(root.recurrenceRule,from,anchor,now);
+  const parsed=parseRecurrenceRule(root?.recurrenceRule);
+  if(!root||root.isCompleted||root.isDeleted||!parsed)return;
+  const current=root.dueDate??root.reminderAt, from=current??+localDay(0,now), anchor=root.recurrenceAnchor??from;
+  const next=nextDueOnSkip(parsed,current,anchor,now);
   if(next==null)return;
+  const nextSeriesAnchor=parsed.scheduleMode==='completion' ? next : anchor;
   const days=(Date.parse(dateKey(next))-Date.parse(dateKey(from)))/86400000;
   for(const t of treeRows(db.tasks,id).filter(t=>!t.isDeleted)) {
     t.dueDate=t===root?next:shift(t.dueDate,days);
-    t.reminderAt=shift(t.reminderAt,days);t.recurrenceAnchor=t===root?anchor:shift(t.recurrenceAnchor,days);
+    t.reminderAt=shift(t.reminderAt,days);t.recurrenceAnchor=t===root?nextSeriesAnchor:shift(t.recurrenceAnchor,days);
     if(t===root)t.deferCount=(t.deferCount??0)+1;
     Object.assign(t,{isCompleted:false,completedAt:null,firstStepCompleted:false,updatedAt:now});
   }

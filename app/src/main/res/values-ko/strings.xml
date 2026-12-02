@@ -106,6 +106,12 @@
     <string name="recur_weekdays">평일</string>
     <string name="recur_weekly">매주</string>
     <string name="recur_monthly">매월</string>
+    <string name="recur_month_end">매월 말일</string>
+    <string name="recur_mode_label">반복 기준</string>
+    <string name="recur_mode_fixed">예정일 기준</string>
+    <string name="recur_mode_completion">완료일 기준</string>
+    <string name="recur_mode_fixed_hint">늦게 완료해도 원래 예정일에 맞춰 다음 일정이 유지됩니다.</string>
+    <string name="recur_mode_completion_hint">실제로 완료한 날짜부터 다음 일정을 계산합니다.</string>
     <string name="recur_custom">사용자 RRULE</string>
     <string name="recur_parsed_preview">해석 결과: %1$s</string>
     <string name="recur_rrule_hint">예: FREQ=DAILY;INTERVAL=2 또는 FREQ=WEEKLY;BYDAY=MO,WE,FR</string>

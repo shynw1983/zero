@@ -1,5 +1,5 @@
 import {tr,esc,icon,btn,formLabel,input,select,textArea,fmtDate,clockTime,minute,priority,named,pathsFor,checklist,lang} from './ui.mjs';
-import {dateKey,localDay,overdue,triageItems,treeRows,treeRowsFrom,taskCardLocations,weeklyCalibration} from './model.mjs';
+import {dateKey,localDay,overdue,triageItems,treeRows,treeRowsFrom,taskCardLocations,weeklyCalibration,parseRecurrenceRule,serializeRecurrenceRule} from './model.mjs';
 import {quickCapsule} from './quick-input.mjs';
 export const pages={now:['web_now','now'],all:['nav_all_tasks','all'],inbox:['nav_inbox','inbox'],today:['nav_today','today'],tomorrow:['nav_tomorrow','cal'],week:['nav_next_7_days','cal'],calendar:['nav_calendar','cal'],matrix:['nav_matrix','matrix'],review:['weekly_review_title','review'],trash:['nav_trash','trash']};
 export const priorityChoices=[1,2,3,4].map(i=>[i,()=>priority(i)]);
@@ -52,15 +52,28 @@ function locationBadge(type,name) {
   return `<span class="row-location" data-location="${type}" role="img" aria-label="${description}" title="${description}">${icon(type)}<span>${esc(name)}</span></span>`;
 }
 
+function recurrenceLabel(raw) {
+  const rule = parseRecurrenceRule(raw);
+  if (!rule) return tr('recur_none');
+  let core;
+  if (rule.freq === 'WEEKLY' && rule.interval === 1 && rule.byDays.join(',') === 'MO,TU,WE,TH,FR') core = tr('recur_weekdays');
+  else if (rule.freq === 'MONTHLY' && rule.byMonthDay === -1 && rule.interval === 1) core = tr('recur_month_end');
+  else if (rule.interval === 1 && !rule.byDays.length && !rule.byMonthDay) {
+    core = tr({DAILY:'recur_daily',WEEKLY:'recur_weekly',MONTHLY:'recur_monthly'}[rule.freq] ?? 'detail_recurrence');
+  } else core = serializeRecurrenceRule({...rule, scheduleMode: 'fixed'});
+  return rule.scheduleMode === 'completion' ? `${core} · ${tr('recur_mode_completion')}` : core;
+}
 export function taskRow(t,db,u,{grip=false,indent=0,location}={}) {
   const edit=taskButton(t,u,'rowtitle');
   const dateLabel=stamp=>fmtDate(stamp,{weekday:'short',month:'numeric',day:'numeric'});
   const meta=[!t.parentTaskId && t.projectStartMonth,t.plannedDate && tr('quick_plan_date',dateLabel(t.plannedDate+'T12:00')),
     t.dueDate!=null && tr('quick_deadline_date',dateLabel(t.dueDate)),t.priority<4&&priority(t.priority)].filter(Boolean).join(' · ');
+  const repeatRule = parseRecurrenceRule(t.recurrenceRule);
+  const repeatBadge = repeatRule ? `<span class="meta-repeat" title="${esc(recurrenceLabel(t.recurrenceRule))}" aria-label="${esc(recurrenceLabel(t.recurrenceRule))}">${icon('repeat')}</span>` : '';
   const choice=u.batch ? btn('choose',tr('list_select'),{id:t.id,only:true,art:u.chosen.has(t.id)?'check':'',cls:'check'}) :
     t.isDeleted ? btn('restore',tr('action_restore'),{id:t.id,art:'trash',only:true}) : btn('complete',tr(t.isCompleted?'cd_reopen_task':'cd_complete_task'),{id:t.id,art:t.isCompleted?'check':'',only:true,cls:'check'});
   return `<div class="taskrow ${t.isCompleted?'done':''} ${u.selected===t.id?'selected':''}" data-row="${esc(t.id)}" data-priority="${t.priority??4}" style="--depth:${Math.min(indent,4)}">
-    ${choice}<div class="taskbody">${edit}${meta || location?`<small class="taskmeta">${meta?`<span>${esc(meta)}</span>`:''}${locationBadge('project',location?.project)}${locationBadge('folder',location?.folder)}</small>`:''}</div>
+    ${choice}<div class="taskbody">${edit}${meta || repeatBadge || location?`<small class="taskmeta">${meta?`<span>${esc(meta)}</span>`:''}${repeatBadge}${locationBadge('project',location?.project)}${locationBadge('folder',location?.folder)}</small>`:''}</div>
     ${t.isDeleted?btn('purge',tr('action_delete_forever'),{id:t.id,art:'close',only:true}):grip?btn('rowoptions',tr('cd_task_actions'),{id:t.id,art:'grip',cls:'rowgrip',only:true,attr:'data-task-grip'}):''}</div>`;
 }
 
@@ -306,8 +319,11 @@ export function detail(db,t,u,hideCompleted = true) {
   const tagIds=new Set(db.taskTagCrossRefs.filter(r=>r.taskId===t.id).map(r=>r.tagId));
   const date=t.dueDate==null?'':dateKey(t.dueDate),due=new Date(t.dueDate??0),time=t.isAllDay?'':clockTime(due.getHours()*60+due.getMinutes());
   const ownIds=new Set(treeRows(db.tasks,t.id).map(v=>v.id));
-  const repeat=[['','recur_none'],['FREQ=DAILY','recur_daily'],['FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR','recur_weekdays'],['FREQ=WEEKLY','recur_weekly'],['FREQ=MONTHLY','recur_monthly']].map(([v,k])=>[v,tr(k)]);
-  if(t.recurrenceRule && !repeat.some(([v])=>v===t.recurrenceRule)) repeat.push([t.recurrenceRule,t.recurrenceRule]);
+  const parsedRepeat = parseRecurrenceRule(t.recurrenceRule);
+  const baseRepeat = parsedRepeat ? serializeRecurrenceRule({...parsedRepeat, scheduleMode: 'fixed'}) : '';
+  const repeat=[['','recur_none'],['FREQ=DAILY','recur_daily'],['FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR','recur_weekdays'],['FREQ=WEEKLY','recur_weekly'],['FREQ=MONTHLY','recur_monthly'],['FREQ=MONTHLY;BYMONTHDAY=-1','recur_month_end']].map(([v,k])=>[v,tr(k)]);
+  if(baseRepeat && !repeat.some(([v])=>v===baseRepeat)) repeat.push([baseRepeat,baseRepeat]);
+  const repeatMode = parsedRepeat?.scheduleMode ?? 'fixed';
   const urls=(t.description??'').match(/https?:\/\/[^\s<>()[\]]+/g)??[];
   const folder=db.folders.find(f=>f.id===t.folderId),parent=db.tasks.find(r=>r.id===t.parentTaskId);
   const selectFolder=formLabel(tr('web_folder'),select('folderId',[['',tr('nav_inbox')],...pathsFor(db.folders)],t.folderId));
@@ -352,7 +368,8 @@ export function detail(db,t,u,hideCompleted = true) {
     ${subRows}${btn('child',tr('cd_add_nested_subtask'),{art:'plus',id:t.id,cls:'childadd'})}</section>
   <div class="propertybody">
     <div data-reminder-home>${reminder}</div>
-  ${formLabel(tr('detail_recurrence'),select('recurrenceRule',repeat,t.recurrenceRule))}
+  ${formLabel(tr('detail_recurrence'),select('recurrenceRule',repeat,baseRepeat))}
+    <div class="recur-mode-wrap" data-recur-mode-wrap ${parsedRepeat ? '' : 'hidden'}>${formLabel(tr('recur_mode_label'),select('recurrenceMode',[['fixed',tr('recur_mode_fixed')],['completion',tr('recur_mode_completion')]],repeatMode))}<small class="recur-hint" data-recur-hint>${esc(tr(repeatMode==='completion'?'recur_mode_completion_hint':'recur_mode_fixed_hint'))}</small></div>
     <details><summary>${tr('recur_custom')}</summary>${formLabel(tr('recur_rrule_hint'),input('customRule','','text','placeholder="FREQ=WEEKLY;BYDAY=MO,FR"'))}</details>
     ${t.recurrenceRule&&!t.isCompleted?btn('skiprepeat',tr('task_skip_occurrence'),{id:t.id}):''}
   ${selectFolder}${formLabel(tr('web_parent'),select('parentTaskId',[['',tr('web_root')],...active(db).filter(r=>!ownIds.has(r.id)).map(r=>[r.id,r.title])],t.parentTaskId))}

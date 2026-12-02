@@ -426,3 +426,7 @@ dialog[data-view=settings] h2::before {content:"";width:7px;height:7px;border-ra
   .matrix-tasks {gap:0}
   .matrix-tasks button {border:0;border-radius:0;min-height:48px}
 }
+.meta-repeat {display:inline-flex;align-items:center;color:var(--muted)}
+.meta-repeat .icon {width:12px;height:12px;stroke-width:1.9}
+.recur-mode-wrap {display:grid;gap:4px}
+.recur-hint {color:var(--muted);font-size:.78rem;line-height:1.35}

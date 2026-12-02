@@ -248,13 +248,17 @@ class TaskRepositoryImpl @Inject constructor(
             val rule = RecurrenceRule.parse(task.recurrenceRule) ?: return@withTransaction emptyList()
             val zone = ZoneId.systemDefault()
             val todayStart = ZeroDateFormatter.startOfDayMillis(today, zone)
-            val anchorMillis = task.dueDate ?: todayStart
-            val seriesAnchor = task.recurrenceAnchor ?: anchorMillis
-            val nextDueMillis = rule.nextOccurrenceOnOrAfter(anchorMillis, todayStart, seriesAnchor, zone)
+            val baseForShift = task.dueDate ?: todayStart
+            val nextDueMillis = rule.nextDueOnComplete(task.dueDate, today, task.recurrenceAnchor, zone)
             fun dateOf(millis: Long) = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
-            val days = ChronoUnit.DAYS.between(dateOf(anchorMillis), dateOf(nextDueMillis))
+            val days = ChronoUnit.DAYS.between(dateOf(baseForShift), dateOf(nextDueMillis))
             fun shiftDate(millis: Long?): Long? = millis?.let {
                 Instant.ofEpochMilli(it).atZone(zone).plusDays(days).toInstant().toEpochMilli()
+            }
+            val nextSeriesAnchor = if (rule.scheduleMode == RecurrenceRule.ScheduleMode.AFTER_COMPLETION) {
+                nextDueMillis
+            } else {
+                task.recurrenceAnchor ?: baseForShift
             }
 
             val seriesId = task.id.replaceFirst(Regex("^zr1:[0-9]+:"), "")
@@ -288,7 +292,7 @@ class TaskRepositoryImpl @Inject constructor(
                     estimatedMinutes = source.estimatedMinutes,
                     placeTriggerOverride = source.placeTriggerOverride,
                     reminderDisabled = source.reminderDisabled,
-                    recurrenceAnchor = if (root) seriesAnchor else source.recurrenceAnchor?.let(::shiftDate) ?: due
+                    recurrenceAnchor = if (root) nextSeriesAnchor else source.recurrenceAnchor?.let(::shiftDate) ?: due
                 )
                 source.tags.forEach { tag -> tagDao.attachTagToTask(TaskTagCrossRef(copy.id, tag.id)) }
                 clonedIds[source.id] = copy.id
@@ -342,8 +346,12 @@ class TaskRepositoryImpl @Inject constructor(
             val zone = ZoneId.systemDefault()
             val todayStart = ZeroDateFormatter.startOfDayMillis(today, zone)
             val anchor = task.dueDate ?: task.reminderAt ?: todayStart
-            val seriesAnchor = task.recurrenceAnchor ?: anchor
-            val nextDue = rule.nextOccurrenceOnOrAfter(anchor, todayStart, seriesAnchor, zone)
+            val nextDue = rule.nextDueOnSkip(task.dueDate ?: task.reminderAt, today, task.recurrenceAnchor, zone)
+            val nextSeriesAnchor = if (rule.scheduleMode == RecurrenceRule.ScheduleMode.AFTER_COMPLETION) {
+                nextDue
+            } else {
+                task.recurrenceAnchor ?: anchor
+            }
             val oldDate = Instant.ofEpochMilli(anchor).atZone(zone).toLocalDate()
             val newDate = Instant.ofEpochMilli(nextDue).atZone(zone).toLocalDate()
             val days = ChronoUnit.DAYS.between(oldDate, newDate)
@@ -356,7 +364,7 @@ class TaskRepositoryImpl @Inject constructor(
                 current.copy(
                     dueDate = if (current.id == taskId) nextDue else shift(current.dueDate),
                     reminderAt = shift(current.reminderAt),
-                    recurrenceAnchor = if (current.id == taskId) seriesAnchor else current.recurrenceAnchor?.let(::shift),
+                    recurrenceAnchor = if (current.id == taskId) nextSeriesAnchor else current.recurrenceAnchor?.let(::shift),
                     deferCount = if (current.id == taskId) current.deferCount + 1 else current.deferCount,
                     isCompleted = false,
                     completedAt = null,

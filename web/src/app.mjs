@@ -1,5 +1,5 @@
 import {tr,esc,btn,icon,formLabel,input,select,lang,language,fmtDate,pathsFor,minute,named,checklist} from './ui.mjs';
-import {dateKey,localDay,newTask,completeTask,nextDue,skipOccurrence,duplicateTaskSubtree,exportIcs,shiftPlannedTime,treeRows,overdue,triageItems,validateBackup,runway} from './model.mjs';
+import {dateKey,localDay,newTask,completeTask,nextDue,skipOccurrence,duplicateTaskSubtree,exportIcs,shiftPlannedTime,treeRows,overdue,triageItems,validateBackup,runway,parseRecurrenceRule,serializeRecurrenceRule} from './model.mjs';
 import {installTaskGestures,moveTask} from './task-gestures.mjs';
 import {installTreeDrag,moveGroup} from './tree.mjs';
 import {mountAtlas} from './maps.mjs';
@@ -211,11 +211,17 @@ function applyDetail(t,db,data,tags) {
   }
   if(data.placeTriggerOverride!==undefined)t.placeTriggerOverride=data.placeTriggerOverride||null;
   if(data.customRule?.trim()) {
-    const rule=data.customRule.trim().toUpperCase();
-    if(nextDue(rule,Date.now(),Date.now(),Date.now())==null)throw Error('web_invalid_rule');
-    data.recurrenceRule=rule;
+    const parsedCustom=parseRecurrenceRule(data.customRule);
+    if(!parsedCustom)throw Error('web_invalid_rule');
+    data.recurrenceRule=serializeRecurrenceRule(parsedCustom);
+  } else if(data.recurrenceRule) {
+    const parsedSelected=parseRecurrenceRule(data.recurrenceRule);
+    if(parsedSelected) {
+      const mode=data.recurrenceMode==='completion'?'completion':'fixed';
+      data.recurrenceRule=serializeRecurrenceRule(mode==='completion'?{...parsedSelected,byDays:[],byMonthDay:null,scheduleMode:'completion'}:{...parsedSelected,scheduleMode:'fixed'});
+    }
   }
-  if(t.recurrenceRule!==data.recurrenceRule) {t.recurrenceRule=data.recurrenceRule||null;t.recurrenceAnchor=t.recurrenceRule?t.dueDate:null;}
+  if(t.recurrenceRule!==(data.recurrenceRule||null)) {t.recurrenceRule=data.recurrenceRule||null;t.recurrenceAnchor=t.recurrenceRule?t.dueDate:null;}
   if(data.projectStartMonth!==undefined) t.projectStartMonth=data.projectStartMonth||null;
   if(data.newCheck.trim()) t.description+=(t.description?'\n':'')+'- [ ] '+data.newCheck.trim();
   const newParent=data.parentTaskId||null, parent=db.tasks.find(row=>row.id===newParent);
@@ -1119,6 +1125,21 @@ document.addEventListener('change',guarded(async e=>{
   } else if(detailForm && el.name==='priority'){
     el.parentElement.dataset.priority=el.value;
     el.previousElementSibling.textContent=el.value==='4'?tr('detail_priority'):el.selectedOptions[0].text;
+  } else if(detailForm && (el.name==='recurrenceRule' || el.name==='recurrenceMode')){
+    const wrap=detailForm.querySelector('[data-recur-mode-wrap]');
+    const ruleSelect=detailForm.elements.recurrenceRule, modeSelect=detailForm.elements.recurrenceMode;
+    const hintEl=detailForm.querySelector('[data-recur-hint]');
+    if(wrap && ruleSelect && modeSelect){
+      const parsedRule=parseRecurrenceRule(ruleSelect.value);
+      wrap.hidden=!parsedRule;
+      if(el.name==='recurrenceRule' && parsedRule && (parsedRule.byDays.length || parsedRule.byMonthDay!=null)){
+        modeSelect.value='fixed';
+      } else if(el.name==='recurrenceMode' && modeSelect.value==='completion'){
+        if(ruleSelect.value==='FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR') ruleSelect.value='FREQ=WEEKLY';
+        else if(ruleSelect.value==='FREQ=MONTHLY;BYMONTHDAY=-1') ruleSelect.value='FREQ=MONTHLY';
+      }
+      if(hintEl) hintEl.textContent=tr(modeSelect.value==='completion'?'recur_mode_completion_hint':'recur_mode_fixed_hint');
+    }
   }
   if(el.name==='quickDate'){
     u.quickPlan=el.value;

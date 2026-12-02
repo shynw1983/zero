@@ -850,6 +850,23 @@ class MainViewModelStateTest {
     }
 
     @Test
+    fun `updating due date on recurring task synchronizes recurrenceAnchor`() = runBlocking {
+        val nov30 = ZeroDateFormatter.startOfDayMillis(LocalDate.of(2026, 11, 30))
+        val dec31 = ZeroDateFormatter.startOfDayMillis(LocalDate.of(2026, 12, 31))
+        val task = taskRepository.createTask(
+            title = "Monthly anchor sync",
+            dueDate = nov30,
+            recurrenceRule = RecurrenceRule.PRESET_MONTHLY.toRruleString()
+        )
+        val vm = newViewModel()
+        vm.updateTaskDueDate(task, dec31, isAllDay = true)
+        val updated = withTimeout(5_000L) {
+            taskRepository.observeTaskWithTags(task.id).filterNotNull().first { it.dueDate == dec31 }
+        }
+        assertEquals(dec31, updated.recurrenceAnchor)
+    }
+
+    @Test
     fun `triage skip advances only within the open session`() = runBlocking {
         val overdue = taskRepository.createTask(
             "Overdue task",

@@ -106,6 +106,12 @@
     <string name="recur_weekdays">平日</string>
     <string name="recur_weekly">毎週</string>
     <string name="recur_monthly">毎月</string>
+    <string name="recur_month_end">毎月末</string>
+    <string name="recur_mode_label">繰り返し基準</string>
+    <string name="recur_mode_fixed">予定日基準</string>
+    <string name="recur_mode_completion">完了日基準</string>
+    <string name="recur_mode_fixed_hint">遅れて完了しても、元の予定日に沿って次回が決まります。</string>
+    <string name="recur_mode_completion_hint">実際に完了した日から次の予定日を計算します。</string>
     <string name="recur_custom">カスタム RRULE</string>
     <string name="recur_parsed_preview">解析結果: %1$s</string>
     <string name="recur_rrule_hint">例: FREQ=DAILY;INTERVAL=2 または FREQ=WEEKLY;BYDAY=MO,WE,FR</string>

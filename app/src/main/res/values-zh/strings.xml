@@ -106,6 +106,12 @@
     <string name="recur_weekdays">工作日</string>
     <string name="recur_weekly">每周</string>
     <string name="recur_monthly">每月</string>
+    <string name="recur_month_end">每月最后一天</string>
+    <string name="recur_mode_label">循环基准</string>
+    <string name="recur_mode_fixed">按原定日程</string>
+    <string name="recur_mode_completion">按完成日期</string>
+    <string name="recur_mode_fixed_hint">按原截止日固定推算，即使延期完成也不会漂移。</string>
+    <string name="recur_mode_completion_hint">从实际完成当天起向后推算下一次日期。</string>
     <string name="recur_custom">自定义 RRULE</string>
     <string name="recur_parsed_preview">解析结果：%1$s</string>
     <string name="recur_rrule_hint">示例：FREQ=DAILY;INTERVAL=2 或 FREQ=WEEKLY;BYDAY=MO,WE,FR</string>

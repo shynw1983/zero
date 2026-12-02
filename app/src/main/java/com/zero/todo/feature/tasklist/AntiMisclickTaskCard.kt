@@ -53,6 +53,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.SubdirectoryArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -95,6 +96,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.zero.todo.R
+import com.zero.todo.core.common.RecurrenceRule
 import com.zero.todo.core.common.ZeroDateFormatter
 import com.zero.todo.core.common.TaskSchedule
 import com.zero.todo.core.designsystem.ZeroCardShape
@@ -546,7 +548,9 @@ fun AntiMisclickTaskCard(
                     )
                 }
 
+                val parsedRecurrence = remember(task.recurrenceRule) { RecurrenceRule.parse(task.recurrenceRule) }
                 val hasMetadata = task.dueDate != null ||
+                    parsedRecurrence != null ||
                     task.priority != TaskPriority.NONE ||
                     location != null ||
                     task.tags.isNotEmpty()
@@ -579,6 +583,16 @@ fun AntiMisclickTaskCard(
                                 style = tabular.dateCompact,
                                 modifier = aligned,
                                 color = if (overdue) colors.priorityUrgent else colors.textSecondary
+                            )
+                        }
+
+                        if (parsedRecurrence != null) {
+                            val activeLocale = LocalConfiguration.current.locales[0]
+                            Icon(
+                                imageVector = Icons.Rounded.Repeat,
+                                contentDescription = parsedRecurrence.toDisplayLabel(activeLocale),
+                                tint = if (task.isCompleted) colors.textMuted else colors.textSecondary,
+                                modifier = aligned.size(12.dp)
                             )
                         }
 

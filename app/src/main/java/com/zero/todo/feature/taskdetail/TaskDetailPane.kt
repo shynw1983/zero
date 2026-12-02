@@ -1161,11 +1161,12 @@ fun TaskDetailPane(
             }
 
             // Recurrence Rule (RRULE) Section
+            val activeRule = remember(task.recurrenceRule) { RecurrenceRule.parse(task.recurrenceRule) }
             TaskDetailSection(stringResource(R.string.detail_recurrence), trailing = {
                 Text(
                     RecurrenceRule.formatLabel(task.recurrenceRule, activeLocale),
                     style = tabular.dateCompact,
-                    color = if (task.recurrenceRule != null) colors.accent else colors.textMuted
+                    color = if (activeRule != null) colors.accent else colors.textMuted
                 )
             }) {
                 Row(
@@ -1176,20 +1177,37 @@ fun TaskDetailPane(
                 ) {
                     val presets = listOf(
                         stringResource(R.string.recur_none) to null,
-                        stringResource(R.string.recur_daily) to RecurrenceRule.PRESET_DAILY.toRruleString(),
-                        stringResource(R.string.recur_weekdays) to RecurrenceRule.PRESET_WEEKDAYS.toRruleString(),
-                        stringResource(R.string.recur_weekly) to RecurrenceRule.PRESET_WEEKLY.toRruleString(),
-                        stringResource(R.string.recur_monthly) to RecurrenceRule.PRESET_MONTHLY.toRruleString()
+                        stringResource(R.string.recur_daily) to RecurrenceRule.PRESET_DAILY,
+                        stringResource(R.string.recur_weekdays) to RecurrenceRule.PRESET_WEEKDAYS,
+                        stringResource(R.string.recur_weekly) to RecurrenceRule.PRESET_WEEKLY,
+                        stringResource(R.string.recur_monthly) to RecurrenceRule.PRESET_MONTHLY,
+                        stringResource(R.string.recur_month_end) to RecurrenceRule.PRESET_MONTH_END
                     )
-                    presets.forEach { (label, rrule) ->
-                        val active = task.recurrenceRule == rrule
+                    presets.forEach { (label, presetRule) ->
+                        val active = if (presetRule == null) {
+                            activeRule == null
+                        } else {
+                            activeRule != null &&
+                                activeRule.frequency == presetRule.frequency &&
+                                activeRule.interval == presetRule.interval &&
+                                activeRule.byDays == presetRule.byDays &&
+                                activeRule.byMonthDay == presetRule.byMonthDay
+                        }
                         QuickChip(
                             label = label,
                             selected = active
                         ) {
                             haptics.reorderTick()
                             showCustomRruleEditor = false
-                            onUpdateRecurrenceRule(task, rrule)
+                            val nextRrule = presetRule?.let { preset ->
+                                val preservedMode = if (preset.byDays.isNotEmpty() || preset.byMonthDay != null) {
+                                    RecurrenceRule.ScheduleMode.FIXED
+                                } else {
+                                    activeRule?.scheduleMode ?: RecurrenceRule.ScheduleMode.FIXED
+                                }
+                                preset.copy(scheduleMode = preservedMode).toRruleString()
+                            }
+                            onUpdateRecurrenceRule(task, nextRrule)
                         }
                     }
                     QuickChip(
@@ -1197,6 +1215,80 @@ fun TaskDetailPane(
                         selected = showCustomRruleEditor
                     ) {
                         showCustomRruleEditor = !showCustomRruleEditor
+                    }
+                }
+
+                AnimatedVisibility(visible = activeRule != null) {
+                    if (activeRule != null) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = stringResource(R.string.recur_mode_label),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textSecondary
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(ZeroSmallShape)
+                                    .background(colors.surfaceElevated)
+                                    .hairlineBorder(shape = ZeroSmallShape, color = colors.hairlineBorder)
+                                    .padding(2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                val modes = listOf(
+                                    RecurrenceRule.ScheduleMode.FIXED to stringResource(R.string.recur_mode_fixed),
+                                    RecurrenceRule.ScheduleMode.AFTER_COMPLETION to stringResource(R.string.recur_mode_completion)
+                                )
+                                modes.forEach { (mode, modeLabel) ->
+                                    val selected = activeRule.scheduleMode == mode
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = ZeroDimens.ToolbarControl)
+                                            .clip(ZeroSmallShape)
+                                            .background(if (selected) colors.accentSubtle else androidx.compose.ui.graphics.Color.Transparent)
+                                            .then(
+                                                if (selected) Modifier.hairlineBorder(shape = ZeroSmallShape, color = colors.accent)
+                                                else Modifier
+                                            )
+                                            .clickable {
+                                                haptics.reorderTick()
+                                                val updatedRule = if (mode == RecurrenceRule.ScheduleMode.AFTER_COMPLETION) {
+                                                    activeRule.copy(
+                                                        byDays = emptySet(),
+                                                        byMonthDay = null,
+                                                        scheduleMode = mode
+                                                    )
+                                                } else {
+                                                    activeRule.copy(scheduleMode = mode)
+                                                }
+                                                onUpdateRecurrenceRule(task, updatedRule.toRruleString())
+                                            }
+                                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = modeLabel,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (selected) colors.accent else colors.textSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = stringResource(
+                                    if (activeRule.scheduleMode == RecurrenceRule.ScheduleMode.AFTER_COMPLETION) {
+                                        R.string.recur_mode_completion_hint
+                                    } else {
+                                        R.string.recur_mode_fixed_hint
+                                    }
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textMuted
+                            )
+                        }
                     }
                 }
 
