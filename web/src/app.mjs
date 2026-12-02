@@ -740,6 +740,7 @@ async function action(key,id,el) {
     case 'batchactions':dialog('batch',tr('vault_batch_actions'),batchDialog(db));break;
     case 'skip':closeModal();u.executionFocus=null;u.temporary=null;u.skipped=u.skipped.filter(v=>v!==id).concat(id);render();break;
     case 'plantoday':await updateTask(id,t=>{t.plannedDate=dateKey();t.plannedStartMinute=null;});if(modal.open)openTask(id);break;
+    case 'planoverduetoday':await change(s=>{const today=dateKey(),now=Date.now();for(const t of s.backup.tasks){if(!t.isDeleted&&!t.isCompleted&&overdue(t)&&(!t.plannedDate||t.plannedDate<today)){t.plannedDate=today;t.plannedStartMinute=null;t.updatedAt=now;}}});break;
     case 'skiprepeat':closeModal();await change(s=>skipOccurrence(s.backup,id),{undoKey:'undo_task_occurrence_skipped',undoName:bracketState(id).title});break;
     case 'donow':startNow(id);break;
     case 'atlasscope':u.atlasToday=!u.atlasToday;render();break;

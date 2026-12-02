@@ -41,8 +41,12 @@ function home(p,cfg) {
     ai:cfg.ai?.model||tr('ai_provider_openai'),
     data:tr(cfg.dav?.url?'settings_section_webdav':'settings_section_backup')
   };
-  return Object.keys(pages).map(page=>row('settingsPage',page,settingsTitle(page),summaries[page])).join('')+
-    row('openGuide','',tr('onboarding_guide_title'),tr('onboarding_guide_summary'),'bolt');
+  const group = items => `<div class="pref-group">${items.join('')}</div>`;
+  return group([row('settingsPage','account',settingsTitle('account'),summaries.account)])+
+    group(['appearance','interaction','places'].map(page=>row('settingsPage',page,settingsTitle(page),summaries[page])))+
+    group(['ai','data'].map(page=>row('settingsPage',page,settingsTitle(page),summaries[page])).concat(
+      row('openGuide','',tr('onboarding_guide_title'),tr('onboarding_guide_summary'),'bolt')
+    ));
 }
 
 function appearance(p) {

@@ -393,24 +393,63 @@ fun SettingsOverlay(
                     } else {
                         "${dailyCapacityMinutes / 60}h${dailyCapacityMinutes % 60}m"
                     }
-                    val overview = listOf(
-                        R.string.cloud_title to stringResource(R.string.cloud_summary),
-                        R.string.settings_appearance to (stringResource(appLanguage.labelRes) + " · " + stringResource(activeAccent.labelRes)),
-                        R.string.settings_interaction to (stringResource(R.string.settings_section_antimisclick) + " · " + capacityHours),
-                        R.string.settings_places to stringResource(mapSettings.provider.labelRes),
-                        R.string.settings_section_ai to stringResource(if (aiConfig.provider == AiProvider.GEMINI) R.string.ai_provider_gemini else R.string.ai_provider_openai),
-                        R.string.settings_data to (if (webDavConfig.serverUrl.isBlank()) stringResource(R.string.settings_section_backup) else stringResource(R.string.settings_section_webdav))
+                    SettingsGroupedList(
+                        items = listOf(
+                            SettingsOverviewItem(
+                                title = stringResource(R.string.cloud_title),
+                                subtitle = stringResource(R.string.cloud_summary),
+                                onClick = { page = R.string.cloud_title }
+                            )
+                        )
                     )
-                    overview.forEach { (section, summary) ->
-                        BackupActionButton(Icons.Rounded.ChevronRight, stringResource(section), summary) { page = section }
-                    }
-                    BackupActionButton(
-                        Icons.Rounded.AutoAwesome,
-                        stringResource(R.string.onboarding_guide_title),
-                        stringResource(R.string.onboarding_guide_summary)
-                    ) {
-                        onOpenGuide()
-                    }
+                    SettingsGroupedList(
+                        items = listOf(
+                            SettingsOverviewItem(
+                                title = stringResource(R.string.settings_appearance),
+                                subtitle = stringResource(appLanguage.labelRes) + " · " + stringResource(activeAccent.labelRes),
+                                onClick = { page = R.string.settings_appearance }
+                            ),
+                            SettingsOverviewItem(
+                                title = stringResource(R.string.settings_interaction),
+                                subtitle = stringResource(R.string.settings_section_antimisclick) + " · " + capacityHours,
+                                onClick = { page = R.string.settings_interaction }
+                            ),
+                            SettingsOverviewItem(
+                                title = stringResource(R.string.settings_places),
+                                subtitle = stringResource(mapSettings.provider.labelRes),
+                                onClick = { page = R.string.settings_places }
+                            )
+                        )
+                    )
+                    SettingsGroupedList(
+                        items = listOf(
+                            SettingsOverviewItem(
+                                title = stringResource(R.string.settings_section_ai),
+                                subtitle = stringResource(if (aiConfig.provider == AiProvider.GEMINI) R.string.ai_provider_gemini else R.string.ai_provider_openai),
+                                onClick = { page = R.string.settings_section_ai }
+                            ),
+                            SettingsOverviewItem(
+                                title = stringResource(R.string.settings_data),
+                                subtitle = if (webDavConfig.serverUrl.isBlank()) stringResource(R.string.settings_section_backup) else stringResource(R.string.settings_section_webdav),
+                                onClick = { page = R.string.settings_data }
+                            ),
+                            SettingsOverviewItem(
+                                title = stringResource(R.string.onboarding_guide_title),
+                                subtitle = stringResource(R.string.onboarding_guide_summary),
+                                leadingIcon = Icons.Rounded.AutoAwesome,
+                                onClick = onOpenGuide
+                            )
+                        )
+                    )
+                    Text(
+                        text = "ZERO v${com.zero.todo.BuildConfig.VERSION_NAME}",
+                        style = tabular.dateCompact,
+                        color = colors.textMuted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp)
+                    )
                 }
                 if (page == R.string.cloud_title) AccountSettings(
                     beforeSwitch = onAccountSwitch,
@@ -1084,6 +1123,75 @@ private fun SwipeActionSelector(
                     trailingIcon = {
                         if (isSelected) Icon(Icons.Rounded.Check, contentDescription = null)
                     }
+                )
+            }
+        }
+    }
+}
+
+private data class SettingsOverviewItem(
+    val title: String,
+    val subtitle: String,
+    val leadingIcon: ImageVector? = null,
+    val onClick: () -> Unit
+)
+
+@Composable
+private fun SettingsGroupedList(items: List<SettingsOverviewItem>) {
+    val colors = ZeroTheme.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(ZeroCardShape)
+            .background(colors.surface)
+            .hairlineBorder(shape = ZeroCardShape, color = colors.hairlineBorder.copy(alpha = 0.75f))
+    ) {
+        items.forEachIndexed { idx, item ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 58.dp)
+                    .then(
+                        if (idx < items.lastIndex) {
+                            Modifier.hairlineDividerBottom(
+                                startIndent = 16.dp,
+                                color = colors.hairlineBorder.copy(alpha = 0.55f)
+                            )
+                        } else Modifier
+                    )
+                    .clickable(onClick = item.onClick)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (item.leadingIcon != null) {
+                    Icon(
+                        imageVector = item.leadingIcon,
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.textPrimary
+                    )
+                    Text(
+                        text = item.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = colors.textMuted,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }

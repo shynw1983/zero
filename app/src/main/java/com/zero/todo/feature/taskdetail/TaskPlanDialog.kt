@@ -52,6 +52,7 @@ import com.zero.todo.core.designsystem.ZeroCardShape
 import com.zero.todo.core.designsystem.ZeroSmallShape
 import com.zero.todo.core.designsystem.ZeroTheme
 import com.zero.todo.core.designsystem.hairlineBorder
+import com.zero.todo.core.designsystem.hairlineDividerBottom
 import com.zero.todo.core.designsystem.hairlineDividerTop
 import java.time.LocalDate
 import java.time.LocalTime
@@ -83,8 +84,9 @@ internal fun TaskTimingGrid(content: @Composable () -> Unit) {
     val minimumGridWidth = 252.dp
     Layout(
         content = content,
-        modifier = Modifier.fillMaxWidth().clip(ZeroCardShape).background(colors.surface)
-            .hairlineBorder(shape = ZeroCardShape)
+        modifier = Modifier.fillMaxWidth()
+            .hairlineDividerTop(color = colors.hairlineBorder.copy(alpha = 0.7f))
+            .hairlineDividerBottom(color = colors.hairlineBorder.copy(alpha = 0.7f))
             .drawWithContent {
                 drawContent()
                 val stacked = size.width < minimumGridWidth.toPx() * fontScale

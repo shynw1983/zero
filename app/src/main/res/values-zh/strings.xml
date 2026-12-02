@@ -996,4 +996,6 @@
     <string name="onboarding_sample_step1">长按 0.3 秒完成第一步体验防误触</string>
     <string name="onboarding_sample_step2">体验 30 秒清仓或 2 分钟起步计时</string>
     <string name="onboarding_sample_first_step">先点击开始，只专注做 2 分钟</string>
+    <string name="triage_pill_compact">清仓 %1$d</string>
+    <string name="today_overdue_short">逾期 %1$s</string>
 </resources>

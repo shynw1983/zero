@@ -996,4 +996,6 @@
     <string name="onboarding_sample_step1">0.3초 길게 눌러 완료 동작 체험하기</string>
     <string name="onboarding_sample_step2">30초 정리나 2분 시작 타이머 실행하기</string>
     <string name="onboarding_sample_first_step">시작을 누르고 딱 2분만 집중하기</string>
+    <string name="triage_pill_compact">정리 %1$d</string>
+    <string name="today_overdue_short">지연 %1$s</string>
 </resources>

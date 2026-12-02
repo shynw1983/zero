@@ -20,9 +20,9 @@ object ZeroDimens {
     val ToolbarInset: Dp = 7.dp
     val RowHeight: Dp = 48.dp
     val HairlineWidth: Dp = 0.5.dp
-    val CardRadius: Dp = 10.dp
+    val CardRadius: Dp = 12.dp
     val CapsuleRadius: Dp = 24.dp
-    val SmallRadius: Dp = 6.dp
+    val SmallRadius: Dp = 8.dp
     val CompleteHitboxWidth: Dp = 48.dp
     val DragHandleWidth: Dp = 40.dp
     val TreeIndentPerLevel: Dp = 16.dp

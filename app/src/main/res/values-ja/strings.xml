@@ -996,4 +996,6 @@
     <string name="onboarding_sample_step1">0.3秒長押しで誤操作防止の完了を試す</string>
     <string name="onboarding_sample_step2">30秒仕分けや 2分スタータータイマーを試す</string>
     <string name="onboarding_sample_first_step">まず開始を押して 2分だけ進める</string>
+    <string name="triage_pill_compact">整理 %1$d</string>
+    <string name="today_overdue_short">期限切れ %1$s</string>
 </resources>

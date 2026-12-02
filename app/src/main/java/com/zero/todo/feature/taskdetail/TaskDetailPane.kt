@@ -101,6 +101,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.zero.todo.core.notification.ZeroNotificationHelper
+import com.zero.todo.core.designsystem.ZeroCapsuleShape
 import com.zero.todo.core.designsystem.ZeroCardShape
 import com.zero.todo.core.designsystem.ZeroDimens
 import com.zero.todo.core.designsystem.ZeroMotion
@@ -389,14 +390,14 @@ fun TaskDetailPane(
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .height(40.dp)
-                        .clip(ZeroSmallShape)
+                        .clip(ZeroCapsuleShape)
                         .background(colors.surface)
-                        .hairlineBorder(shape = ZeroSmallShape)
+                        .hairlineBorder(shape = ZeroCapsuleShape, color = colors.hairlineBorder.copy(alpha = 0.7f))
                         .clickable {
                             haptics.reorderTick()
                             showFolderPicker = true
                         }
-                        .padding(horizontal = 10.dp),
+                        .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -449,14 +450,14 @@ fun TaskDetailPane(
                 Row(
                     modifier = Modifier
                         .height(40.dp)
-                        .clip(ZeroSmallShape)
+                        .clip(ZeroCapsuleShape)
                         .background(colors.accentSubtle)
-                        .hairlineBorder(shape = ZeroSmallShape, color = colors.accent)
+                        .hairlineBorder(shape = ZeroCapsuleShape, color = colors.accent.copy(alpha = 0.45f))
                         .clickable {
                             haptics.heavyClick()
                             onStartFocus(task, FocusMode.TWO_MIN_STARTER)
                         }
-                        .padding(horizontal = 10.dp),
+                        .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -1836,7 +1837,7 @@ internal fun TaskDetailSection(
     trailing: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxWidth().hairlineDividerTop()) {
+    Column(modifier = Modifier.fillMaxWidth().hairlineDividerTop(color = ZeroTheme.colors.hairlineBorder.copy(alpha = 0.6f))) {
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1854,7 +1855,7 @@ private fun Modifier.detailInputSurface(): Modifier = fillMaxWidth()
     .heightIn(min = 48.dp)
     .clip(ZeroSmallShape)
     .background(ZeroTheme.colors.surface)
-    .hairlineBorder(shape = ZeroSmallShape)
+    .hairlineBorder(shape = ZeroSmallShape, color = ZeroTheme.colors.hairlineBorder.copy(alpha = 0.65f))
     .padding(horizontal = 12.dp, vertical = 8.dp)
 
 @Composable

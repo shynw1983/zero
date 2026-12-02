@@ -59,7 +59,7 @@ export function taskRow(t,db,u,{grip=false,indent=0,location}={}) {
     t.dueDate!=null && tr('quick_deadline_date',dateLabel(t.dueDate)),t.priority<4&&priority(t.priority)].filter(Boolean).join(' · ');
   const choice=u.batch ? btn('choose',tr('list_select'),{id:t.id,only:true,art:u.chosen.has(t.id)?'check':'',cls:'check'}) :
     t.isDeleted ? btn('restore',tr('action_restore'),{id:t.id,art:'trash',only:true}) : btn('complete',tr(t.isCompleted?'cd_reopen_task':'cd_complete_task'),{id:t.id,art:t.isCompleted?'check':'',only:true,cls:'check'});
-  return `<div class="taskrow ${t.isCompleted?'done':''} ${u.selected===t.id?'selected':''}" data-row="${esc(t.id)}" style="--depth:${Math.min(indent,4)}">
+  return `<div class="taskrow ${t.isCompleted?'done':''} ${u.selected===t.id?'selected':''}" data-row="${esc(t.id)}" data-priority="${t.priority??4}" style="--depth:${Math.min(indent,4)}">
     ${choice}<div class="taskbody">${edit}${meta || location?`<small class="taskmeta">${meta?`<span>${esc(meta)}</span>`:''}${locationBadge('project',location?.project)}${locationBadge('folder',location?.folder)}</small>`:''}</div>
     ${t.isDeleted?btn('purge',tr('action_delete_forever'),{id:t.id,art:'close',only:true}):grip?btn('rowoptions',tr('cd_task_actions'),{id:t.id,art:'grip',cls:'rowgrip',only:true,attr:'data-task-grip'}):''}</div>`;
 }
@@ -190,11 +190,47 @@ function listBody(rows,db,u,hideCompleted) {
   }
   return `<div class="taskcards">${branch(null,0)}</div>`;
 }
+function formatCompactMinutes(minutes) {
+  const h=Math.floor(minutes/60),m=minutes%60;
+  return h>0&&m>0?`${h}h ${m}m`:h>0?`${h}h`:`${m}m`;
+}
+function todayEditorial(rows,db,u,state) {
+  const cap=Math.max(60,Number(state.prefs.capacity)||240);
+  const activeRows=rows.filter(t=>!t.isCompleted);
+  const overdueRows=activeRows.filter(t=>overdue(t));
+  const regularRows=activeRows.filter(t=>!overdue(t));
+  const completedRows=rows.filter(t=>t.isCompleted);
+  const scheduled=regularRows.reduce((sum,t)=>sum+(t.estimatedMinutes??15),0);
+  const overdueMin=overdueRows.reduce((sum,t)=>sum+(t.estimatedMinutes??15),0);
+  const pct=Math.round((scheduled/cap)*100);
+  const fillPct=Math.min(100,Math.max(0,(scheduled/cap)*100));
+  const overduePct=Math.min(Math.max(0,100-fillPct),Math.max(0,(overdueMin/cap)*100));
+  const overloaded=scheduled>cap;
+  const dateLabel=fmtDate(localDay(),{month:'numeric',day:'numeric',weekday:'short'});
+  const ruler=`<section class="today-editorial">
+    <div class="today-title-row"><div><h1>${esc(tr('nav_today'))}</h1><small>${tally(activeRows.length)}</small></div><span class="today-date">${esc(dateLabel)}</span></div>
+    <div class="micro-ruler ${overloaded?'overloaded':''}">
+      <div class="micro-ruler-track"><span class="micro-ruler-fill" style="width:${fillPct}%"></span>${overduePct>0?`<span class="micro-ruler-overdue" style="width:${overduePct}%"></span>`:''}</div>
+      <div class="micro-ruler-meta"><span>${esc(formatCompactMinutes(scheduled))} / ${esc(formatCompactMinutes(cap))}${overdueMin>0?`<span class="overdue-chip">${esc(tr('today_overdue_short',formatCompactMinutes(overdueMin)))}</span>`:''}</span><small>${pct}%</small></div>
+    </div>
+  </section>`;
+  const locations=taskCardLocations(db.tasks,rows,new Map(pathsFor(db.folders)),null);
+  const renderRows=list=>list.map(t=>taskRow(t,db,u,{grip:u.sort==='manual',location:locations.get(t.id)})).join('');
+  const todayKey=dateKey();
+  const canPlanToday=overdueRows.some(t=>!t.plannedDate||t.plannedDate<todayKey);
+  const overdueSec=overdueRows.length?`<div class="section-head overdue"><span class="section-dot"></span><b>${esc(tr('section_overdue_tasks'))}</b><small>${tally(overdueRows.length)}</small><span class="spacer"></span>${canPlanToday?btn('planoverduetoday',tr('plan_overdue_today'),{cls:'flat section-action'}):''}</div><div class="taskcards">${renderRows(overdueRows)}</div>`:'';
+  const todaySec=regularRows.length?`${overdueRows.length?`<div class="section-head"><b>${esc(tr('nav_today'))}</b><small>${tally(regularRows.length)}</small></div>`:''}<div class="taskcards">${renderRows(regularRows)}</div>`:'';
+  const doneSec=completedRows.length?`<div class="section-head done"><b>${esc(tr('section_completed_tasks'))}</b><small>${tally(completedRows.length)}</small></div><div class="taskcards">${renderRows(completedRows)}</div>`:'';
+  return ruler+overdueSec+todaySec+doneSec;
+}
 export function vault(state,u) {
   const db=state.backup,rows=listTasks(db,u,state.prefs.hideCompletedTasks);
   const standard=isTaskList(u.page);
   const filtered=Object.keys(u.filters??{}).length>0;
   const total=filtered?rows.length:rows.filter(t=>!t.isCompleted).length;
+  const triageCount=triageItems(db.tasks).length;
+  const isTodayEditorial=u.page==='today' && !u.searchOpen && !filtered;
+  const showCompactTriage=triageCount>0 && !u.searchOpen && !filtered && (u.page==='today'||u.page==='inbox');
   let filterBar='';
   if (standard && filtered) {
     const {status,date,priority:level}=u.filters;
@@ -205,9 +241,9 @@ export function vault(state,u) {
     filterBar='<div class="toolbar filter-summary">'+btn('filters',terms.join(' · '),{cls:'flat'})+
       btn('clearfilters',tr('action_clear'),{art:'close',only:true,cls:'flat'})+'</div>';
   }
-  const head=`<header class="vaulthead"><div class="vaultbar">${btn('drawer',tr('cd_open_drawer'),{art:'menu',only:true,cls:'mobilemenu'})}<h1>${esc(titleOf(db,u))}</h1>
-    ${standard?`<small>${tally(total)}</small>`:''}<div class="spacer"></div>
-    ${standard?btn('filters',tr('list_filter'),{cls:'wide-action flat'})+btn('focus',tr('cd_enter_focus'),{art:'clock',only:true,cls:'wide-action'}):''}
+  const triagePill=showCompactTriage?`<button type="button" class="triage-pill" data-action="triage"><span class="triage-dot ${rows.some(t=>!t.isCompleted&&overdue(t))?'urgent':''}"></span><span>${esc(tr('triage_pill_compact',triageCount))}</span>${icon('arrow')}</button>`:'';
+  const head=`<header class="vaulthead"><div class="vaultbar">${btn('drawer',tr('cd_open_drawer'),{art:'menu',only:true,cls:'mobilemenu'})}${isTodayEditorial?'':`<h1>${esc(titleOf(db,u))}</h1>${standard?`<small>${tally(total)}</small>`:''}`}<div class="spacer"></div>
+    ${triagePill}${standard?btn('filters',tr('list_filter'),{cls:'wide-action flat'})+btn('focus',tr('cd_enter_focus'),{art:'clock',only:true,cls:'wide-action'}):''}
     ${btn('search',tr('cd_search_tasks'),{art:u.searchOpen?'close':'search',only:true})}
     ${btn('listmenu',tr('more_options'),{art:'more',only:true})}</div>
     ${filterBar}${u.searchOpen?`<label class="searchbox">${icon('search')}${input('search',u.search,'search',`aria-label="${esc(tr('cd_search_tasks'))}" placeholder="${esc(tr('search_placeholder'))}"`)}</label>`:''}</header>`;
@@ -215,6 +251,7 @@ export function vault(state,u) {
   if(u.page==='calendar')return calendarView(db,u)+`<div class="capture-dock">${quickCapsule(u)}</div>`;
   else if(u.page==='review')content=weeklyView(db,u);
   else if(u.page==='matrix')content=matrixView(rows,u);
+  else if(isTodayEditorial && rows.length)content=todayEditorial(rows,db,u,state);
   else content=listBody(rows,db,u,state.prefs.hideCompletedTasks!==false);
   const tools=u.batch?`<div class="toolbar">${esc(tr('web_selected',u.chosen.size))}${btn('chooseall',tr('vault_batch_select_all'))}${u.chosen.size?btn('batchactions',tr('vault_batch_actions',u.chosen.size)):''}${btn('batch',tr('action_cancel'))}</div>`:'';
   return head+tools+`<div class="listcontent ${standard||u.page==='trash'?'plain-list':''}">${content}</div>`+

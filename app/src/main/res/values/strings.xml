@@ -996,4 +996,6 @@
     <string name="onboarding_sample_step1">Hold 0.3s to finish your first step</string>
     <string name="onboarding_sample_step2">Try 30s Triage or the 2-min starter timer</string>
     <string name="onboarding_sample_first_step">Tap start and focus for just 2 minutes</string>
+    <string name="triage_pill_compact">Triage %1$d</string>
+    <string name="today_overdue_short">Overdue %1$s</string>
 </resources>

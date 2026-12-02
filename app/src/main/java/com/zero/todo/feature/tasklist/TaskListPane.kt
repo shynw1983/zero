@@ -69,6 +69,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.layout.PinnableContainer
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -376,17 +378,70 @@ fun TaskListPane(
             ) {
                 BoxWithConstraints {
                     val wide = maxWidth >= 520.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+                    val isTodayEditorial = selectedDestination == NavigationDestination.Today && !isSearchOpen && filter == null
+                    val showCompactTriagePill = triageCount > 0 && !isSearchOpen && filter == null &&
+                        (selectedDestination == NavigationDestination.Today || selectedDestination == NavigationDestination.Inbox)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         if (showDrawerButton || showTreeToggleButton) {
                             IconButton(modifier = Modifier.size(ZeroDimens.ToolbarControl), onClick = if (showDrawerButton) onOpenDrawer else onToggleTreePanel) {
                                 Icon(Icons.Rounded.Menu, stringResource(R.string.cd_open_drawer))
                             }
                         }
-                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text(title, modifier = Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleLarge,
-                                maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(headerCount.toString().padStart(2, '0'), style = tabular.counter, color = colors.textSecondary)
+                        if (isTodayEditorial) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        } else {
+                            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text(title, modifier = Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleLarge,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(headerCount.toString().padStart(2, '0'), style = tabular.counter, color = colors.textSecondary)
+                            }
+                        }
+                        if (showCompactTriagePill) {
+                            Box(
+                                modifier = Modifier
+                                    .heightIn(min = ZeroDimens.ToolbarControl)
+                                    .padding(end = 4.dp)
+                                    .clickable {
+                                        haptics.confirm()
+                                        onOpenTriage()
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(com.zero.todo.core.designsystem.ZeroCapsuleShape)
+                                        .background(colors.surfaceElevated)
+                                        .hairlineBorder(
+                                            shape = com.zero.todo.core.designsystem.ZeroCapsuleShape,
+                                            color = colors.hairlineBorder
+                                        )
+                                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (overdueTasks.isNotEmpty()) colors.priorityUrgent else colors.accent
+                                            )
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.triage_pill_compact, triageCount),
+                                        style = tabular.dateCompact,
+                                        color = colors.textPrimary,
+                                        maxLines = 1
+                                    )
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = colors.textMuted,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
                         }
                         if (wide) {
                             TextButton(onClick = { showFilter = true }, modifier = Modifier.height(ZeroDimens.ToolbarControl)) {
@@ -583,89 +638,66 @@ fun TaskListPane(
                     contentPadding = PaddingValues(
                         start = ZeroDimens.PaneGutter,
                         end = ZeroDimens.PaneGutter,
-                        top = 12.dp,
-                        bottom = 8.dp
+                        top = 10.dp,
+                        bottom = 12.dp
                     ),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
-                    // Precision Day Capacity Ruler inside Today view
-                    if (selectedDestination == NavigationDestination.Today && !isSearchOpen) {
+                    // Editorial Header + Precision Micro-Ruler inside Today view
+                    if (selectedDestination == NavigationDestination.Today && !isSearchOpen && filter == null) {
                         item(key = "day_capacity_ruler") {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            val activeLocale = LocalConfiguration.current.locales[0]
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp, bottom = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.Bottom
+                                ) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.Bottom
+                                    ) {
+                                        Text(
+                                            text = title,
+                                            style = MaterialTheme.typography.headlineMedium,
+                                            color = colors.textPrimary
+                                        )
+                                        Text(
+                                            text = headerCount.toString().padStart(2, '0'),
+                                            style = tabular.counter,
+                                            color = colors.accent,
+                                            modifier = Modifier.padding(bottom = 4.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = ZeroDateFormatter.formatMonthDayWeekday(currentDate, activeLocale),
+                                        style = tabular.dateCompact,
+                                        color = colors.textSecondary,
+                                        modifier = Modifier.padding(bottom = 4.dp)
+                                    )
+                                }
                                 DayCapacityRuler(
                                     scheduledMinutes = scheduledTodayMinutes,
                                     capacityMinutes = dailyCapacityMinutes,
-                                    taskCount = activeTasks.size
-                                )
-                                if (overdueMinutes > 0) {
-                                    Text(
-                                        stringResource(R.string.today_capacity_backlog, overdueMinutes),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colors.textSecondary
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Lightning Triage Deck Entry inside Inbox / Today when backlog exists
-                    if ((selectedDestination == NavigationDestination.Inbox || selectedDestination == NavigationDestination.Today) &&
-                        triageCount > 0 && !isSearchOpen
-                    ) {
-                        item(key = "triage_shortcut_strip") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 46.dp)
-                                    .clip(ZeroSmallShape)
-                                    .background(colors.accentSubtle)
-                                    .hairlineBorder(shape = ZeroSmallShape, color = colors.accent)
-                                    .clickable {
-                                        haptics.confirm()
-                                        onOpenTriage()
-                                    }
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Layers,
-                                        contentDescription = null,
-                                        tint = colors.accent,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.triage_banner_prompt, triageCount),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = colors.accent
-                                    )
-                                }
-                                Text(
-                                    text = stringResource(R.string.triage_start_short),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colors.accent
+                                    taskCount = activeTasks.size,
+                                    overdueMinutes = overdueMinutes
                                 )
                             }
                         }
                     }
 
-                    // Overdue Section (Today smart view only) with 1-Tap Reschedule to Today
+                    // Overdue Section (Today smart view only) — borderless typographic group
                     if (overdueTasks.isNotEmpty()) {
                         item(key = "overdue_section_header") {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(ZeroSmallShape)
-                                    .background(colors.priorityUrgent.copy(alpha = 0.10f))
-                                    .hairlineBorder(
-                                        shape = ZeroSmallShape,
-                                        color = colors.priorityUrgent.copy(alpha = 0.45f)
-                                    )
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    .padding(top = 8.dp, bottom = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
@@ -673,6 +705,12 @@ fun TaskListPane(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.priorityUrgent)
+                                    )
                                     Text(
                                         text = stringResource(R.string.section_overdue_tasks),
                                         style = MaterialTheme.typography.labelMedium,
@@ -681,19 +719,24 @@ fun TaskListPane(
                                     Text(
                                         text = overdueTasks.size.toString().padStart(2, '0'),
                                         style = tabular.dateCompact,
-                                        color = colors.priorityUrgent
+                                        color = colors.priorityUrgent.copy(alpha = 0.8f)
                                     )
                                 }
                                 if (overdueTasks.any {
                                     it.plannedDate == null || it.plannedDate < currentDate.toString()
                                 }) {
-                                    TextButton(onClick = {
-                                        haptics.confirm()
-                                        onPlanOverdueForToday()
-                                    }) {
+                                    TextButton(
+                                        onClick = {
+                                            haptics.confirm()
+                                            onPlanOverdueForToday()
+                                        },
+                                        modifier = Modifier.heightIn(min = 44.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp)
+                                    ) {
                                         Text(
                                             text = stringResource(R.string.plan_overdue_today),
-                                            color = colors.priorityUrgent
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = colors.accent
                                         )
                                     }
                                 }
@@ -733,8 +776,8 @@ fun TaskListPane(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(top = 6.dp, bottom = 2.dp, start = 4.dp, end = 4.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                        .padding(top = 14.dp, bottom = 2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
@@ -830,36 +873,30 @@ fun TaskListPane(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(top = 8.dp)
+                                    .padding(top = 10.dp)
+                                    .heightIn(min = 44.dp)
                                     .clip(ZeroSmallShape)
-                                    .background(colors.surface)
-                                    .hairlineBorder(shape = ZeroSmallShape)
                                     .clickable {
                                         haptics.reorderTick()
                                         showCompletedSection = !showCompletedSection
                                     }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    .padding(vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                        contentDescription = null,
-                                        tint = colors.textMuted,
-                                        modifier = Modifier
-                                            .size(16.dp)
-                                            .rotate(arrowRot)
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.section_completed_tasks),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = colors.textSecondary
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = colors.textMuted,
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .rotate(arrowRot)
+                                )
+                                Text(
+                                    text = stringResource(R.string.section_completed_tasks),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.textMuted
+                                )
                                 Text(
                                     text = completedTasks.size.toString().padStart(2, '0'),
                                     style = tabular.counter,

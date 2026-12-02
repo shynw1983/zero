@@ -104,6 +104,7 @@ import com.zero.todo.core.designsystem.ZeroPriorityBadge
 import com.zero.todo.core.designsystem.ZeroSmallShape
 import com.zero.todo.core.designsystem.ZeroTheme
 import com.zero.todo.core.designsystem.hairlineBorder
+import com.zero.todo.core.designsystem.hairlineDividerBottom
 import com.zero.todo.core.designsystem.parseFolderColorHex
 import com.zero.todo.core.designsystem.rememberZeroHaptics
 import com.zero.todo.domain.model.AntiMisclickMode
@@ -347,12 +348,12 @@ fun AntiMisclickTaskCard(
             }
         }
 
-        // Foreground Card Surface (animated with Spring physics)
+        // Foreground Row Surface (open-canvas hairlines by default; elevated surface when selected/dragging)
         val borderColor by animateColorAsState(
             targetValue = when {
                 isDragging -> colors.accent
-                isSelected -> colors.accent
-                else -> colors.hairlineBorder
+                isSelected -> colors.hairlineBorder
+                else -> Color.Transparent
             },
             animationSpec = ZeroMotion.ColorSpring,
             label = "task_card_border"
@@ -361,7 +362,7 @@ fun AntiMisclickTaskCard(
             targetValue = when {
                 isDragging -> colors.surfaceElevated
                 isSelected -> colors.surfaceElevated
-                else -> colors.surface
+                else -> Color.Transparent
             },
             animationSpec = ZeroMotion.ColorSpring,
             label = "task_card_surface"
@@ -371,9 +372,21 @@ fun AntiMisclickTaskCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .absoluteOffset { IntOffset(swipeOffsetX.roundToInt(), 0) }
-                .clip(ZeroCardShape)
-                .background(surfaceColor)
-                .hairlineBorder(shape = ZeroCardShape, color = borderColor)
+                .then(
+                    if (isSelected || isDragging) {
+                        Modifier
+                            .clip(ZeroCardShape)
+                            .background(surfaceColor)
+                            .hairlineBorder(shape = ZeroCardShape, color = borderColor)
+                    } else {
+                        Modifier
+                            .background(surfaceColor)
+                            .hairlineDividerBottom(
+                                startIndent = ZeroDimens.CompleteHitboxWidth,
+                                color = colors.hairlineBorder.copy(alpha = if (colors.isDark) 0.55f else 0.78f)
+                            )
+                    }
+                )
                 .then(swipeModifier),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -449,6 +462,7 @@ fun AntiMisclickTaskCard(
                     isCompleted = task.isCompleted,
                     holdProgress = holdProgress.value,
                     ringColor = if (task.priority == TaskPriority.NONE) colors.textMuted else priorityColor,
+                    showPriorityDot = !task.isCompleted && task.priority != TaskPriority.NONE,
                     accentColor = colors.accent,
                     checkIconColor = colors.onAccent
                 )
@@ -753,6 +767,7 @@ private fun RadialHoldCheckbox(
     isCompleted: Boolean,
     holdProgress: Float,
     ringColor: Color,
+    showPriorityDot: Boolean = false,
     accentColor: Color,
     checkIconColor: Color
 ) {
@@ -773,10 +788,16 @@ private fun RadialHoldCheckbox(
             } else {
                 // Base hairline ring
                 drawCircle(
-                    color = ringColor,
+                    color = if (showPriorityDot) ringColor.copy(alpha = 0.45f) else ringColor,
                     radius = diameter / 2f,
                     style = Stroke(width = strokePx)
                 )
+                if (showPriorityDot && holdProgress == 0f) {
+                    drawCircle(
+                        color = ringColor,
+                        radius = 3.2.dp.toPx()
+                    )
+                }
             }
 
             // Radial fill arc while holding 0.3s

@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
@@ -206,9 +207,9 @@ fun TriageDeckOverlay(
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(ZeroSmallShape)
+                        .clip(CircleShape)
                         .background(colors.surface)
-                        .hairlineBorder(shape = ZeroSmallShape)
+                        .hairlineBorder(shape = CircleShape, color = colors.hairlineBorder.copy(alpha = 0.75f))
                         .clickable {
                             haptics.reorderTick()
                             onDismiss()
@@ -313,6 +314,7 @@ fun TriageDeckOverlay(
                 )
 
                 // Draggable Triage Card
+                val triageCardShape = RoundedCornerShape(20.dp)
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -321,6 +323,18 @@ fun TriageDeckOverlay(
                         .padding(horizontal = ZeroDimens.PaneGutter, vertical = 12.dp),
                     contentAlignment = Alignment.Center
                 ) {
+                    if (queue.size > 1) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.92f)
+                                .height(28.dp)
+                                .align(Alignment.BottomCenter)
+                                .offset(y = (-8).dp)
+                                .clip(triageCardShape)
+                                .background(colors.surface.copy(alpha = 0.45f))
+                                .hairlineBorder(shape = triageCardShape, color = colors.hairlineBorder.copy(alpha = 0.45f))
+                        )
+                    }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -328,14 +342,14 @@ fun TriageDeckOverlay(
                             .graphicsLayer {
                                 rotationZ = (offsetX.value / 35f).coerceIn(-8f, 8f)
                             }
-                            .clip(ZeroCardShape)
+                            .clip(triageCardShape)
                             .background(colors.surface)
                             .hairlineBorder(
-                                shape = ZeroCardShape,
+                                shape = triageCardShape,
                                 color = if (abs(offsetX.value) > 110f || offsetY.value < -110f) {
                                     activeGestureLabel.second
                                 } else {
-                                    colors.hairlineBorder
+                                    colors.hairlineBorder.copy(alpha = 0.8f)
                                 }
                             )
                             .pointerInput(currentTask.id, isFiling) {
@@ -381,13 +395,9 @@ fun TriageDeckOverlay(
                                 )
                             }
                             .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(
-                            text = currentTask.title,
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = colors.textPrimary
-                        )
                         val dueDate = currentTask.dueDate
                         Text(
                             text = if (dueDate == null) {
@@ -404,7 +414,14 @@ fun TriageDeckOverlay(
                                 )
                             },
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (dueDate == null) colors.textSecondary else colors.priorityUrgent
+                            color = if (dueDate == null) colors.textSecondary else colors.priorityUrgent,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = currentTask.title,
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = colors.textPrimary,
+                            textAlign = TextAlign.Center
                         )
                         if (currentTask.deferCount >= 3) {
                             Box(
