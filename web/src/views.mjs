@@ -114,7 +114,7 @@ export function calendarView(db,u) {
   const pendingLabel=esc(tr('cal_pending_count',tally(selected.filter(t=>!t.isCompleted).length)));
   const inlineAgenda=`<section class="cal-inline-agenda"><header><h2>${esc(fmtDate(date,{weekday:'short',month:'short',day:'numeric'}))}</h2>
     <small>${pendingLabel}</small>${btn('schedule',tr('calendar_plan_slot',u.day),{art:'plus',only:true})}${btn('togglecal',tr('cd_collapse_calendar'),{art:'down',only:true,cls:'cal-close'})}</header>
-    <div class="cal-inline-scroll">${agendaRows||`<p class="emptyline">${tr('cal_day_empty')}</p>`}</div></section>`;
+    <div class="cal-inline-body" data-more="false"><div class="cal-inline-scroll">${agendaRows||`<p class="emptyline">${tr('cal_day_empty')}</p>`}</div><div class="cal-scroll-hint" aria-hidden="true">${icon('down')}</div></div></section>`;
   let body='';
   if(mode==='month'){
     const dayNodes=Array.from({length:count},(_,i)=>{

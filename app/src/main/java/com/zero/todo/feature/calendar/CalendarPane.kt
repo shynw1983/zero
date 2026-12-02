@@ -1,5 +1,7 @@
 package com.zero.todo.feature.calendar
 
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import com.zero.todo.core.designsystem.ZeroDimens
 import com.zero.todo.core.designsystem.rememberZeroHaptics
 import java.time.temporal.ChronoUnit
@@ -56,12 +58,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
@@ -756,66 +760,101 @@ private fun MonthAccordionView(
                                 }
                             }
 
-                            LazyColumn(
-                                state = drawerListState,
-                                modifier = Modifier.weight(1f).fillMaxWidth(),
-                                contentPadding = PaddingValues(
-                                    start = ZeroDimens.PaneGutter,
-                                    end = ZeroDimens.PaneGutter,
-                                    bottom = 8.dp
-                                ),
-                                verticalArrangement = Arrangement.spacedBy(0.dp)
-                            ) {
-                                if (googleCalendar.day !is GoogleCalendarDay.Ready) {
-                                    item(key = "inline_gcal_status_$activeDay") {
+                            val canScrollMore by remember(drawerListState) {
+                                derivedStateOf { drawerListState.canScrollForward }
+                            }
+                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                LazyColumn(
+                                    state = drawerListState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(
+                                        start = ZeroDimens.PaneGutter,
+                                        end = ZeroDimens.PaneGutter,
+                                        bottom = 14.dp
+                                    ),
+                                    verticalArrangement = Arrangement.spacedBy(0.dp)
+                                ) {
+                                    if (googleCalendar.day !is GoogleCalendarDay.Ready) {
+                                        item(key = "inline_gcal_status_$activeDay") {
+                                            Box(modifier = Modifier.padding(vertical = 4.dp)) {
+                                                GoogleCalendarStatus(googleCalendar)
+                                            }
+                                        }
+                                    }
+
+                                    items(
+                                        items = googleCalendar.events,
+                                        key = { "inline_gcal_${activeDay}_${it.occurrenceKey}" }
+                                    ) { event ->
                                         Box(modifier = Modifier.padding(vertical = 4.dp)) {
-                                            GoogleCalendarStatus(googleCalendar)
+                                            GoogleCalendarEventCard(event, activeDay, zoneId)
+                                        }
+                                    }
+
+                                    items(
+                                        items = selectedDayTasks,
+                                        key = { "inline_task_${activeDay}_${it.id}" }
+                                    ) { task ->
+                                        AntiMisclickTaskCard(
+                                            scheduleNowMillis = scheduleNowMillis,
+                                            task = task,
+                                            isSelected = task.id == selectedTaskId,
+                                            isListScrolling = drawerListState.isScrollInProgress,
+                                            isDragging = false,
+                                            dragOffsetY = 0f,
+                                            location = locations[task.id],
+                                            antiMisclickMode = antiMisclickMode,
+                                            swipeActions = taskSwipeActions,
+                                            onToggleComplete = onToggleTaskComplete,
+                                            onDeleteTask = onDeleteTask,
+                                            onSelectTask = onSelectTask,
+                                            onOpenTaskActions = onOpenTaskActions,
+                                            onTagClick = onSelectTag,
+                                            modifier = Modifier.animateItem(placementSpec = ZeroMotion.IntOffsetSpring)
+                                        )
+                                    }
+
+                                    if (selectedDayTasks.isEmpty() && googleCalendar.events.isEmpty() && googleCalendar.day != GoogleCalendarDay.Loading) {
+                                        item(key = "inline_empty_$activeDay") {
+                                            Text(
+                                                text = stringResource(R.string.cal_day_empty),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = colors.textMuted,
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(vertical = 14.dp)
+                                            )
                                         }
                                     }
                                 }
 
-                                items(
-                                    items = googleCalendar.events,
-                                    key = { "inline_gcal_${activeDay}_${it.occurrenceKey}" }
-                                ) { event ->
-                                    Box(modifier = Modifier.padding(vertical = 4.dp)) {
-                                        GoogleCalendarEventCard(event, activeDay, zoneId)
-                                    }
-                                }
-
-                                items(
-                                    items = selectedDayTasks,
-                                    key = { "inline_task_${activeDay}_${it.id}" }
-                                ) { task ->
-                                    AntiMisclickTaskCard(
-                                        scheduleNowMillis = scheduleNowMillis,
-                                        task = task,
-                                        isSelected = task.id == selectedTaskId,
-                                        isListScrolling = drawerListState.isScrollInProgress,
-                                        isDragging = false,
-                                        dragOffsetY = 0f,
-                                        location = locations[task.id],
-                                        antiMisclickMode = antiMisclickMode,
-                                        swipeActions = taskSwipeActions,
-                                        onToggleComplete = onToggleTaskComplete,
-                                        onDeleteTask = onDeleteTask,
-                                        onSelectTask = onSelectTask,
-                                        onOpenTaskActions = onOpenTaskActions,
-                                        onTagClick = onSelectTag,
-                                        modifier = Modifier.animateItem(placementSpec = ZeroMotion.IntOffsetSpring)
-                                    )
-                                }
-
-                                if (selectedDayTasks.isEmpty() && googleCalendar.events.isEmpty() && googleCalendar.day != GoogleCalendarDay.Loading) {
-                                    item(key = "inline_empty_$activeDay") {
-                                        Text(
-                                            text = stringResource(R.string.cal_day_empty),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = colors.textMuted,
-                                            textAlign = TextAlign.Center,
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = canScrollMore,
+                                    enter = fadeIn(),
+                                    exit = fadeOut(),
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .fillMaxWidth()
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(24.dp)
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    listOf(Color.Transparent, colors.surface)
+                                                )
+                                            ),
+                                        contentAlignment = Alignment.BottomCenter
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                                            contentDescription = null,
+                                            tint = colors.textMuted.copy(alpha = 0.72f),
                                             modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = 14.dp)
+                                                .padding(bottom = 2.dp)
+                                                .size(14.dp)
                                         )
                                     }
                                 }

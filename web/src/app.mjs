@@ -87,6 +87,13 @@ function render() {
       onError:()=>{const note=root.querySelector('[data-map-status]');if(note)note.textContent=tr('web_map_fallback');}});
   }
   tickTimer();
+  requestAnimationFrame(syncCalScrollHint);
+  const scroller=root.querySelector('.cal-inline-scroll');
+  scroller?.addEventListener('scroll',syncCalScrollHint,{passive:true});
+}
+function syncCalScrollHint() {
+  const body=root.querySelector('.cal-inline-body'),scroller=body?.querySelector('.cal-inline-scroll');
+  if(body&&scroller) body.dataset.more=String(scroller.scrollHeight-scroller.scrollTop-scroller.clientHeight>6);
 }
 function updateButton() {
   return registration?.waiting && navigator.serviceWorker.controller ? btn('applyupdate',tr('web_apply_update'),{art:'bolt',only:true}) : '';
