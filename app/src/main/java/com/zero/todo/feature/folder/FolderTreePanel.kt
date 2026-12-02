@@ -688,28 +688,38 @@ fun IncludeSubfoldersPill(
     modifier: Modifier = Modifier
 ) {
     val colors = ZeroTheme.colors
-    val bgColor = if (includeSubfolders) colors.accentSubtle else colors.surface
-    val borderColor = if (includeSubfolders) colors.accent else colors.hairlineBorder
+    val bgColor = if (includeSubfolders) colors.accentSubtle else colors.surfaceElevated
+    val borderColor = if (includeSubfolders) {
+        colors.accent.copy(alpha = 0.45f)
+    } else {
+        colors.hairlineBorder.copy(alpha = 0.7f)
+    }
     val textColor = if (includeSubfolders) colors.accent else colors.textSecondary
 
     Box(
         modifier = modifier
             .heightIn(min = ZeroDimens.ToolbarControl)
-            .clip(ZeroSmallShape)
-            .background(bgColor)
-            .hairlineBorder(shape = ZeroSmallShape, color = borderColor)
-            .clickable(onClick = onToggle)
-            .padding(horizontal = 10.dp),
+            .clickable(onClick = onToggle),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = stringResource(
-                if (includeSubfolders) R.string.filter_include_subfolders else R.string.filter_current_folder
-            ),
-            style = MaterialTheme.typography.labelMedium,
-            color = textColor,
-            maxLines = 1
-        )
+        Box(
+            modifier = Modifier
+                .height(28.dp)
+                .clip(CircleShape)
+                .background(bgColor)
+                .hairlineBorder(shape = CircleShape, color = borderColor)
+                .padding(horizontal = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = stringResource(
+                    if (includeSubfolders) R.string.filter_include_subfolders else R.string.filter_current_folder
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = textColor,
+                maxLines = 1
+            )
+        }
     }
 }
 

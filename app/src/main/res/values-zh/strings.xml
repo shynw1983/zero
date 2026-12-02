@@ -26,8 +26,8 @@
     <string name="section_folders">文件夹</string>
     <string name="sidebar_move_to_top_level">移到顶层</string>
     <string name="folders_empty_hint">暂无文件夹，点击右上角创建</string>
-    <string name="filter_current_folder">仅当前</string>
-    <string name="filter_include_subfolders">含子级</string>
+    <string name="filter_current_folder">仅本目录</string>
+    <string name="filter_include_subfolders">含子目录</string>
     <string name="cd_toggle_theme">切换主题</string>
     <string name="cd_open_settings">打开设置</string>
     <string name="cd_create_root_folder">新建根文件夹</string>

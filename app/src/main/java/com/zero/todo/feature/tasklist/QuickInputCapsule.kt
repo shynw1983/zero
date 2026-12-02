@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -281,7 +282,7 @@ fun QuickInputCapsule(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(ZeroCapsuleShape)
+                .clip(CircleShape)
                 .background(glassBase)
                 .then(
                     if (frostedGlass) {
@@ -298,19 +299,30 @@ fun QuickInputCapsule(
                     }
                 )
                 .hairlineBorder(
-                    shape = ZeroCapsuleShape,
+                    shape = CircleShape,
                     color = glassBorder
                 )
                 .combinedClickable(
                     onClick = { focusRequester.requestFocus() },
                     onLongClick = { launchVoiceInput() }
                 )
-                .padding(horizontal = 6.dp, vertical = 2.dp),
+                .padding(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box {
-                IconButton(onClick = { captureMenu = true }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.Add, stringResource(R.string.more_options), tint = colors.accent)
+                Box(
+                    modifier = Modifier
+                        .size(ZeroDimens.ToolbarControl)
+                        .clip(CircleShape)
+                        .clickable { captureMenu = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = stringResource(R.string.more_options),
+                        tint = colors.accent,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
                 DropdownMenu(expanded = captureMenu, onDismissRequest = { captureMenu = false }) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.ai_capture_camera_btn)) }, onClick = {
@@ -333,6 +345,8 @@ fun QuickInputCapsule(
                         onClick = { captureMenu = false; onToggleContinuousEntry() })
                 }
             }
+
+            Spacer(modifier = Modifier.width(6.dp))
 
             BasicTextField(
                 value = text,
@@ -372,10 +386,10 @@ fun QuickInputCapsule(
             if (text.isBlank()) {
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
-                        .clip(ZeroCapsuleShape)
+                        .size(ZeroDimens.ToolbarControl)
+                        .clip(CircleShape)
                         .background(colors.surface)
-                        .hairlineBorder(shape = ZeroCapsuleShape)
+                        .hairlineBorder(shape = CircleShape)
                         .combinedClickable(
                             onClick = { launchVoiceInput() },
                             onLongClick = { launchVoiceInput() }
@@ -392,8 +406,8 @@ fun QuickInputCapsule(
             } else {
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
-                        .clip(ZeroCapsuleShape)
+                        .size(ZeroDimens.ToolbarControl)
+                        .clip(CircleShape)
                         .background(colors.accent)
                         .clickable { performSubmit() },
                     contentAlignment = Alignment.Center

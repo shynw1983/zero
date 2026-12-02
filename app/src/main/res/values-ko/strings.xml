@@ -26,8 +26,8 @@
     <string name="section_folders">폴더</string>
     <string name="sidebar_move_to_top_level">최상위로 이동</string>
     <string name="folders_empty_hint">폴더가 없습니다. 우측 상단 버튼으로 생성하세요</string>
-    <string name="filter_current_folder">현재만</string>
-    <string name="filter_include_subfolders">하위 포함</string>
+    <string name="filter_current_folder">이 폴더만</string>
+    <string name="filter_include_subfolders">하위 폴더 포함</string>
     <string name="cd_toggle_theme">테마 전환</string>
     <string name="cd_open_settings">설정 열기</string>
     <string name="cd_create_root_folder">루트 폴더 만들기</string>

@@ -26,8 +26,8 @@
     <string name="section_folders">FOLDERS</string>
     <string name="sidebar_move_to_top_level">Move to top level</string>
     <string name="folders_empty_hint">No folders yet. Tap + above to create one.</string>
-    <string name="filter_current_folder">Current</string>
-    <string name="filter_include_subfolders">All Nested</string>
+    <string name="filter_current_folder">This folder</string>
+    <string name="filter_include_subfolders">Include subfolders</string>
     <string name="cd_toggle_theme">Toggle theme</string>
     <string name="cd_open_settings">Open settings</string>
     <string name="cd_create_root_folder">Create root folder</string>
