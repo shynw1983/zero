@@ -9,9 +9,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.zero.todo.core.designsystem.ZeroActionPill
+import com.zero.todo.core.designsystem.ZeroActionPillStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -158,9 +161,12 @@ internal fun AtlasMapboxSurface(
                     color = ZeroTheme.colors.textPrimary,
                     style = MaterialTheme.typography.labelMedium
                 )
-                TextButton(onClick = { retry++ }, modifier = Modifier.heightIn(min = 44.dp)) {
-                    Text(stringResource(R.string.atlas_mapbox_retry))
-                }
+                ZeroActionPill(
+                    label = stringResource(R.string.atlas_mapbox_retry),
+                    onClick = { retry++ },
+                    style = ZeroActionPillStyle.Tinted,
+                    leadingIcon = Icons.Rounded.Refresh
+                )
             }
         }
     }

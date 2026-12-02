@@ -188,7 +188,7 @@ export function weeklyView(db,u) {
 function matrixView(rows,u) {
   return `<div class="priority-board">${[1,2,3,4].map(n=>{
     const tasks=rows.filter(t=>t.priority===n&&!t.isCompleted);
-    return `<section data-level="${n}" class="matrix-group"><header>${btn('quadrant',tr('matrix_q'+n+'_title')+' · '+tasks.length,{id:String(n),attr:`aria-expanded="${!u.collapsedQuadrants?.has(n)}"`})}
+    return `<section data-level="${n}" class="matrix-group"><header>${btn('quadrant',tr('matrix_q'+n+'_title')+' · '+tasks.length,{id:String(n),art:'down',cls:'matrix-toggle',attr:`aria-expanded="${!u.collapsedQuadrants?.has(n)}"`})}
       ${btn('prioritycapture',tr('shortcut_quick_input'),{art:'plus',only:true,id:String(n)})}</header>
       <div class="matrix-tasks ${u.collapsedQuadrants?.has(n)?'folded':''}">${tasks.map(t=>taskButton(t,u,t.id===u.selected?'selected':'')).join('')}</div></section>`;
   }).join('')}</div>`;
@@ -244,7 +244,7 @@ function todayEditorial(rows,db,u,state) {
   const renderRows=list=>list.map(t=>taskRow(t,db,u,{grip:u.sort==='manual',location:locations.get(t.id)})).join('');
   const todayKey=dateKey();
   const canPlanToday=overdueRows.some(t=>!t.plannedDate||t.plannedDate<todayKey);
-  const overdueSec=overdueRows.length?`<div class="section-head overdue"><span class="section-dot"></span><b>${esc(tr('section_overdue_tasks'))}</b><small>${tally(overdueRows.length)}</small><span class="spacer"></span>${canPlanToday?btn('planoverduetoday',tr('plan_overdue_today'),{cls:'flat section-action'}):''}</div><div class="taskcards">${renderRows(overdueRows)}</div>`:'';
+  const overdueSec=overdueRows.length?`<div class="section-head overdue"><span class="section-dot"></span><b>${esc(tr('section_overdue_tasks'))}</b><small>${tally(overdueRows.length)}</small><span class="spacer"></span>${canPlanToday?btn('planoverduetoday',tr('plan_overdue_today'),{art:'today',cls:'action-pill tinted section-action'}):''}</div><div class="taskcards">${renderRows(overdueRows)}</div>`:'';
   const todaySec=regularRows.length?`${overdueRows.length?`<div class="section-head"><b>${esc(tr('nav_today'))}</b><small>${tally(regularRows.length)}</small></div>`:''}<div class="taskcards">${renderRows(regularRows)}</div>`:'';
   const doneSec=completedRows.length?`<div class="section-head done"><b>${esc(tr('section_completed_tasks'))}</b><small>${tally(completedRows.length)}</small></div><div class="taskcards">${renderRows(completedRows)}</div>`:'';
   return ruler+overdueSec+todaySec+doneSec;
@@ -264,12 +264,12 @@ export function vault(state,u) {
       tr(status==='done'?'section_completed_tasks':status==='open'?'vault_filter_open':'vault_filter_any_status'),
       tr(date==='late'?'vault_filter_overdue':date==='none'?'vault_filter_no_date':'vault_filter_any_date')];
     if (level) terms.push(priority(Number(level)));
-    filterBar='<div class="toolbar filter-summary">'+btn('filters',terms.join(' · '),{cls:'flat'})+
+    filterBar='<div class="toolbar filter-summary">'+btn('filters',terms.join(' · '),{art:'sort',cls:'action-pill tinted'})+
       btn('clearfilters',tr('action_clear'),{art:'close',only:true,cls:'flat'})+'</div>';
   }
   const triagePill=showCompactTriage?`<button type="button" class="triage-pill" data-action="triage"><span class="triage-dot ${rows.some(t=>!t.isCompleted&&overdue(t))?'urgent':''}"></span><span>${esc(tr('triage_pill_compact',triageCount))}</span>${icon('arrow')}</button>`:'';
   const head=`<header class="vaulthead"><div class="vaultbar">${btn('drawer',tr('cd_open_drawer'),{art:'menu',only:true,cls:'mobilemenu'})}${isTodayEditorial?'':`<h1>${esc(titleOf(db,u))}</h1>${standard?`<small>${tally(total)}</small>`:''}`}<div class="spacer"></div>
-    ${triagePill}${standard?btn('filters',tr('list_filter'),{cls:'wide-action flat'})+btn('focus',tr('cd_enter_focus'),{art:'clock',only:true,cls:'wide-action'}):''}
+    ${triagePill}${standard?btn('filters',tr('list_filter'),{art:'sort',cls:filtered?'wide-action action-pill tinted':'wide-action action-pill'})+btn('focus',tr('cd_enter_focus'),{art:'clock',only:true,cls:'wide-action'}):''}
     ${btn('search',tr('cd_search_tasks'),{art:u.searchOpen?'close':'search',only:true})}
     ${btn('listmenu',tr('more_options'),{art:'more',only:true})}</div>
     ${filterBar}${u.searchOpen?`<label class="searchbox">${icon('search')}${input('search',u.search,'search',`aria-label="${esc(tr('cd_search_tasks'))}" placeholder="${esc(tr('search_placeholder'))}"`)}</label>`:''}</header>`;
@@ -319,7 +319,7 @@ export function detail(db,t,u,hideCompleted = true) {
   ${btn('folderpick',folder?.name??tr('nav_inbox'),{art:'folder',id:t.id,cls:'folderchip'})}<div class="spacer"></div>
   ${btn('execstarter',tr('detail_start_2min'),{art:'play',id:t.id,cls:'tinted'})}${btn('rowoptions',tr('cd_task_actions'),{art:'more',id:t.id,only:true})}</header>
   <div class="detailbody">
-  ${parent?btn('task',tr('task_parent_link',parent.title),{id:parent.id,cls:'parentlink'}):''}
+  ${parent?btn('task',tr('task_parent_link',parent.title),{id:parent.id,art:'prev',cls:'parentlink action-pill'}):''}
   <div class="detailheading">
     ${sharingMark(t,u)}
     ${input('title',t.title,'text',`class="detailtitle" aria-label="${esc(tr('web_title'))}" required maxlength="4096"`)}
@@ -348,7 +348,7 @@ export function detail(db,t,u,hideCompleted = true) {
       ${btn('addcheck',tr('detail_add_checklist_item'),{art:'plus',only:true,id:t.id,attr:'disabled'})}</div>
   </section>
   <section class="contentblock project-subtasks" data-hide-completed="${canReveal && !revealed}"><h3>${tr('detail_subtasks')} <small>${completedCount} / ${subs.length}</small></h3>
-    ${canReveal?btn('projectcompleted',tr('vault_project_completed_count',completedCount),{id:t.id,art:'down',cls:'project-reveal flat',attr:`aria-expanded="${revealed}"`}):''}
+    ${canReveal?btn('projectcompleted',tr('vault_project_completed_count',completedCount),{id:t.id,art:'down',cls:'project-reveal action-pill',attr:`aria-expanded="${revealed}"`}):''}
     ${subRows}${btn('child',tr('cd_add_nested_subtask'),{art:'plus',id:t.id,cls:'childadd'})}</section>
   <div class="propertybody">
     <div data-reminder-home>${reminder}</div>

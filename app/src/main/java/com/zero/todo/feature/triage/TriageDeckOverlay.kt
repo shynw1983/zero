@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import com.zero.todo.core.designsystem.ZeroActionPill
+import com.zero.todo.core.designsystem.ZeroActionPillStyle
 import com.zero.todo.core.designsystem.ZeroDimens
 import androidx.compose.material3.*
 import androidx.compose.material.icons.rounded.SkipNext
@@ -31,10 +33,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -485,13 +490,13 @@ fun TriageDeckOverlay(
                                 color = colors.textMuted,
                                 modifier = Modifier.weight(1f)
                             )
-                            TextButton(
+                            ZeroActionPill(
+                                label = stringResource(R.string.triage_more_folders),
                                 onClick = { openFolderPicker = true },
-                                enabled = !isFiling,
-                                modifier = Modifier.heightIn(min = 44.dp)
-                            ) {
-                                Text(stringResource(R.string.triage_more_folders))
-                            }
+                                style = ZeroActionPillStyle.Subtle,
+                                trailingIcon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                enabled = !isFiling
+                            )
                         }
                         Row(
                             modifier = Modifier
@@ -543,7 +548,8 @@ fun TriageDeckOverlay(
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(
+                    ZeroActionPill(
+                        label = stringResource(R.string.vault_batch_reschedule_single),
                         onClick = {
                             val selected = currentTask.dueDate?.let {
                                 java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
@@ -556,11 +562,18 @@ fun TriageDeckOverlay(
                                 selected.year, selected.monthValue - 1, selected.dayOfMonth
                             ).show()
                         },
-                        enabled = !isFiling,
-                        modifier = Modifier.heightIn(min = 44.dp)
-                    ) { Text(stringResource(R.string.vault_batch_reschedule_single)) }
+                        style = ZeroActionPillStyle.Tinted,
+                        leadingIcon = Icons.Rounded.CalendarMonth,
+                        enabled = !isFiling
+                    )
                     Box {
-                        TextButton(onClick = { more = true }, enabled = !isFiling, modifier = Modifier.heightIn(min = ZeroDimens.ToolbarControl)) { Text(stringResource(R.string.more_options)) }
+                        ZeroActionPill(
+                            label = stringResource(R.string.more_options),
+                            onClick = { more = true },
+                            style = ZeroActionPillStyle.Subtle,
+                            leadingIcon = Icons.Rounded.MoreHoriz,
+                            enabled = !isFiling
+                        )
                         DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
                             DropdownMenuItem(text = { Text(stringResource(R.string.action_delete)) }, onClick = {
                                 more = false

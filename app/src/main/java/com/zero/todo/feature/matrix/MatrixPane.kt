@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.material3.TextButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -25,8 +24,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.ViewSidebar
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -139,14 +140,44 @@ fun MatrixPane(
                 LazyColumn(Modifier.fillMaxSize().padding(horizontal = ZeroDimens.PaneGutter)) {
                     groups.forEach { (priority, title, tasks) ->
                         item(key = priority.name) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(onClick = {
-                                    collapsed = if (priority.name in collapsed) collapsed - priority.name else collapsed + priority.name
-                                }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp)) {
-                                    Text(stringResource(title) + " · " + tasks.size, modifier = Modifier.fillMaxWidth())
+                            val expanded = priority.name !in collapsed
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = ZeroDimens.ToolbarControl)
+                                        .clip(ZeroSmallShape)
+                                        .background(colors.surfaceElevated)
+                                        .hairlineBorder(shape = ZeroSmallShape, color = colors.hairlineBorder.copy(alpha = 0.85f))
+                                        .clickable {
+                                            collapsed = if (expanded) collapsed + priority.name else collapsed - priority.name
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (expanded) Icons.Rounded.KeyboardArrowDown else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                        contentDescription = stringResource(if (expanded) R.string.cd_collapse else R.string.cd_expand),
+                                        tint = colors.accent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(title) + " · " + tasks.size,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = colors.textPrimary,
+                                        modifier = Modifier.weight(1f)
+                                    )
                                 }
-                                IconButton(onClick = { onQuickAddWithPriority(priority) }) {
-                                    Icon(Icons.Rounded.Add, stringResource(R.string.shortcut_quick_input))
+                                IconButton(
+                                    onClick = { onQuickAddWithPriority(priority) },
+                                    modifier = Modifier.size(ZeroDimens.ToolbarControl)
+                                ) {
+                                    Icon(Icons.Rounded.Add, stringResource(R.string.shortcut_quick_input), tint = colors.accent)
                                 }
                             }
                         }

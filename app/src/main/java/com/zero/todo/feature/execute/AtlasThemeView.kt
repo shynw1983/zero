@@ -1,7 +1,8 @@
 package com.zero.todo.feature.execute
 
+import com.zero.todo.core.designsystem.ZeroActionPill
+import com.zero.todo.core.designsystem.ZeroActionPillStyle
 import com.zero.todo.core.designsystem.ZeroDimens
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import android.Manifest
@@ -95,6 +96,7 @@ import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Navigation
+import androidx.compose.material.icons.rounded.NearMe
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Settings
@@ -1741,9 +1743,16 @@ internal fun AtlasQuestHudCard(
 
             Spacer(modifier = Modifier.width(10.dp))
 
-            TextButton(onClick = onNavigate, modifier = Modifier.widthIn(max = 138.dp).heightIn(min = 48.dp)) {
-                Text(navigationLabel, color = accentColor, style = MaterialTheme.typography.labelMedium)
-            }
+            ZeroActionPill(
+                label = navigationLabel,
+                onClick = onNavigate,
+                style = ZeroActionPillStyle.Tinted,
+                leadingIcon = Icons.Rounded.NearMe,
+                accentOverride = accentColor,
+                minTouchHeight = 48.dp,
+                pillHeight = 32.dp,
+                modifier = Modifier.widthIn(max = 176.dp)
+            )
         }
 
         focusedTask.dueDate?.let { due ->

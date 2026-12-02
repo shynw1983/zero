@@ -17,11 +17,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.zero.todo.core.designsystem.ZeroActionPill
+import com.zero.todo.core.designsystem.ZeroActionPillStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -147,18 +150,20 @@ internal fun GoogleCalendarStatus(connection: GoogleCalendarConnection) {
             color = colors.textSecondary
         )
         when (connection.day) {
-            GoogleCalendarDay.PermissionRequired -> TextButton(
+            GoogleCalendarDay.PermissionRequired -> ZeroActionPill(
+                label = stringResource(if (connection.permissionDenied) R.string.cal_google_open_settings else R.string.cal_google_connect),
                 onClick = connection.onConnect,
-                modifier = Modifier.heightIn(min = 48.dp)
-            ) {
-                Text(stringResource(if (connection.permissionDenied) R.string.cal_google_open_settings else R.string.cal_google_connect))
-            }
-            GoogleCalendarDay.Unavailable, GoogleCalendarDay.NoCalendars -> TextButton(
+                style = ZeroActionPillStyle.Tinted,
+                leadingIcon = Icons.Rounded.CalendarMonth,
+                minTouchHeight = 48.dp
+            )
+            GoogleCalendarDay.Unavailable, GoogleCalendarDay.NoCalendars -> ZeroActionPill(
+                label = stringResource(R.string.cal_google_retry),
                 onClick = connection.onRetry,
-                modifier = Modifier.heightIn(min = 48.dp)
-            ) {
-                Text(stringResource(R.string.cal_google_retry))
-            }
+                style = ZeroActionPillStyle.Tinted,
+                leadingIcon = Icons.Rounded.Refresh,
+                minTouchHeight = 48.dp
+            )
             else -> Unit
         }
     }

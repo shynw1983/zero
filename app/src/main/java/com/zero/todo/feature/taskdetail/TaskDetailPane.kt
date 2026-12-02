@@ -62,7 +62,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.zero.todo.core.designsystem.ZeroActionPill
+import com.zero.todo.core.designsystem.ZeroActionPillStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -609,9 +610,13 @@ fun TaskDetailPane(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             if (parentTask != null) {
-                TextButton(onClick = { onOpenRelatedTask(parentTask.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.task_parent_link, parentTask.title), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                ZeroActionPill(
+                    label = stringResource(R.string.task_parent_link, parentTask.title),
+                    onClick = { onOpenRelatedTask(parentTask.id) },
+                    style = ZeroActionPillStyle.Subtle,
+                    leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    minTouchHeight = 48.dp
+                )
             }
             if (folderBreadcrumbs.size >= 3) {
                 val crumbColor = parseFolderColorHex(folderBadge?.colorHex)
@@ -1061,13 +1066,12 @@ fun TaskDetailPane(
                 )
             }) {
                 if (hideCompletedTasks && completedCount > 0) {
-                    TextButton(onClick = { showCompleted = !showCompleted }) {
-                        Icon(
-                            if (showCompleted) Icons.Rounded.KeyboardArrowDown else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            stringResource(if (showCompleted) R.string.cd_collapse else R.string.cd_expand)
-                        )
-                        Text(stringResource(R.string.vault_project_completed_count, completedCount))
-                    }
+                    ZeroActionPill(
+                        label = stringResource(R.string.vault_project_completed_count, completedCount),
+                        onClick = { showCompleted = !showCompleted },
+                        style = ZeroActionPillStyle.Subtle,
+                        leadingIcon = if (showCompleted) Icons.Rounded.KeyboardArrowDown else Icons.AutoMirrored.Rounded.KeyboardArrowRight
+                    )
                 }
                 flattenedSubtasks.forEach { entry ->
                     if (hideCompletedTasks && !showCompleted && entry.task.isCompleted) return@forEach

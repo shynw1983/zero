@@ -48,7 +48,8 @@
 .triage-folder-line .icon {color:var(--accent);width:16px;}
 .triage-secondary {justify-content:center;gap:8px;}
 #modal .triage-secondary details,#modal .triage-filing-head details {position:relative;margin:0;padding:0;border:0;}
-#modal .triage-secondary summary,#modal .triage-filing-head summary,.triage-date {display:flex;align-items:center;justify-content:center;list-style:none;position:relative;min-height:44px;padding:6px 10px;color:var(--accent);font-size:.875rem;font-weight:500;cursor:pointer;}
+#modal .triage-secondary summary,#modal .triage-filing-head summary,.triage-date {display:flex;align-items:center;justify-content:center;list-style:none;position:relative;min-height:34px;padding:5px 12px;border-radius:999px;background:var(--elevated,var(--surface));border:1px solid var(--line);color:var(--fg);font-size:.8125rem;font-weight:500;cursor:pointer;}
+#modal .triage-secondary .triage-date {background:color-mix(in srgb,var(--accent) 14%,transparent);border-color:color-mix(in srgb,var(--accent) 36%,transparent);color:var(--accent);}
 #modal .triage-screen summary::-webkit-details-marker {display:none;}
 .triage-date input {position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;}
 .triage-date:focus-within {outline:2px solid var(--accent);}

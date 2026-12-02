@@ -1,5 +1,7 @@
 package com.zero.todo.feature.execute
 
+import com.zero.todo.core.designsystem.ZeroActionPill
+import com.zero.todo.core.designsystem.ZeroActionPillStyle
 import com.zero.todo.core.designsystem.ZeroDimens
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -35,6 +37,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Palette
@@ -667,11 +670,13 @@ private fun ExecuteThemePickerSheet(
                 }
             }
 
-            TextButton(onClick = onOpenAtlasSettings) {
-                Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.atlas_map_settings))
-            }
+            ZeroActionPill(
+                label = stringResource(R.string.atlas_map_settings),
+                onClick = onOpenAtlasSettings,
+                style = ZeroActionPillStyle.Subtle,
+                leadingIcon = Icons.Rounded.Settings,
+                trailingIcon = Icons.AutoMirrored.Rounded.KeyboardArrowRight
+            )
         }
     }
 }

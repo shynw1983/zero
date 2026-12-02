@@ -1,5 +1,7 @@
 package com.zero.todo.feature.tasklist
 
+import com.zero.todo.core.designsystem.ZeroActionPill
+import com.zero.todo.core.designsystem.ZeroActionPillStyle
 import com.zero.todo.domain.model.applyTaskSort
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -37,10 +39,12 @@ import androidx.compose.material.icons.automirrored.rounded.ViewSidebar
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -444,9 +448,12 @@ fun TaskListPane(
                             }
                         }
                         if (wide) {
-                            TextButton(onClick = { showFilter = true }, modifier = Modifier.height(ZeroDimens.ToolbarControl)) {
-                                Text(stringResource(R.string.list_filter), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
+                            ZeroActionPill(
+                                label = stringResource(R.string.list_filter),
+                                onClick = { showFilter = true },
+                                style = if (filter != null) ZeroActionPillStyle.Tinted else ZeroActionPillStyle.Subtle,
+                                leadingIcon = Icons.Rounded.FilterList
+                            )
                             IconButton(modifier = Modifier.size(ZeroDimens.ToolbarControl), onClick = onOpenFocusMode) { Icon(Icons.Rounded.Timer, stringResource(R.string.cd_enter_focus)) }
                         }
                         IconButton(modifier = Modifier.size(ZeroDimens.ToolbarControl), onClick = { onToggleSearch(!isSearchOpen) }) {
@@ -515,9 +522,13 @@ fun TaskListPane(
                         val terms = listOf(stringResource(if (filter.currentListOnly) R.string.vault_filter_current else R.string.nav_all_tasks),
                             stringResource(filter.status.label), stringResource(filter.date.label)) +
                             allTags.filter { it.id in filter.tagIds }.map { tagPathById[it.id] ?: it.name }
-                        TextButton(onClick = { showFilter = true }, modifier = Modifier.weight(1f)) {
-                            Text(terms.joinToString(" · "), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
+                        ZeroActionPill(
+                            label = terms.joinToString(" · "),
+                            onClick = { showFilter = true },
+                            style = ZeroActionPillStyle.Tinted,
+                            leadingIcon = Icons.Rounded.FilterList,
+                            modifier = Modifier.weight(1f)
+                        )
                         IconButton(onClick = { onChangeFilter(null) }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear)) }
                     }
                 }
@@ -725,20 +736,15 @@ fun TaskListPane(
                                 if (overdueTasks.any {
                                     it.plannedDate == null || it.plannedDate < currentDate.toString()
                                 }) {
-                                    TextButton(
+                                    ZeroActionPill(
+                                        label = stringResource(R.string.plan_overdue_today),
                                         onClick = {
                                             haptics.confirm()
                                             onPlanOverdueForToday()
                                         },
-                                        modifier = Modifier.heightIn(min = 44.dp),
-                                        contentPadding = PaddingValues(horizontal = 8.dp)
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.plan_overdue_today),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = colors.accent
-                                        )
-                                    }
+                                        style = ZeroActionPillStyle.Tinted,
+                                        leadingIcon = Icons.Rounded.Today
+                                    )
                                 }
                             }
                         }
