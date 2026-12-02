@@ -67,7 +67,8 @@ function render() {
   }
   const db=state.backup,isNow=u.page==='now',selected=db.tasks.find(t=>t.id===u.selected);
   const theme=state.prefs.execution, globalPalette=document.documentElement.dataset.theme;
-  const palette=isNow && theme!=='atlas'?'dark':isNow && u.atlasDark!=null?(u.atlasDark?'dark':'light'):globalPalette;
+  const atlasDark=state.prefs.atlasDark;
+  const palette=isNow && theme!=='atlas'?'dark':isNow && atlasDark!=null?(atlasDark?'dark':'light'):globalPalette;
   const switchPart=(id,label,art,count,active)=>`<button type="button" data-action="nav" data-id="${id}" class="${active?'active':''}" aria-pressed="${active}">${icon(art)}<span>${esc(tr(label))}</span>${count>0?`<small>${String(count).padStart(2,'0')}</small>`:''}</button>`;
   const backlogCount=triageItems(db.tasks).length;
   root.innerHTML=`<div class="shell ${u.drawer?'open':''} ${!isNow&&selected?'withdetail':''} ${u.treeHidden?'treehidden':''}" data-mode="${isNow?'now':'vault'}" data-execution="${esc(theme)}" data-palette="${palette}" data-accent="${esc(state.prefs.accent)}">
@@ -772,7 +773,7 @@ async function action(key,id,el) {
     case 'donow':startNow(id);break;
     case 'atlasscope':u.atlasToday=!u.atlasToday;render();break;
     case 'atlaslocate':u.location=await locate();u.atlasCenterDevice=true;render();break;
-    case 'atlasdark':u.atlasDark=!(u.atlasDark??(document.documentElement.dataset.theme==='dark'));render();break;
+    case 'atlasdark':await change(s=>{const cur=s.prefs.atlasDark??(document.documentElement.dataset.theme==='dark');s.prefs.atlasDark=!cur;});break;
     case 'atlas3d':u.atlas3D=u.atlas3D===false;render();break;
     case 'atlasroute':u.atlasRoute=u.atlasRoute===false;render();break;
     case 'atlastask':u.atlasTaskId=id;render();break;

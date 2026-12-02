@@ -84,4 +84,21 @@ class AtlasMapPreferencesTest {
         assertEquals(settings, restored)
         assertTrue(restored.prefersAmap(inMainland = false))
     }
+
+    @Test
+    fun `ATLAS map dark mode preference persists independently of global theme across reloads`() {
+        val repo = SharedPrefsUserPreferencesRepository(context)
+        assertEquals(null, repo.preferences.value.atlasMapDark)
+
+        repo.setDarkTheme(false)
+        repo.setAtlasMapDark(true)
+
+        val reloadedDark = SharedPrefsUserPreferencesRepository(context)
+        assertFalse(reloadedDark.preferences.value.isDarkTheme)
+        assertEquals(true, reloadedDark.preferences.value.atlasMapDark)
+
+        reloadedDark.setAtlasMapDark(false)
+        val reloadedLight = SharedPrefsUserPreferencesRepository(context)
+        assertEquals(false, reloadedLight.preferences.value.atlasMapDark)
+    }
 }

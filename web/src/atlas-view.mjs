@@ -110,8 +110,8 @@ function questCard(group,u) {
       btn('atlastask',tr('atlas_next_task'),{id:tasks[(idx+1)%tasks.length].id,art:'arrow',only:true}):''}</div>
     <button type="button" class="atlas-complete" data-action="complete" data-id="${esc(task.id)}" aria-label="${esc(tr('atlas_hold_complete'))}">${icon('check')}<span>${esc(tr('atlas_hold_short'))}</span></button></div></section>`;
 }
-function displayMenu(u) {
-  const dark=u.atlasDark ?? (globalThis.document?.documentElement?.dataset?.theme==='dark');
+function displayMenu(state,u) {
+  const dark=state.prefs.atlasDark ?? (globalThis.document?.documentElement?.dataset?.theme==='dark');
   const threeD=u.atlas3D!==false;
   return `<details class="atlas-display"><summary class="atlas-tool" aria-label="${esc(tr('map_display'))}" title="${esc(tr('map_display'))}">${icon('triage')}</summary>
     <div class="atlas-display-options">
@@ -131,7 +131,7 @@ export function atlasView(state,u) {
       ${anywhereMenu(anywhere)}
       ${triage?`<button type="button" data-action="triage" aria-label="${esc(tr('now_triage_pill',triage))}">${icon('triage')}${triage}</button>`:''}
       ${u.location?'':btn('atlaslocate',tr('atlas_gps_need_perm')+' · '+tr('atlas_grant_gps'),{art:'pin'})}</div>
-      <div class="atlas-dock">${displayMenu(u)}
+      <div class="atlas-dock">${displayMenu(state,u)}
       ${u.location && selected?tool('atlasroute',tr('atlas_toggle_route'),routeArt,`aria-pressed="${u.atlasRoute!==false}"`):''}
       ${tool('atlaslocate',tr('atlas_recenter'),target)}</div></div></div>
     <div class="atlas-lower"><p data-map-status role="status"></p>${questCard(selected,u)}</div></section>`;

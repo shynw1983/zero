@@ -113,6 +113,7 @@ data class MainUiState(
     val workspaceMode: WorkspaceMode = WorkspaceMode.NOW,
     val executeTheme: ExecuteTheme = ExecuteTheme.MONOLITH,
     val atlasMapSettings: AtlasMapSettings = AtlasMapSettings(),
+    val atlasMapDark: Boolean? = null,
     val dailyCapacityMinutes: Int = 240,
     val scheduledTodayMinutes: Int = 0,
     val overdueMinutes: Int = 0,
@@ -718,6 +719,7 @@ class MainViewModel @Inject constructor(
             workspaceMode = ui.preferences.workspaceMode,
             executeTheme = ui.preferences.executeTheme,
             atlasMapSettings = ui.preferences.atlasMapSettings,
+            atlasMapDark = ui.preferences.atlasMapDark,
             dailyCapacityMinutes = ui.preferences.dailyCapacityMinutes,
             scheduledTodayMinutes = scheduledTodayMinutes,
             overdueMinutes = runwayResult.overdueMinutes,
@@ -812,6 +814,7 @@ class MainViewModel @Inject constructor(
         onboardingCompleted = prefs.onboardingCompleted,
         executeTheme = prefs.executeTheme,
         atlasMapSettings = prefs.atlasMapSettings,
+        atlasMapDark = prefs.atlasMapDark,
         dailyCapacityMinutes = prefs.dailyCapacityMinutes,
         savedVaultFilter = prefs.savedVaultFilter,
         savedVaultFilters = prefs.savedVaultFilters,
@@ -993,6 +996,10 @@ class MainViewModel @Inject constructor(
     fun toggleTheme() {
         userPreferencesRepository.setDarkTheme(!userPreferencesRepository.preferences.value.isDarkTheme)
         viewModelScope.launch { widgetRefresher.refreshAll() }
+    }
+
+    fun setAtlasMapDark(isDark: Boolean) {
+        userPreferencesRepository.setAtlasMapDark(isDark)
     }
 
     fun setAccent(accent: ZeroAccent) {

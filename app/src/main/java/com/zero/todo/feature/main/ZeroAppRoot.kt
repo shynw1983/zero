@@ -103,7 +103,7 @@ fun ZeroAppRoot(
     val baseConfig = LocalConfiguration.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val view = LocalView.current
-    var isAtlasMapDark by remember(uiState.isDarkTheme) { mutableStateOf(uiState.isDarkTheme) }
+    val isAtlasMapDark = uiState.atlasMapDark ?: uiState.isDarkTheme
 
     // Sync system status & navigation bar icon contrast cleanly with Dark / Light theme
     // NOW Execution Runway enters darkroom contrast, except ATLAS follows the active Light/Dark map style.
@@ -516,7 +516,7 @@ fun ZeroAppRoot(
                                 aiCaptureState = aiCaptureState,
                                 aiBreakdownState = aiBreakdownState,
                                 isAtlasMapDark = isAtlasMapDark,
-                                onToggleAtlasMapDark = { isAtlasMapDark = !isAtlasMapDark },
+                                onToggleAtlasMapDark = { viewModel.setAtlasMapDark(!isAtlasMapDark) },
                                 invitationInbox = {
                                     if (com.zero.todo.BuildConfig.SUPABASE_URL.isNotEmpty()) com.zero.todo.feature.settings.InvitationInbox()
                                 },

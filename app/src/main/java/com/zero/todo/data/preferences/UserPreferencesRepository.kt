@@ -67,6 +67,7 @@ data class UserPreferences(
     val webDavConfig: WebDavConfig = WebDavConfig(),
     val aiConfig: AiConfig = AiConfig(),
     val atlasMapSettings: AtlasMapSettings = AtlasMapSettings(),
+    val atlasMapDark: Boolean? = null,
     val hideCompletedTasks: Boolean = true,
     val onboardingCompleted: Boolean = false,
     val savedVaultFilter: String? = null,
@@ -87,6 +88,7 @@ interface UserPreferencesRepository {
     fun setWorkspaceMode(mode: WorkspaceMode)
     fun setExecuteTheme(theme: ExecuteTheme)
     fun setAtlasMapSettings(settings: AtlasMapSettings)
+    fun setAtlasMapDark(isDark: Boolean?)
     fun setDailyCapacityMinutes(minutes: Int)
     fun setFolderPathDisplayMode(mode: FolderPathDisplayMode)
     fun setPriorityDisplayStyle(style: PriorityDisplayStyle)
@@ -172,6 +174,13 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
             .putBoolean(KEY_AUTO_AMAP_IN_MAINLAND, settings.autoAmapInMainland)
             .apply()
         _preferences.update { it.copy(atlasMapSettings = settings) }
+    }
+
+    override fun setAtlasMapDark(isDark: Boolean?) {
+        prefs.edit().apply {
+            if (isDark == null) remove(KEY_ATLAS_MAP_DARK) else putBoolean(KEY_ATLAS_MAP_DARK, isDark)
+        }.apply()
+        _preferences.update { it.copy(atlasMapDark = isDark) }
     }
 
     override fun setDailyCapacityMinutes(minutes: Int) {
@@ -379,13 +388,19 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
                 amapKey = prefs.getString(KEY_ATLAS_AMAP_KEY, null).orEmpty(),
                 amapPrivacyAccepted = prefs.getBoolean(KEY_ATLAS_AMAP_PRIVACY_ACCEPTED, false),
                 autoAmapInMainland = prefs.getBoolean(KEY_AUTO_AMAP_IN_MAINLAND, true)
-            )
+            ),
+            atlasMapDark = if (prefs.contains(KEY_ATLAS_MAP_DARK)) {
+                prefs.getBoolean(KEY_ATLAS_MAP_DARK, isDark)
+            } else {
+                null
+            }
         )
     }
 
     companion object {
         const val PREFS_NAME = "zero_user_preferences"
         private const val KEY_DARK_THEME = "is_dark_theme"
+        private const val KEY_ATLAS_MAP_DARK = "atlas_map_dark"
         private const val KEY_ACCENT = "accent"
         private const val KEY_ANTI_MISCLICK_MODE = "anti_misclick_mode"
         private const val KEY_TASK_SWIPE_LEFT = "task_swipe_left"
@@ -565,6 +580,10 @@ class InMemoryUserPreferencesRepository(
 
     override fun setAtlasMapSettings(settings: AtlasMapSettings) {
         _preferences.update { it.copy(atlasMapSettings = settings) }
+    }
+
+    override fun setAtlasMapDark(isDark: Boolean?) {
+        _preferences.update { it.copy(atlasMapDark = isDark) }
     }
 
     override fun setDailyCapacityMinutes(minutes: Int) {
