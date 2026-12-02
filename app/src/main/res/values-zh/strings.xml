@@ -998,4 +998,6 @@
     <string name="onboarding_sample_first_step">先点击开始，只专注做 2 分钟</string>
     <string name="triage_pill_compact">清仓 %1$d</string>
     <string name="today_overdue_short">逾期 %1$s</string>
+    <string name="quick_ai_breakdown">AI 拆解</string>
+    <string name="quick_continuous_short">连续录入</string>
 </resources>

@@ -13,7 +13,15 @@ import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -44,6 +52,7 @@ import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material3.Icon
@@ -57,6 +66,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -142,7 +152,7 @@ fun QuickInputCapsule(
     var showDatePickerDialog by remember { mutableStateOf(false) }
     var voiceStatusNotice by remember { mutableStateOf<String?>(null) }
 
-    var captureMenu by remember { mutableStateOf(false) }
+    var showAddTray by remember { mutableStateOf(false) }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) onOpenAiImage(text, uri.toString())
     }
@@ -195,6 +205,7 @@ fun QuickInputCapsule(
     fun performSubmit() {
         if (text.isBlank()) return
         haptics.confirm()
+        showAddTray = false
         onSubmit()
         if (continuousEntryEnabled) {
             focusRequester.requestFocus()
@@ -309,41 +320,30 @@ fun QuickInputCapsule(
                 .padding(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box {
-                Box(
+            val plusRotation by animateFloatAsState(
+                targetValue = if (showAddTray) 45f else 0f,
+                animationSpec = tween(180),
+                label = "quickAddRotation"
+            )
+            Box(
+                modifier = Modifier
+                    .size(ZeroDimens.ToolbarControl)
+                    .clip(CircleShape)
+                    .background(if (showAddTray) colors.accentSubtle else Color.Transparent)
+                    .clickable {
+                        haptics.reorderTick()
+                        showAddTray = !showAddTray
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = stringResource(R.string.more_options),
+                    tint = colors.accent,
                     modifier = Modifier
-                        .size(ZeroDimens.ToolbarControl)
-                        .clip(CircleShape)
-                        .clickable { captureMenu = true },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = stringResource(R.string.more_options),
-                        tint = colors.accent,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                DropdownMenu(expanded = captureMenu, onDismissRequest = { captureMenu = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.ai_capture_camera_btn)) }, onClick = {
-                        captureMenu = false
-                        onOpenAiCapture(text, true, false)
-                    })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.ai_capture_gallery_btn)) }, onClick = {
-                        captureMenu = false
-                        if (aiConfigured) gallery.launch("image/*") else onOpenAiCapture(text, false, false)
-                    })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.ai_capture_title)) }, onClick = {
-                        captureMenu = false
-                        onOpenAiCapture(text, false, false)
-                    })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.quick_ai_voice)) }, onClick = {
-                        captureMenu = false
-                        launchAiVoiceInput()
-                    })
-                    DropdownMenuItem(text = { Text(stringResource(if (continuousEntryEnabled) R.string.cd_continuous_on else R.string.cd_continuous_off)) },
-                        onClick = { captureMenu = false; onToggleContinuousEntry() })
-                }
+                        .size(20.dp)
+                        .rotate(plusRotation)
+                )
             }
 
             Spacer(modifier = Modifier.width(6.dp))
@@ -382,7 +382,7 @@ fun QuickInputCapsule(
 
             Spacer(modifier = Modifier.width(6.dp))
 
-            // Voice-to-Task button (tap or long-press) & Send button
+            // Voice-to-Task button (tap: dictation, long-press: AI voice) & Send button (long-press: AI breakdown)
             if (text.isBlank()) {
                 Box(
                     modifier = Modifier
@@ -391,8 +391,14 @@ fun QuickInputCapsule(
                         .background(colors.surface)
                         .hairlineBorder(shape = CircleShape)
                         .combinedClickable(
-                            onClick = { launchVoiceInput() },
-                            onLongClick = { launchVoiceInput() }
+                            onClick = {
+                                showAddTray = false
+                                launchVoiceInput()
+                            },
+                            onLongClick = {
+                                showAddTray = false
+                                launchAiVoiceInput()
+                            }
                         ),
                     contentAlignment = Alignment.Center
                 ) {
@@ -402,6 +408,16 @@ fun QuickInputCapsule(
                         tint = colors.textSecondary,
                         modifier = Modifier.size(16.dp)
                     )
+                    if (aiConfigured) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 9.dp, end = 9.dp)
+                                .size(4.dp)
+                                .clip(CircleShape)
+                                .background(colors.accent)
+                        )
+                    }
                 }
             } else {
                 Box(
@@ -409,7 +425,14 @@ fun QuickInputCapsule(
                         .size(ZeroDimens.ToolbarControl)
                         .clip(CircleShape)
                         .background(colors.accent)
-                        .clickable { performSubmit() },
+                        .combinedClickable(
+                            onClick = { performSubmit() },
+                            onLongClick = {
+                                showAddTray = false
+                                haptics.heavyClick()
+                                onOpenAiCapture(text, false, true)
+                            }
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -503,40 +526,103 @@ fun QuickInputCapsule(
             }
         }
 
-        if (isFocused) {
-            val tomorrow = currentDate.plusDays(1)
-            val customDate = plannedDate?.takeUnless { it == currentDate || it == tomorrow }
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                QuickHelperChip(label = stringResource(R.string.quick_today), isSelected = plannedDate == currentDate) {
-                    haptics.reorderTick()
-                    setPlanDate(currentDate)
-                }
-                QuickHelperChip(label = stringResource(R.string.quick_tomorrow), isSelected = plannedDate == tomorrow) {
-                    haptics.reorderTick()
-                    setPlanDate(tomorrow)
-                }
-                QuickHelperChip(
-                    icon = Icons.Rounded.CalendarMonth,
-                    label = customDate?.let { ZeroDateFormatter.formatMonthDayWeekday(it, activeLocale) }
-                        ?: stringResource(R.string.detail_pick_calendar),
-                    isSelected = customDate != null
-                ) {
-                    haptics.reorderTick()
-                    showDatePickerDialog = true
-                }
-                QuickHelperChip(icon = Icons.Rounded.Flag, label = "!1") {
-                    haptics.reorderTick()
-                    onEditText { QuickInputParser.setPriorityShortcut(it, TaskPriority.URGENT) }
-                    focusRequester.requestFocus()
-                }
-                QuickHelperChip(icon = Icons.Rounded.Folder, label = "/") {
-                    haptics.reorderTick()
-                    onEditText(QuickInputParser::startFolderQuery)
-                    focusRequester.requestFocus()
+        AnimatedVisibility(
+            visible = isFocused || showAddTray,
+            enter = expandVertically(tween(180)) + fadeIn(tween(150)),
+            exit = shrinkVertically(tween(160)) + fadeOut(tween(120))
+        ) {
+            AnimatedContent(
+                targetState = showAddTray,
+                transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(120)) },
+                label = "quickInputTray"
+            ) { trayOpen ->
+                if (trayOpen) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        QuickHelperChip(
+                            icon = Icons.Rounded.PhotoCamera,
+                            label = stringResource(R.string.ai_capture_camera_btn)
+                        ) {
+                            haptics.reorderTick()
+                            showAddTray = false
+                            onOpenAiCapture(text, true, false)
+                        }
+                        QuickHelperChip(
+                            icon = Icons.Rounded.PhotoLibrary,
+                            label = stringResource(R.string.ai_capture_gallery_btn)
+                        ) {
+                            haptics.reorderTick()
+                            showAddTray = false
+                            if (aiConfigured) gallery.launch("image/*") else onOpenAiCapture(text, false, false)
+                        }
+                        QuickHelperChip(
+                            icon = Icons.Rounded.AutoAwesome,
+                            label = stringResource(R.string.ai_capture_title)
+                        ) {
+                            haptics.reorderTick()
+                            showAddTray = false
+                            onOpenAiCapture(text, false, text.isNotBlank())
+                        }
+                    }
+                } else {
+                    val tomorrow = currentDate.plusDays(1)
+                    val customDate = plannedDate?.takeUnless { it == currentDate || it == tomorrow }
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (text.isNotBlank()) {
+                            QuickHelperChip(
+                                icon = Icons.Rounded.AutoAwesome,
+                                label = stringResource(R.string.quick_ai_breakdown),
+                                isSelected = true
+                            ) {
+                                haptics.heavyClick()
+                                showAddTray = false
+                                onOpenAiCapture(text, false, true)
+                            }
+                        }
+                        QuickHelperChip(label = stringResource(R.string.quick_today), isSelected = plannedDate == currentDate) {
+                            haptics.reorderTick()
+                            setPlanDate(currentDate)
+                        }
+                        QuickHelperChip(label = stringResource(R.string.quick_tomorrow), isSelected = plannedDate == tomorrow) {
+                            haptics.reorderTick()
+                            setPlanDate(tomorrow)
+                        }
+                        QuickHelperChip(
+                            icon = Icons.Rounded.CalendarMonth,
+                            label = customDate?.let { ZeroDateFormatter.formatMonthDayWeekday(it, activeLocale) }
+                                ?: stringResource(R.string.detail_pick_calendar),
+                            isSelected = customDate != null
+                        ) {
+                            haptics.reorderTick()
+                            showDatePickerDialog = true
+                        }
+                        QuickHelperChip(icon = Icons.Rounded.Flag, label = "!1") {
+                            haptics.reorderTick()
+                            onEditText { QuickInputParser.setPriorityShortcut(it, TaskPriority.URGENT) }
+                            focusRequester.requestFocus()
+                        }
+                        QuickHelperChip(icon = Icons.Rounded.Folder, label = "/") {
+                            haptics.reorderTick()
+                            onEditText(QuickInputParser::startFolderQuery)
+                            focusRequester.requestFocus()
+                        }
+                        QuickHelperChip(
+                            icon = Icons.Rounded.AllInclusive,
+                            label = stringResource(R.string.quick_continuous_short),
+                            isSelected = continuousEntryEnabled
+                        ) {
+                            haptics.reorderTick()
+                            onToggleContinuousEntry()
+                            focusRequester.requestFocus()
+                        }
+                    }
                 }
             }
         }

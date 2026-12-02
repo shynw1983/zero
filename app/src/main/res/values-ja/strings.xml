@@ -998,4 +998,6 @@
     <string name="onboarding_sample_first_step">まず開始を押して 2分だけ進める</string>
     <string name="triage_pill_compact">整理 %1$d</string>
     <string name="today_overdue_short">期限切れ %1$s</string>
+    <string name="quick_ai_breakdown">AI 分解</string>
+    <string name="quick_continuous_short">連続入力</string>
 </resources>

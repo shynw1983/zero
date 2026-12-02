@@ -998,4 +998,6 @@
     <string name="onboarding_sample_first_step">Tap start and focus for just 2 minutes</string>
     <string name="triage_pill_compact">Triage %1$d</string>
     <string name="today_overdue_short">Overdue %1$s</string>
+    <string name="quick_ai_breakdown">AI Breakdown</string>
+    <string name="quick_continuous_short">Continuous</string>
 </resources>

@@ -59,6 +59,8 @@ function render() {
   removeMap?.(); removeMap=null;
   design();
   u.sharedTaskIds=new Set(state.cloud?.sharedTaskIds??[]);
+  u.aiConfigured=Boolean(cfg.ai);
+  u.continuous=Boolean(state.prefs.continuous);
   if(u.batch && u.chosen.size){
     const visible=listTasks(state.backup,u,state.prefs.hideCompletedTasks);
     u.chosen=new Set(visible.filter(task=>u.chosen.has(task.id)).map(task=>task.id));
@@ -616,18 +618,21 @@ async function action(key,id,el) {
     case 'close':dismissDialog();break;
     case 'closeDetail':if(modal.open) closeModal();else {u.selected=null;render();}break;
     case 'capturetools':{
-      dialog('capturetools',tr('more_options'),menu([
-        ['capture','web_capture','','plus'],['captureai','ai_capture_camera_btn','camera'],['captureai','ai_capture_gallery_btn','gallery'],
-        ['captureai','ai_capture_title','text'],['captureai','quick_ai_voice','voice'],['continuous',state.prefs.continuous?'cd_continuous_on':'cd_continuous_off']]));
+      u.quickTray=!u.quickTray;
+      render();
       break;}
     case 'captureai':{
+      u.quickTray=false;
       openAI();if(modalKey!=='ai')break;
       const text=modal.querySelector('textarea[name=text]');text.value=u.quickText??'';
       if(id==='camera'||id==='gallery'){const file=modal.querySelector('input[name=image]');if(id==='camera')file.setAttribute('capture','environment');file.click();}
-      else if(id==='voice')dictate(text);else text.focus();break;}
-    case 'continuous':await change(s=>{s.prefs.continuous=!s.prefs.continuous;});closeModal();root.querySelector('form[data-form=quick] [name=title]')?.focus();break;
+      else if(id==='voice')dictate(text);
+      else if(id==='analyze'&&text.value.trim())modal.querySelector('form')?.requestSubmit();
+      else text.focus();break;}
+    case 'continuous':await change(s=>{s.prefs.continuous=!s.prefs.continuous;});if(modalKey==='capturetools')closeModal();root.querySelector('form[data-form=quick] [name=title]')?.focus();break;
     case 'capture':case 'child':{
-      const fromQuick=key==='capture' && (modalKey==='capturetools'||!!el?.closest('[data-form=quick]'));
+      const fromQuick=key==='capture' && (u.quickTray||modalKey==='capturetools'||!!el?.closest('[data-form=quick]'));
+      u.quickTray=false;
       dialog('capture',tr('web_capture'),captureDialog(db,u,key==='child'?id:'',fromQuick?u.quickText:''));
       modal.querySelector('[name=plannedDate]').value=(fromQuick?u.quickPlan:null)??defaultQuickPlan(u);
       modal.dataset.quick=String(fromQuick);break;}
@@ -906,7 +911,7 @@ async function submitForm(f,op) {
     }
     case 'quick':if(data.title.trim()){
       await change(s=>createCaptured(s.backup,{title:data.title,plannedDate:u.quickPlan??defaultQuickPlan(u),folderId:u.page==='folder'?u.scope:null},null),{paint:false});
-      u.quickText='';delete u.quickPlan;render();if(state.prefs.continuous)root.querySelector('form[data-form=quick] [name=title]')?.focus();message(tr('web_saved'));
+      u.quickText='';delete u.quickPlan;u.quickTray=false;render();if(state.prefs.continuous)root.querySelector('form[data-form=quick] [name=title]')?.focus();message(tr('web_saved'));
     }break;
     case 'execoptions':await updateTask(id,t=>{const step=data.firstStep.trim();if(t.firstStep!==step)t.firstStepCompleted=false;t.firstStep=step||null;t.estimatedMinutes=Number(data.estimatedMinutes)||null;});closeModal();break;
     case 'capture':if(data.title.trim()) {
@@ -1023,11 +1028,21 @@ const scrollingOrDragging=installTaskGestures({
     await change(s=>{if(!moveTask(s.backup.tasks,id,parent,before,u.page!=='folder' && u.page!=='inbox'))throw Error('web_conflict');},{undoKey:'undo_task_moved',undoName:bracketState(id).title});
   })
 });
-let hold;
-function cancelHold(){if(hold){clearTimeout(hold.timeout);hold.el.classList.remove('holding');hold=null;}}
+let hold,voiceHold,voiceLongFired=false;
+function cancelHold(){
+  if(hold){clearTimeout(hold.timeout);hold.el.classList.remove('holding');hold=null;}
+  if(voiceHold){clearTimeout(voiceHold);voiceHold=null;}
+}
 document.addEventListener('pointerdown',e=>{
-  // Keep the title focused while tapping a shortcut, including on touch keyboards.
-  if(e.button===0 && e.target.closest('[data-action=quickplan]'))e.preventDefault();
+  // Keep the title focused while tapping quick controls, including on touch keyboards.
+  if(e.button===0 && e.target.closest('[data-form=quick] :is([data-action=quickplan],[data-action=capturetools],[data-action=continuous],[data-action=captureai])'))e.preventDefault();
+  const quickVoice=e.button===0 && e.target.closest('[data-form=quick] .quick-voice');
+  if(quickVoice){
+    cancelHold();
+    voiceLongFired=false;
+    voiceHold=setTimeout(()=>{voiceHold=null;voiceLongFired=true;action('captureai','voice',quickVoice);},450);
+    return;
+  }
   const el=e.target.closest('[data-action="complete"]');if(!el||e.button!==0)return;
   if(el.closest('.listpane') && (state.prefs.antiMisclick==='swipe' || scrollingOrDragging()))return;
   cancelHold();el.setPointerCapture?.(e.pointerId);el.classList.add('holding');
@@ -1067,6 +1082,7 @@ document.addEventListener('click',guarded(async e=>{
     return;
   }
   if(el.dataset.action==='complete' && e.detail!==0)return;
+  if(el.classList.contains('quick-voice') && voiceLongFired){voiceLongFired=false;return;}
   if(!['undo','delete','purge'].includes(el.dataset.action)&&!await savePendingDetail())return;
   await action(el.dataset.action,el.dataset.id,el);
 }));

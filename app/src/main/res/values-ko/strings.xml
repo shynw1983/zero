@@ -998,4 +998,6 @@
     <string name="onboarding_sample_first_step">시작을 누르고 딱 2분만 집중하기</string>
     <string name="triage_pill_compact">정리 %1$d</string>
     <string name="today_overdue_short">지연 %1$s</string>
+    <string name="quick_ai_breakdown">AI 분해</string>
+    <string name="quick_continuous_short">연속 입력</string>
 </resources>
