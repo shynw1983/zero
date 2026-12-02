@@ -111,7 +111,7 @@ export function calendarView(db,u) {
   const period=mode==='month'?u.day.slice(0,7).replace('-','.'):mode==='day'?u.day.replaceAll('-','.'):[0,6].map(n=>dateKey(localDay(n,start)).slice(5).replace('-','.')).join(' – ');
   const header=`<header class="cal-head"><div class="cal-period">${btn('drawer',tr('cd_open_drawer'),{art:'menu',only:true,cls:'mobilemenu'})}
     ${btn('calstep',tr('cd_prev_period'),{id:'-1',art:'prev',only:true})}<b>${esc(period)}</b>${btn('calstep',tr('cd_next_period'),{id:'1',art:'arrow',only:true})}</div><div class="cal-views"><div class="cal-tabs">${tabs}</div>
-    ${u.day!==todayKey?btn('day',tr('cal_today_short'),{id:todayKey}):''}</div></header>`;
+    ${btn('day',tr('cal_today_short'),{id:todayKey,cls:u.day!==todayKey?'cal-today active':'cal-today',attr:u.day===todayKey?'disabled':''})}</div></header>`;
   const handle=mode==='month'?`<button type="button" class="cal-handle" data-action="togglecal" aria-label="${esc(tr(collapsed?'cd_expand_calendar':'cd_collapse_calendar'))}"><i></i></button>`:'';
   const grid=mode==='day'?'':`<div class="cal-shell"><div class="calendar">${Array.from({length:7},(_,i)=>`<small>${esc(fmtDate(localDay(i,start),{weekday:'narrow'}))}</small>`).join('')}${days}</div>${handle}</div>`;
   const dueHere=t=>t.dueDate!=null && dateKey(t.dueDate)===u.day;

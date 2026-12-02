@@ -354,10 +354,12 @@ dialog[data-view=settings] h2::before {content:"";width:7px;height:7px;border-ra
 .cal-period:has(.sign-in) {flex-wrap:wrap}
 .cal-period:has(.sign-in) b {min-width:8ch}
 .cal-views {gap:8px}
-.cal-tabs {flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;overflow:hidden;border:var(--hairline) solid var(--line);background:var(--surface);border-radius:var(--small-radius)}
-.cal-tabs button {min-width:0;align-self:stretch;padding:4px;text-align:center;border:0;overflow-wrap:anywhere}
+.cal-tabs {flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;padding:0;overflow:hidden;border:var(--hairline) solid var(--line);background:var(--elevated);border-radius:var(--small-radius)}
+.cal-tabs button {min-width:0;min-height:var(--toolbar-control);align-self:stretch;padding:4px;text-align:center;border:var(--hairline) solid transparent;border-radius:calc(var(--small-radius) - 1px);background:transparent;overflow-wrap:anywhere}
 @container (max-width:32em) {.cal-head {grid-template-columns:minmax(0,1fr);gap:4px}}
-.cal-tabs .active {background:var(--elevated);border-color:var(--accent)}
+.cal-tabs .active {background:var(--surface);border-color:color-mix(in srgb,var(--line) 80%,transparent);color:var(--accent)}
+.cal-today {flex:none;min-width:var(--toolbar-control);min-height:var(--toolbar-control);padding:0 12px;border-radius:var(--small-radius);border:var(--hairline) solid var(--line);background:var(--surface);color:color-mix(in srgb,var(--muted) 60%,transparent);font:var(--type-labelMedium)}
+.cal-today.active {background:var(--wash);border-color:color-mix(in srgb,var(--accent) 55%,transparent);color:var(--accent)}
 .cal-content {overscroll-behavior:contain}
 .cal-shell {border-bottom:var(--hairline) solid var(--line)}
 .cal-shell .calendar {padding:6px var(--pane-gutter) 2px;border-bottom:0}

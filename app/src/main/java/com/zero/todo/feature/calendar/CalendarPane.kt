@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -50,10 +51,12 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -70,6 +73,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -413,27 +417,59 @@ internal fun CalendarToolbar(
         val modes: @Composable RowScope.() -> Unit = {
             Row(
                 Modifier.weight(1f).height(IntrinsicSize.Min).clip(ZeroSmallShape)
-                    .background(colors.surface).hairlineBorder(shape = ZeroSmallShape)
+                    .background(colors.surfaceElevated).hairlineBorder(shape = ZeroSmallShape)
             ) {
                 CalendarViewMode.entries.forEach { item ->
                     val selected = mode == item
                     Box(
                         Modifier.weight(1f).fillMaxHeight().heightIn(min = ZeroDimens.ToolbarControl)
-                            .clip(ZeroSmallShape).background(if (selected) colors.surfaceElevated else colors.surface)
                             .selectable(selected, role = Role.Tab, onClick = { onMode(item) })
-                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                            .padding(3.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(stringResource(item.labelRes), textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (selected) colors.accent else colors.textSecondary)
+                        Box(
+                            Modifier.fillMaxSize()
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (selected) colors.surface else Color.Transparent)
+                                .then(
+                                    if (selected) Modifier.hairlineBorder(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = colors.hairlineBorder.copy(alpha = 0.7f)
+                                    ) else Modifier
+                                )
+                                .padding(horizontal = 4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                stringResource(item.labelRes),
+                                textAlign = TextAlign.Center,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (selected) colors.accent else colors.textSecondary
+                            )
+                        }
                     }
                 }
             }
-            if (showToday) {
-                TextButton(onClick = onToday, modifier = Modifier.heightIn(min = ZeroDimens.ToolbarControl)) {
-                    Text(stringResource(R.string.cal_today_short), color = colors.accent)
-                }
+            Box(
+                modifier = Modifier
+                    .heightIn(min = ZeroDimens.ToolbarControl)
+                    .widthIn(min = ZeroDimens.ToolbarControl)
+                    .clip(ZeroSmallShape)
+                    .background(if (showToday) colors.accentSubtle else colors.surface)
+                    .hairlineBorder(
+                        shape = ZeroSmallShape,
+                        color = if (showToday) colors.accent.copy(alpha = 0.55f) else colors.hairlineBorder
+                    )
+                    .clickable(enabled = showToday, onClick = onToday)
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = stringResource(R.string.cal_today_short),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (showToday) colors.accent else colors.textMuted.copy(alpha = 0.45f),
+                    maxLines = 1
+                )
             }
         }
         if (compact) {
@@ -619,9 +655,12 @@ private fun MonthGridSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(20.dp)
-                .clip(ZeroSmallShape)
                 .semantics { contentDescription = handleDesc }
-                .clickable(onClick = onToggleCollapse),
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onToggleCollapse
+                ),
             contentAlignment = Alignment.Center
         ) {
             Box(
