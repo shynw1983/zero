@@ -18,7 +18,7 @@
     --no-daemon --max-workers=4 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m"
   ```
   * v2.19.0 完整构建约 14 分钟，含 Mapbox SDK、R8 和资源压缩。发布构建使用 `--no-daemon` 和 4G 堆。
-  * v2.29.0 新增实时信号 + 字段级 LWW 云同步、反拖延 × 时间感校准闭环及快速上手指南（`V229FeaturesTest` + `cloud-realtime.test.mjs` + `zero_realtime_and_lww.sql`）；v2.28.0 提交为 `6d525e9`。
+  * v2.29.0 提交为 `0eb51bc`（App Labs `e51901c`，Web `zero2do-f876c6fc5183714d`，CI `#46722846483` 全绿）；Supabase 迁移 `20261202010000_realtime_signals_and_lww_merge.sql` 已在线执行并验证（`public.zero_sync_signals` RLS 生效）；v2.28.0 提交为 `6d525e9`。
   * Android SDK：`/Users/wushengyin/Library/Android/sdk`。
 
 ## 2. 核心目录与关键文件（无需扫盘，直接定位）
@@ -278,7 +278,7 @@
 * 在用户实际使用的厂商桌面连续翻日、翻周、切换列表与日历，再完成和撤销任务。重点观察桌面是否跟着刷新，以及原内容是否短暂变白。Android 11 Launcher3 的新旧版本对照见第 4 节。
 * 在折叠屏「今日」左栏调出分体键盘，核对输入行、日期换行与保存。用两台设备复核共享图标的小字号辨识度、父子任务分别分享、已有成员与待接受邀请，以及接受、撤回、移除和离线后重连的可见性。
 
-每项功能或修复做完并验证后，在同一轮发布到现有 APK 下载渠道和网页版。所有功能完工、首次上架应用商店前，与用户统一审查各开关和操作入口的一致性、便利性和效率。入口评估记录：详情右上角文本「完了 / Done」已在 v2.26.0 从顶栏移除，保留列表勾选，并在详情 `···` 更多菜单首项提供明确的完成/恢复操作。后续功能路线图：**P0、P1 与 P2 Phase A 已全部完成**，下一步推进 **P2 后续项 / 真机验收**（日历多源双向同步、更多系统自动化或折叠屏实机复核）。
+每项功能或修复做完并验证后，在同一轮发布到现有 APK 下载渠道和网页版。所有功能完工、首次上架应用商店前，与用户统一审查各开关和操作入口的一致性、便利性和效率。入口评估记录：详情右上角文本「完了 / Done」已在 v2.26.0 从顶栏移除，保留列表勾选，并在详情 `···` 更多菜单首项提供明确的完成/恢复操作。后续功能路线图：**P0、P1、P2 Phase A 与 v2.29.0（实时 LWW 同步 + 反拖延/时间校准闭环 + 快速上手指南）已全部上线并通过全端回归验证**；Google Labs 官方 Stitch 设计技能（`stitch-design` / `stitch-build` / `stitch-utilities` 共 16 项技能，位于 `~/.gemini/config/plugins/`）与 `stitch` MCP（`https://stitch.googleapis.com/mcp`，配置于全局 `~/.gemini/config/mcp_config.json`，已验证 `HTTP 200`）已就绪。下一步优先配合 **Stitch** 对 Web / Android 关键前端界面做进一步视觉与交互优化（严格守住哑光黑/冷纸白、`0.5dp` 细线、克制 4 色系统及 `theme-parity` 双端一致性），其后可视需要推进 Android `CalendarContract` 原生双向日历同步与折叠屏真机验收。
 
 0. 后续界面按当前 Android Compose 原样移植，对照 NOW、VAULT 及弹层；同步实现 Web / iOS 行为、增加回归并刷新 `web/android-baseline`。运行两端测试，推送后核对 Web 生产域名。Web 单独修复沿用 Android 基线版本。
 1. 优先复核截图中的 ATLAS 场景。在日语折叠屏外屏选两个都有截止日期的地点，一个有一项任务，另一个有两项。来回切换，检查选择器与完成按钮上下对齐。点标题应打开详情，点箭头应只翻页，长按完成应作用于当前显示的任务。
