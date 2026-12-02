@@ -1000,4 +1000,6 @@
     <string name="today_overdue_short">期限切れ %1$s</string>
     <string name="quick_ai_breakdown">AI 分解</string>
     <string name="quick_continuous_short">連続入力</string>
+    <string name="cd_collapse_calendar">カレンダーを折りたたむ</string>
+    <string name="cd_expand_calendar">カレンダーを展開</string>
 </resources>

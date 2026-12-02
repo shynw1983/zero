@@ -96,21 +96,24 @@ export function listTasks(db,u,hideCompleted = true) {
 }
 export function calendarView(db,u) {
   const date=new Date(u.day+'T12:00'),mode=u.calMode??'month';
-  const first=mode==='month'?new Date(date.getFullYear(),date.getMonth(),1,12):date;
+  const collapsed=mode==='month' && Boolean(u.calCollapsed);
+  const first=(mode==='month'&&!collapsed)?new Date(date.getFullYear(),date.getMonth(),1,12):date;
   const offset=(first.getDay()+6)%7, start=localDay(-offset,first);
-  const count=mode==='month'?Math.ceil((new Date(date.getFullYear(),date.getMonth()+1,0).getDate()+offset)/7)*7:7;
-  const items=active(db),onDay=(t,day)=>t.plannedDate===day || (t.dueDate!=null && dateKey(t.dueDate)===day);
+  const count=(mode==='month'&&!collapsed)?Math.ceil((new Date(date.getFullYear(),date.getMonth()+1,0).getDate()+offset)/7)*7:7;
+  const items=active(db),todayKey=dateKey(),onDay=(t,day)=>t.plannedDate===day || (t.dueDate!=null && dateKey(t.dueDate)===day);
   const selected=items.filter(t=>onDay(t,u.day)).sort((a,b)=>(a.plannedStartMinute??-1)-(b.plannedStartMinute??-1));
   const tabs=['month','week','day'].map(v=>btn('calmode',tr('cal_mode_'+v),{id:v,cls:mode===v?'active':''})).join('');
   const days=Array.from({length:count},(_,i)=>{
-    const d=localDay(i,start),key=dateKey(d),n=items.filter(t=>onDay(t,key)).length;
-    return btn('day',String(d.getDate()),{id:key,cls:[key===u.day?'active':'',n?'occupied':'',d.getMonth()!==date.getMonth()?'othermonth':''].join(' '),attr:`title="${esc(tr('web_task_count',n))}"`});
+    const d=localDay(i,start),key=dateKey(d),dayItems=items.filter(t=>onDay(t,key)),n=dayItems.length;
+    const hasOverdue=dayItems.some(t=>!t.isCompleted && (key<todayKey || overdue(t)));
+    return btn('day',String(d.getDate()),{id:key,cls:[key===u.day?'active':'',key===todayKey?'istoday':'',hasOverdue?'overdue':n?'occupied':'',(!collapsed && d.getMonth()!==date.getMonth())?'othermonth':''].filter(Boolean).join(' '),attr:`title="${esc(tr('web_task_count',n))}"`});
   }).join('');
   const period=mode==='month'?u.day.slice(0,7).replace('-','.'):mode==='day'?u.day.replaceAll('-','.'):[0,6].map(n=>dateKey(localDay(n,start)).slice(5).replace('-','.')).join(' – ');
   const header=`<header class="cal-head"><div class="cal-period">${btn('drawer',tr('cd_open_drawer'),{art:'menu',only:true,cls:'mobilemenu'})}
     ${btn('calstep',tr('cd_prev_period'),{id:'-1',art:'prev',only:true})}<b>${esc(period)}</b>${btn('calstep',tr('cd_next_period'),{id:'1',art:'arrow',only:true})}</div><div class="cal-views"><div class="cal-tabs">${tabs}</div>
-    ${u.day!==dateKey()?btn('day',tr('cal_today_short'),{id:dateKey()}):''}</div></header>`;
-  const grid=mode==='day'?'':`<div class="calendar">${Array.from({length:7},(_,i)=>`<small>${esc(fmtDate(localDay(i,start),{weekday:'narrow'}))}</small>`).join('')}${days}</div>`;
+    ${u.day!==todayKey?btn('day',tr('cal_today_short'),{id:todayKey}):''}</div></header>`;
+  const handle=mode==='month'?`<button type="button" class="cal-handle" data-action="togglecal" aria-label="${esc(tr(collapsed?'cd_expand_calendar':'cd_collapse_calendar'))}"><i></i></button>`:'';
+  const grid=mode==='day'?'':`<div class="cal-shell"><div class="calendar">${Array.from({length:7},(_,i)=>`<small>${esc(fmtDate(localDay(i,start),{weekday:'narrow'}))}</small>`).join('')}${days}</div>${handle}</div>`;
   const dueHere=t=>t.dueDate!=null && dateKey(t.dueDate)===u.day;
   const agenda=mode==='day'?selected.filter(t=>(dueHere(t)&&t.isAllDay)||(t.plannedDate===u.day&&t.plannedStartMinute==null)):selected;
   const locations=taskCardLocations(items,selected,new Map(pathsFor(db.folders)));
