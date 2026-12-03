@@ -47,6 +47,13 @@
 * **测试**：`app/src/test/java/com/zero/todo/`（含 `LocalizationCompletenessTest`、`MainViewModelStateTest`、`core/geofence/PlaceGeofenceTest.kt`）
 
 ## 3. 已完成功能（默认不要改动）
+* [x] **`feat/ui-redesign-base`（基于 v2.29.0 的 UI Preview 1–11，零数据库/备份/云同步结构变更）**：
+  * **Stitch `Base` 开放画布改版（双端同步）**：Today 编辑感页眉与双色能量微尺、`0.5.dp` 开放画布分割线、同心优先级圆点、分组留白 Settings 与 30s 清仓卡片景深层次。
+  * **底部快速输入胶囊打磨**：`CircleShape` (`52dp`) 同心圆角对齐与 `44dp` 圆形收发键、inline 顺滑展开 `+` 托盘（相机/相册/AI 提取，不失焦不顶键盘）、`🎤` 单击听写 / 长按 AI 语音、输入时直出 `✨ AI 拆解` 胶囊、修正 4 语「仅本目录 / 直下のみ / 이 폴더만 / This folder」目录范围标签。
+  * **苹果日历式月视图纵向周拆行抽屉**：日历固定行排不随列表滚动，点击日期在所属周行下方就地展开当天日程/任务（可内部滚动 + 自动显隐底部向下滚动提示），全月格内展示迷你日程条，统一 `月 | 週 | 日` 切条并固定 `今` 按钮槽位。
+  * **`ZeroActionPill` 统一可点击控件样式**：新增 `ZeroActionPill`（`Tinted` / `Subtle`，`44dp+` 触控区、细线描边 + `14dp` 图标），系统替换 NOW/VAULT/ATLAS/清仓/任务详情/日历/四象限 7 处易误判的裸文本按钮。
+  * **循环任务全套体验升级**：任务卡片元数据行新增柔和 `12dp` 循环图标；任务详情支持 **按原定日程（固定）** vs **按完成日期（间隔）** 两段切换（`X-ZERO-FROM=COMPLETION` 零库表升级）；新增标准 **每月最后一天**（`BYMONTHDAY=-1`）预设；修复 Android 改截止日同步 `recurrenceAnchor`。
+  * **ATLAS 日夜模式重启持久化**：Android `SharedPreferences`（`atlas_map_dark`）与 Web（`state.prefs.atlasDark`）独立持久保存 ATLAS 日夜状态，未手动切换前仍默认跟随全局主题。
 * [x] **v2.29.0 实时同步 × 反拖延闭环 × 上手引导（双端 + Supabase SQL）**：
   * **零成本实时云同步与字段级 LWW 自动合并**：新增 `supabase/migrations/20261202010000_realtime_signals_and_lww_merge.sql`（`public.zero_sync_signals` RLS + Realtime、`zero_private.bump` 触发信号、基于 `updatedAt` 的字段级 LWW `merge_record`）；Android（`SupabaseRealtimeClient.kt`，零第三方库）与 Web（`cloud-realtime.mjs`、`vercel.json` `wss:` CSP）实现仅前台建立 Realtime WebSocket 订阅（切换后台自动断开，降频轮询兜底），账号状态栏显示「实时在线」。
   * **反拖延 × 时间感现实校准闭环**：`WeeklyFocusCalibration` / `rollingEstimationBias` 计算近 30 天（`>= 2` 校准任务、`>= 15m` 实际用时、`|bias| >= 15%`）时间偏差倍率，在 Runway 容量栏实时显示修正后的现实总用时与超预算预警；当任务顺延 `deferCount >= 3` 时，在 Monolith / Runway 执行卡与 30 秒清仓卡显示温和微步提示并直达 AI 拆解或第一微步编辑。
@@ -136,6 +143,8 @@
 
 ## 4. 当前进度与待解决问题
 
+**2026-12-03（`feat/ui-redesign-base` Preview 1–11）交接。** 已在隔离分支 `feat/ui-redesign-base` 完成 11 轮 UI/UX 与循环/ATLAS 细节打磨并发布至 [v2.29.0-ui-preview.11](https://github.com/shynw1983/zero/releases/tag/v2.29.0-ui-preview.11)（提交 `92585bb`，arm64 APK SHA-256 `28df54a38f10d6c903d5ec1dfe69acaa5ba2d9124a581d9c13151258bdc5d0c9`）；`main`（`a36bd0a`）与正式版 `v2.29.0` 保持未动以便无损回滚。零 Room 数据库（仍为 v9）/ 备份（v7）/ 云端 SQL 变更。验证基线：Web `python3 web/build.py` + `node --test web/tests/*.test.mjs` **35/35** + Chromium & WebKit `theme-parity.cjs` 全通过；Android `testDebugUnitTest` + `lintVitalRelease` + `-PzeroArm64Only=true assembleRelease` 全通过。
+
 **2026-12-02（v2.27.0）交接。** v2.27.0 完成全部 **P1** 路线图功能并同步至 Android 与 Web / iOS PWA（任务树复制、周回顾时间感校准与项目专注分布、多命名智能筛选视图、详情页手动图片附件管理，无需数据库版本升级）。**P0 + P1** 均已闭环；下一步可推进 **P2**（轻协作负责人/实时推送、日历时间块双向同步/拖拽、快捷指令/Tile）与日语折叠屏实机验收。
 
 **2026-12-02 交接。** v2.26.0 完成 P0 路线图全部修复（Supabase 账号生命周期/限流/同步扁平化迁移已由用户在云端执行，Web `localStorage` 持久登录与离线模式，Android 进行中专注常驻通知，详情页移除顶栏文本完成按钮，修改昵称/协作者退出共享/永久注销账号）。后续继续按既定路线图推进 P1 与 P2（并在日语折叠屏真机验收第 6 节项目）。
@@ -156,6 +165,7 @@
 * **五人内测基线（v2.24.0 / code 74）**：设置内的邮箱验证码、个人跨端同步、指定邮箱项目邀请、共享任务编辑和冲突恢复。本地 Supabase Auth、Mailpit 和 PostgreSQL 已验证邮箱验证码登录、同账号个人同步、邀请和成员回写，以及重试和个人计划隔离。Android 204 项及 Web 24 项测试通过，通用 Release APK 构建通过，签名与 v2.23.5 一致；已从同一账号的 iPhone 尺寸 WebKit 读到 Android Room 写入的私人任务和共享修改。Chrome、WebKit 均通过布局及离线回归。Android 切换账号会清空上个工作区的撤销、搜索、任务选择和未确认的恢复预览。内测分支为 `codex/supabase-five-user-pilot`。
 * **托管验证码（2026-11-30）**：东京 `zero` 使用 Resend 通过 TLS SMTP 发信，发件人为 `ZERO <no-reply@foundr1.jp>`。专用密钥仅能从已验证的 `foundr1.jp` 发信。正式环境按仓库模板显示六位验证码，十分钟有效。两个内测地址各请求一次，Auth 均返回 HTTP 200，Resend 均记录为 `delivered`。
 * **当前涉及的核心文件**：
+  * `feat/ui-redesign-base`（UI Preview 1–11）：`core/designsystem/ZeroActionPill.kt`、`feature/tasklist/{TaskListPane,AntiMisclickTaskCard,QuickInputCapsule}.kt`、`feature/folder/FolderTreePanel.kt`、`feature/calendar/CalendarPane.kt`、`feature/taskdetail/TaskDetailPane.kt`、`feature/execute/{ExecuteHostScreen,AtlasThemeView,AtlasMapboxSurface}.kt`、`feature/triage/TriageDeckOverlay.kt`、`feature/matrix/MatrixPane.kt`、`feature/settings/SettingsOverlay.kt`、`core/common/RecurrenceRule.kt`、`data/repository/TaskRepositoryImpl.kt`、`data/preferences/UserPreferencesRepository.kt`、`feature/main/{MainViewModel,ZeroAppRoot}.kt`、`app/src/main/res/values{,-zh,-ja,-ko}/strings.xml`、`web/src/{app,views,model,ui,quick-input,atlas-view}.mjs`、`web/src/{app,atlas,overlays}.css`。
   * v2.27.0 P1 核心增强：`data/local/dao/TaskDao.kt`、`data/repository/{TaskRepository,TaskRepositoryImpl}.kt`、`data/preferences/UserPreferencesRepository.kt`、`feature/tasklist/{WeeklyFocusCalibration,VaultReviewDialogs,TaskListPane,UndoCapsule}.kt`、`feature/folder/FolderTreePanel.kt`、`feature/taskdetail/TaskDetailPane.kt`、`feature/main/{MainViewModel,ZeroAppRoot,ZeroAdaptiveShell}.kt`、`web/src/{model,dialogs,views,app}.mjs`、`web/src/app.css`、`app/src/main/res/values{,-zh,-ja,-ko}/strings.xml`；回归见 `feature/tasklist/P1FeaturesTest.kt`、`web/tests/{model.test.mjs,browser-smoke.cjs}`。
   * v2.26.0 P0 账号生命周期、离线模式、通知与详情菜单：`supabase/migrations/20261202000100_p0_account_lifecycle_and_sync_cleanup.sql`、`supabase/tests/zero_p0_lifecycle.sql`、`core/notification/{ZeroNotificationHelper,ReminderScheduler,ZeroReminderReceiver}.kt`、`feature/focus/FocusTimerController.kt`、`feature/account/AccountEntry.kt`、`feature/settings/{AccountSettings,ManageTaskSharing}.kt`、`feature/taskdetail/TaskDetailPane.kt`、`data/cloud/{CloudAccountRepository,CloudTransport}.kt`、`web/src/{app,cloud-account,cloud-api,entry,views}.mjs`、`web/src/settings.css`、`app/src/main/res/values{,-zh,-ja,-ko}/strings.xml`；回归见 `CloudAccountTest.kt`、`FocusTimerControllerTest.kt`、`web/tests/browser-smoke.cjs`。
   * 账号与共享视觉统一及可靠性修复：`feature/account/AccountEntry.kt`、`feature/settings/{AccountSettings,ManageTaskSharing}.kt`、`feature/taskdetail/TaskDetailPane.kt`、`data/cloud/{CloudAccountRepository,CloudTransport}.kt`、`widget/TodayTasksWidget.kt`、`res/layout/widget_task_line.xml`、`web/src/{app,cloud-account,cloud-api,entry}.mjs`、`web/src/{entry,settings}.css`；回归见 `data/cloud/CloudAccountTest.kt`。
@@ -222,6 +232,7 @@
   * `feature/ai/AiAssistantDialogs.kt`（AI 提取/拆解及预编辑）
   * `feature/tasklist/QuickInputCapsule.kt`（快速输入、语音识别回填）
 * **卡点 / 已知问题**：
+  * 本机构建提示：磁盘剩余空间偏紧，运行 Gradle 需加 `--no-daemon --no-build-cache --max-workers=4`（避免重新膨大 `~/.gradle/caches/build-cache-1`）；运行 Web `theme-parity.cjs` 需先以 `python3 -m http.server 4178 --directory web/dist` 起服务，并传 `NODE_PATH=/private/tmp/zero-beta-tools/node_modules`、`PLAYWRIGHT_BROWSERS_PATH=/private/tmp/zero2do-webkit`、`CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"`。
   * 任务归属以模拟任务树、原生 Compose 和浏览器验证，日语折叠屏实机的新版项目图标、长项目名及大字号换行留待复核。ATLAS 长按取消用例在首次组合构建中偶发失败，单独复查与完整重跑通过。
   * 已完成可见性使用构造的任务树验证；用户设备上的日语折叠屏操作留待实机验收。
 
@@ -278,7 +289,7 @@
 * 在用户实际使用的厂商桌面连续翻日、翻周、切换列表与日历，再完成和撤销任务。重点观察桌面是否跟着刷新，以及原内容是否短暂变白。Android 11 Launcher3 的新旧版本对照见第 4 节。
 * 在折叠屏「今日」左栏调出分体键盘，核对输入行、日期换行与保存。用两台设备复核共享图标的小字号辨识度、父子任务分别分享、已有成员与待接受邀请，以及接受、撤回、移除和离线后重连的可见性。
 
-每项功能或修复做完并验证后，在同一轮发布到现有 APK 下载渠道和网页版。所有功能完工、首次上架应用商店前，与用户统一审查各开关和操作入口的一致性、便利性和效率。入口评估记录：详情右上角文本「完了 / Done」已在 v2.26.0 从顶栏移除，保留列表勾选，并在详情 `···` 更多菜单首项提供明确的完成/恢复操作。后续功能路线图：**P0、P1、P2 Phase A 与 v2.29.0（实时 LWW 同步 + 反拖延/时间校准闭环 + 快速上手指南）已全部上线并通过全端回归验证**；Google Labs 官方 Stitch 设计技能（`stitch-design` / `stitch-build` / `stitch-utilities` 共 16 项技能，位于 `~/.gemini/config/plugins/`）与 `stitch` MCP（`https://stitch.googleapis.com/mcp`，配置于全局 `~/.gemini/config/mcp_config.json`，已验证 `HTTP 200`）已就绪。下一步优先配合 **Stitch** 对 Web / Android 关键前端界面做进一步视觉与交互优化（严格守住哑光黑/冷纸白、`0.5dp` 细线、克制 4 色系统及 `theme-parity` 双端一致性），其后可视需要推进 Android `CalendarContract` 原生双向日历同步与折叠屏真机验收。
+每项功能或修复做完并验证后，在同一轮发布到现有 APK 下载渠道和网页版。所有功能完工、首次上架应用商店前，与用户统一审查各开关和操作入口的一致性、便利性和效率。入口评估记录：详情右上角文本「完了 / Done」已在 v2.26.0 从顶栏移除，保留列表勾选，并在详情 `···` 更多菜单首项提供明确的完成/恢复操作。后续功能路线图：**`feat/ui-redesign-base` 已完成 Preview 1–11（`v2.29.0-ui-preview.11`）**，P0、P1、P2 Phase A 与 v2.29.0 均已就绪，Google Labs 官方 Stitch 技能与 `stitch` MCP 也已就绪。后续若继续 UI 微调直接在 `feat/ui-redesign-base` 迭代即可；确认封板后合并回 `main` 并按第 4 项流程发布正式版（通用 + arm64 APK、GitHub Release、App Labs `data/apps.json` 与 Vercel Web 部署），之后可视需要推进 Android `CalendarContract` 原生双向日历同步与折叠屏真机验收。
 
 0. 后续界面按当前 Android Compose 原样移植，对照 NOW、VAULT 及弹层；同步实现 Web / iOS 行为、增加回归并刷新 `web/android-baseline`。运行两端测试，推送后核对 Web 生产域名。Web 单独修复沿用 Android 基线版本。
 1. 优先复核截图中的 ATLAS 场景。在日语折叠屏外屏选两个都有截止日期的地点，一个有一项任务，另一个有两项。来回切换，检查选择器与完成按钮上下对齐。点标题应打开详情，点箭头应只翻页，长按完成应作用于当前显示的任务。
