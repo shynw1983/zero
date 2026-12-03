@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  completeTask, dateKey, duplicateTaskSubtree, emptyBackup, exportIcs, newTask, overdue, rollingEstimationBias, runway, shiftPlannedTime, skipOccurrence, taskCardLocations, validateBackup, weeklyCalibration,
+  completeTask, dateKey, duplicateTaskSubtree, emptyBackup, expandCalendarEventsForRange, exportIcs, newCalendarEvent, newTask, overdue, rollingEstimationBias, runway, shiftPlannedTime, skipOccurrence, taskCardLocations, validateBackup, weeklyCalibration,
 } from '../src/model.mjs'
 
 // Construct local calendar times so the same examples work in Tokyo, UTC and DST zones.
@@ -124,9 +124,9 @@ test('backups preserve attachments, WGS84 places, focus history and hidden proje
 
 test('incomplete, foreign and future backups are rejected', () => {
   const backup = emptyBackup()
-  assert.equal(backup.schemaVersion, 7)
+  assert.equal(backup.schemaVersion, 8)
   for (const broken of [
-    { ...backup, schemaVersion: 8 }, { ...backup, app: 'Different app' },
+    { ...backup, schemaVersion: 9 }, { ...backup, app: 'Different app' },
     { ...backup, tasks: {} }, { ...backup, tasks: [null] }, { ...backup, tasks: [{ title: 'Missing ID' }] },
     { ...backup, tagPlaces: null },
   ]) assert.throws(() => validateBackup(broken))
@@ -293,4 +293,43 @@ test('month end BYMONTHDAY=-1 and completion-based recurrence match Android beha
   assert.equal(dateKey(nextAfter.dueDate), '2027-02-03');
   skipOccurrence(db, 'skipLater', dec03);
   assert.equal(dateKey(db.tasks.find(item => item.id === 'skipLater').dueDate), '2026-12-13');
+});
+
+test('calendar events validate, expand multi-day and recurring occurrences, and export ICS with LOCATION', () => {
+  const db = emptyBackup();
+  const start = new Date(2026, 11, 2, 10, 0).getTime();
+  const ev = newCalendarEvent('Team Offsite', {
+    id: 'ev-offsite',
+    startMillis: start,
+    endMillis: start + 3600000,
+    location: 'Tokyo Station',
+    notes: 'Meet at Marunouchi exit',
+    url: 'https://zero2do.vercel.app',
+    colorKey: 'SAGE',
+    recurrenceRule: 'FREQ=WEEKLY',
+    reminderMinutesBefore: 15,
+  });
+  const tripStart = new Date(2026, 11, 1, 0, 0).getTime();
+  const tripEnd = new Date(2026, 11, 3, 0, 0).getTime();
+  const trip = newCalendarEvent('Osaka Trip', {
+    id: 'ev-trip',
+    startMillis: tripStart,
+    endMillis: tripEnd,
+    isAllDay: true,
+    location: 'Osaka',
+  });
+  db.calendarEvents.push(ev, trip);
+  const validated = validateBackup(db);
+  assert.equal(validated.calendarEvents.length, 2);
+
+  const expanded = expandCalendarEventsForRange(validated.calendarEvents, '2026-12-01', '2026-12-10');
+  assert.deepEqual(expanded.get('2026-12-01').map(o => o.event.id), ['ev-trip']);
+  assert.deepEqual(expanded.get('2026-12-02').map(o => o.event.id), ['ev-trip', 'ev-offsite']);
+  assert.deepEqual(expanded.get('2026-12-09').map(o => o.event.id), ['ev-offsite']);
+
+  const ics = exportIcs(db.tasks, start, db.calendarEvents);
+  assert.match(ics, /SUMMARY:Team Offsite/);
+  assert.match(ics, /LOCATION:Tokyo Station/);
+  assert.match(ics, /RRULE:FREQ=WEEKLY/);
+  assert.match(ics, /TRIGGER:-PT15M/);
 });

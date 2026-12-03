@@ -126,7 +126,12 @@ internal object TaskWidgetPublisher {
             ?.takeIf { System.currentTimeMillis() < it.completedAt + UNDO_MILLIS }?.key
         val binding = WidgetBinding(widget, state[WIDGET_CONFIG_REVISION] ?: 0, source.id)
         val sizes = widgetSizes(manager.getAppWidgetOptions(widget))
-        val frames = sizes.associateWith { size -> taskWidgetFrame(loc, binding, config, state, size, palette, header, tasks, today, undo) }
+        val frames = sizes.associateWith { size ->
+            taskWidgetFrame(
+                loc, binding, config, state, size, palette, header, tasks, today, undo,
+                firstDayOfWeek = appearance.calendarWeekStart.firstDayOfWeek
+            )
+        }
         publishTaskFrames(loc, if (force) emptyMap() else installed[widget].orEmpty(), frames,
             full = { manager.updateAppWidget(widget, it) }, partial = { manager.partiallyUpdateAppWidget(widget, it) })
         installed[widget] = frames

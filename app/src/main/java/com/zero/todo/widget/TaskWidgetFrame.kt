@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import com.zero.todo.R
 import com.zero.todo.core.common.ZeroDateFormatter
 import com.zero.todo.data.local.entity.TaskEntity
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -36,7 +37,7 @@ internal fun widgetDisplayConfig(base: ZeroWidgetConfig, state: Preferences): Ze
 
 internal fun taskWidgetFrame(context: Context, binding: WidgetBinding, config: ZeroWidgetConfig, state: Preferences,
     size: DpSize, palette: WidgetVisualPalette, header: String, tasks: List<TaskEntity>,
-    today: LocalDate, undo: String?): TaskWidgetFrame {
+    today: LocalDate, undo: String?, firstDayOfWeek: DayOfWeek = DayOfWeek.MONDAY): TaskWidgetFrame {
     val locale = context.resources.configuration.locales[0]
     val scale = context.resources.configuration.fontScale
     val destination = WidgetTaskQueryEngine.destinationStorageKey(config)
@@ -53,7 +54,7 @@ internal fun taskWidgetFrame(context: Context, binding: WidgetBinding, config: Z
     val anchor = state[CALENDAR_DATE]?.let(LocalDate::ofEpochDay) ?: today
     val day = calendar && state[CALENDAR_DAY_OPEN] == true
     val month = showWidgetMonth(config.viewMode, size)
-    val week = widgetWeek(anchor)
+    val week = widgetWeek(anchor, firstDayOfWeek)
     val selectedId = state[WIDGET_DETAIL_TASK]?.takeIf { state[WIDGET_DETAIL_WORKSPACE] == binding.workspace }
     if (locked) {
         val label = context.getString(R.string.cloud_welcome)
@@ -121,7 +122,7 @@ internal fun taskWidgetFrame(context: Context, binding: WidgetBinding, config: Z
             if (current < last) button(-12, R.string.widget_next_tasks, 1)
         }
         if (calendar) {
-            val dates = if (!day && month) widgetMonth(anchor) else listOf(week)
+            val dates = if (!day && month) widgetMonth(anchor, firstDayOfWeek) else listOf(week)
             val agenda = widgetAgenda(tasks, if (day) anchor else dates.first().first(), if (day) anchor else dates.last().last())
             if (day) {
                 rows.add(WidgetRow.Label(-22, context.getString(if (month) R.string.widget_month else R.string.widget_week), nav(WidgetMove.OVERVIEW)))

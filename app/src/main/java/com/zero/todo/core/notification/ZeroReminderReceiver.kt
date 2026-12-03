@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.zero.todo.R
 import com.zero.todo.core.common.ZeroDateFormatter
 import com.zero.todo.core.common.TaskSchedule
 import com.zero.todo.data.repository.toDomain
@@ -65,6 +66,45 @@ class ZeroReminderReceiver : BroadcastReceiver() {
                             )
                         } else if (task == null && fallbackTitle.isNotBlank()) {
                             ZeroNotificationHelper.showTaskReminder(context, taskId, fallbackTitle)
+                        }
+                    } finally {
+                        pendingResult.finish()
+                    }
+                }
+            }
+
+            ACTION_EVENT_REMINDER -> {
+                val eventId = intent.getStringExtra(EXTRA_EVENT_ID) ?: return
+                val fallbackTitle = intent.getStringExtra(EXTRA_EVENT_TITLE).orEmpty()
+                val fallbackLocation = intent.getStringExtra(EXTRA_EVENT_LOCATION)
+                val pendingResult = goAsync()
+                CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                    try {
+                        val ep = ZeroWidgetUpdater.entryPoint(context)
+                        if (ep.database().cloudState().registeredAccount() == null) return@launch
+                        val event = ep.calendarEventDao().getEventById(eventId)?.toDomain()
+                        if (event != null && !event.isDeleted) {
+                            val timeText = if (event.isAllDay) {
+                                context.getString(R.string.cal_event_all_day)
+                            } else {
+                                Instant.ofEpochMilli(event.startMillis)
+                                    .atZone(ZoneId.systemDefault())
+                                    .toLocalTime()
+                                    .format(DateTimeFormatter.ofPattern("HH:mm"))
+                            }
+                            val subtitle = listOfNotNull(
+                                timeText,
+                                event.location.takeIf { it.isNotBlank() }
+                            ).joinToString(" · ")
+                            ZeroNotificationHelper.showEventReminder(
+                                context = context,
+                                eventId = event.id,
+                                title = event.title,
+                                subtitle = subtitle
+                            )
+                            ep.reminderScheduler().syncEventReminder(event)
+                        } else if (event == null && fallbackTitle.isNotBlank()) {
+                            ZeroNotificationHelper.showEventReminder(context, eventId, fallbackTitle, fallbackLocation)
                         }
                     } finally {
                         pendingResult.finish()
@@ -196,6 +236,10 @@ class ZeroReminderReceiver : BroadcastReceiver() {
                             val triggerAt = task.reminderAt ?: continue
                             scheduler.scheduleTaskReminder(task.id, task.title, triggerAt)
                         }
+                        val activeEvents = ep.calendarEventDao().getAllEventsSnapshot()
+                            .filterNot { it.isDeleted }
+                            .map { it.toDomain() }
+                        activeEvents.forEach(scheduler::syncEventReminder)
                         scheduler.syncDailyBriefings(ep.userPreferencesRepository().preferences.value.notifications)
                         ep.geofenceController().syncAllGeofences()
                     } finally {
@@ -217,6 +261,10 @@ class ZeroReminderReceiver : BroadcastReceiver() {
 
         const val EXTRA_TASK_ID = "extra_task_id"
         const val EXTRA_TASK_TITLE = "extra_task_title"
+        const val EXTRA_EVENT_ID = "extra_event_id"
+        const val EXTRA_EVENT_TITLE = "extra_event_title"
+        const val EXTRA_EVENT_LOCATION = "extra_event_location"
+        const val ACTION_EVENT_REMINDER = "com.zero.todo.action.EVENT_REMINDER"
         const val EXTRA_FOCUS_MODE = "extra_focus_mode"
         const val EXTRA_NOTIFICATION_ID = "extra_notification_id"
 

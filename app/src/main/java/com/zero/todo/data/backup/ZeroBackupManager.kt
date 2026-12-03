@@ -13,6 +13,7 @@ import com.zero.todo.data.local.dao.FocusSessionDao
 import com.zero.todo.data.local.dao.FolderDao
 import com.zero.todo.data.local.dao.TagDao
 import com.zero.todo.data.local.dao.TaskDao
+import com.zero.todo.data.local.entity.CalendarEventEntity
 import com.zero.todo.data.local.entity.FocusSessionEntity
 import com.zero.todo.data.local.entity.FolderEntity
 import com.zero.todo.data.local.entity.TagEntity
@@ -56,7 +57,8 @@ private data class BackupSnapshot(
     val tagPlaces: List<TagPlaceEntity>,
     val crossRefs: List<TaskTagCrossRef>,
     val sessions: List<FocusSessionEntity>,
-    val attachments: List<TaskAttachmentEntity>
+    val attachments: List<TaskAttachmentEntity>,
+    val calendarEvents: List<CalendarEventEntity> = emptyList()
 ) {
     fun summary() = BackupSummary(
         foldersCount = folders.count { !it.isDeleted },
@@ -113,7 +115,8 @@ class ZeroBackupManager @Inject constructor(
         sessions = focusSessionDao.getAllSessionsSnapshot(),
         attachments = taskDao.getAttachmentTaskIds().mapNotNull { taskId ->
             taskDao.getAttachment(taskId)?.let { TaskAttachmentEntity(taskId, it) }
-        }
+        },
+        calendarEvents = database.calendarEventDao().getAllEventsSnapshot()
     )
 
     private fun encodeSnapshot(snapshot: BackupSnapshot): String {
@@ -146,6 +149,9 @@ class ZeroBackupManager @Inject constructor(
             })
             put("focusSessions", JSONArray().apply {
                 snapshot.sessions.forEach { put(it.toJson()) }
+            })
+            put("calendarEvents", JSONArray().apply {
+                snapshot.calendarEvents.forEach { put(it.toJson()) }
             })
         }
         return root.toString(2)
@@ -236,9 +242,14 @@ class ZeroBackupManager @Inject constructor(
         } else {
             emptyList()
         }
+        val calendarEvents = if (root.has("calendarEvents")) {
+            parseArray(root.getJSONArray("calendarEvents")) { it.toCalendarEventEntity() }
+        } else {
+            emptyList()
+        }
         BackupSnapshot(
             sanitizedFolders, sanitizedTasks, sanitizedTags, validTagPlaces, validCrossRefs, validSessions,
-            attachments
+            attachments, calendarEvents
         ) to root.optNullableLong("exportedAt")
     } catch (error: JSONException) {
         throw InvalidBackupException(error)
@@ -321,6 +332,7 @@ class ZeroBackupManager @Inject constructor(
                 taskDao.clearAllTasks()
                 tagDao.clearAllTags()
                 folderDao.clearAllFolders()
+                database.calendarEventDao().deleteAllEvents()
             }
 
             // Insert in strict FK order.
@@ -331,6 +343,7 @@ class ZeroBackupManager @Inject constructor(
             snapshot.attachments.forEach { taskDao.saveAttachment(it) }
             if (snapshot.crossRefs.isNotEmpty()) tagDao.insertCrossRefs(snapshot.crossRefs)
             if (snapshot.sessions.isNotEmpty()) focusSessionDao.insertSessions(snapshot.sessions)
+            if (snapshot.calendarEvents.isNotEmpty()) database.calendarEventDao().upsertEvents(snapshot.calendarEvents)
             snapshot.summary()
         }
     }
@@ -345,7 +358,10 @@ class ZeroBackupManager @Inject constructor(
         val activeTasks = taskDao.getAllTasksSnapshot()
             .filterNot { it.isDeleted }
             .map { it.toDomain() }
-        return com.zero.todo.core.common.exportTasksToIcs(activeTasks, zoneId, nowMillis)
+        val activeEvents = database.calendarEventDao().getAllEventsSnapshot()
+            .filterNot { it.isDeleted }
+            .map { it.toDomain() }
+        return com.zero.todo.core.common.exportTasksToIcs(activeTasks, zoneId, nowMillis, activeEvents)
     }
 
     /**
@@ -694,6 +710,49 @@ class ZeroBackupManager @Inject constructor(
         )
     }
 
+    private fun CalendarEventEntity.toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("title", title)
+        put("startMillis", startMillis)
+        put("endMillis", endMillis)
+        put("isAllDay", isAllDay)
+        put("location", location)
+        put("locationLatitude", locationLatitude ?: JSONObject.NULL)
+        put("locationLongitude", locationLongitude ?: JSONObject.NULL)
+        put("notes", notes)
+        put("url", url)
+        put("colorKey", colorKey)
+        put("recurrenceRule", recurrenceRule ?: JSONObject.NULL)
+        put("reminderMinutesBefore", reminderMinutesBefore ?: JSONObject.NULL)
+        put("createdAt", createdAt)
+        put("updatedAt", updatedAt)
+        put("isDeleted", isDeleted)
+    }
+
+    private fun JSONObject.toCalendarEventEntity(): CalendarEventEntity {
+        val start = getLong("startMillis")
+        val end = optLong("endMillis", start).coerceAtLeast(start)
+        val now = System.currentTimeMillis()
+        return CalendarEventEntity(
+            id = getString("id"),
+            title = getString("title"),
+            startMillis = start,
+            endMillis = end,
+            isAllDay = optBoolean("isAllDay", false),
+            location = optString("location", ""),
+            locationLatitude = optNullableDouble("locationLatitude"),
+            locationLongitude = optNullableDouble("locationLongitude"),
+            notes = optString("notes", ""),
+            url = optString("url", ""),
+            colorKey = optString("colorKey", "ACCENT").ifBlank { "ACCENT" },
+            recurrenceRule = optNullableString("recurrenceRule"),
+            reminderMinutesBefore = optNullableInt("reminderMinutesBefore")?.coerceAtLeast(0),
+            createdAt = optLong("createdAt", now),
+            updatedAt = optLong("updatedAt", now),
+            isDeleted = optBoolean("isDeleted", false)
+        )
+    }
+
     private fun JSONObject.optNullableString(key: String): String? =
         if (isNull(key)) null else optString(key).takeIf { it.isNotEmpty() }
 
@@ -703,7 +762,10 @@ class ZeroBackupManager @Inject constructor(
     private fun JSONObject.optNullableInt(key: String): Int? =
         if (isNull(key) || !has(key)) null else optInt(key)
 
+    private fun JSONObject.optNullableDouble(key: String): Double? =
+        if (isNull(key) || !has(key)) null else optDouble(key).takeIf { it.isFinite() }
+
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 7
+        const val CURRENT_SCHEMA_VERSION = 8
     }
 }

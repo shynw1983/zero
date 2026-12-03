@@ -42,15 +42,15 @@ class WidgetCalendarNavigation : ActionCallback {
     }
 }
 
-internal fun widgetWeek(date: LocalDate): List<LocalDate> {
-    val monday = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-    return (0L..6L).map(monday::plusDays)
+internal fun widgetWeek(date: LocalDate, firstDayOfWeek: DayOfWeek = DayOfWeek.MONDAY): List<LocalDate> {
+    val start = date.with(TemporalAdjusters.previousOrSame(firstDayOfWeek))
+    return (0L..6L).map(start::plusDays)
 }
 
-internal fun widgetMonth(date: LocalDate): List<List<LocalDate>> {
+internal fun widgetMonth(date: LocalDate, firstDayOfWeek: DayOfWeek = DayOfWeek.MONDAY): List<List<LocalDate>> {
     val month = YearMonth.from(date)
-    val start = widgetWeek(month.atDay(1)).first()
-    val end = widgetWeek(month.atEndOfMonth()).last()
+    val start = widgetWeek(month.atDay(1), firstDayOfWeek).first()
+    val end = widgetWeek(month.atEndOfMonth(), firstDayOfWeek).last()
     return (0L..(end.toEpochDay() - start.toEpochDay())).map(start::plusDays).chunked(7)
 }
 

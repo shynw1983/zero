@@ -1,6 +1,6 @@
 import {emptyBackup,validateBackup} from './model.mjs';
 
-export const tables=['folders','tags','tasks','tagPlaces','taskTagCrossRefs','taskAttachments','focusSessions'];
+export const tables=['folders','tags','tasks','tagPlaces','taskTagCrossRefs','taskAttachments','focusSessions','calendarEvents'];
 const equal=(a,b)=>a===b || (a && b && typeof a==='object' && typeof b==='object' &&
   Object.keys(a).length===Object.keys(b).length && Object.keys(a).every(key=>Object.hasOwn(b,key)&&equal(a[key],b[key])));
 

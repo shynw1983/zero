@@ -11,6 +11,7 @@ import com.zero.todo.domain.model.AppLanguage
 import com.zero.todo.domain.model.AtlasMapProvider
 import com.zero.todo.domain.model.AtlasMapSettings
 import com.zero.todo.domain.model.AtlasMapStyle
+import com.zero.todo.domain.model.CalendarWeekStart
 import com.zero.todo.domain.model.ExecuteTheme
 import com.zero.todo.domain.model.FolderPathDisplayMode
 import com.zero.todo.domain.model.PriorityDisplayStyle
@@ -72,7 +73,8 @@ data class UserPreferences(
     val onboardingCompleted: Boolean = false,
     val savedVaultFilter: String? = null,
     val savedVaultFilters: List<SavedVaultFilterView> = emptyList(),
-    val recentTriageFolderIds: List<String> = emptyList()
+    val recentTriageFolderIds: List<String> = emptyList(),
+    val calendarWeekStart: CalendarWeekStart = CalendarWeekStart.MONDAY
 )
 
 interface UserPreferencesRepository {
@@ -103,6 +105,7 @@ interface UserPreferencesRepository {
     fun saveNamedVaultFilter(name: String, filterJson: String)
     fun deleteNamedVaultFilter(id: String)
     fun recordTriageFolder(folderId: String)
+    fun setCalendarWeekStart(weekStart: CalendarWeekStart)
 }
 
 @Singleton
@@ -287,6 +290,11 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
         _preferences.update { it.copy(recentTriageFolderIds = updated) }
     }
 
+    override fun setCalendarWeekStart(weekStart: CalendarWeekStart) {
+        prefs.edit().putString(KEY_CALENDAR_WEEK_START, weekStart.name).apply()
+        _preferences.update { it.copy(calendarWeekStart = weekStart) }
+    }
+
     private fun loadInitial(): UserPreferences {
         val isDark = prefs.getBoolean(KEY_DARK_THEME, true)
         val accentName = prefs.getString(KEY_ACCENT, ZeroAccent.SlateBlue.name)
@@ -393,7 +401,10 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
                 prefs.getBoolean(KEY_ATLAS_MAP_DARK, isDark)
             } else {
                 null
-            }
+            },
+            calendarWeekStart = CalendarWeekStart.fromStorage(
+                prefs.getString(KEY_CALENDAR_WEEK_START, CalendarWeekStart.MONDAY.name)
+            )
         )
     }
 
@@ -442,6 +453,7 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
         private const val KEY_RECENT_TRIAGE_FOLDERS = "recent_triage_folders"
         private const val KEY_ACTIVE_FOCUS = "active_focus"
         private const val KEY_AI_REASONING_EFFORT = "ai_reasoning_effort"
+        private const val KEY_CALENDAR_WEEK_START = "calendar_week_start"
     }
 }
 
@@ -540,6 +552,10 @@ class InMemoryUserPreferencesRepository(
 
     override fun recordTriageFolder(folderId: String) {
         _preferences.update { it.copy(recentTriageFolderIds = rememberTriageFolder(it.recentTriageFolderIds, folderId)) }
+    }
+
+    override fun setCalendarWeekStart(weekStart: CalendarWeekStart) {
+        _preferences.update { it.copy(calendarWeekStart = weekStart) }
     }
 
     override fun setDarkTheme(isDark: Boolean) {

@@ -5,6 +5,7 @@ import androidx.glance.GlanceId
 import androidx.glance.appwidget.updateAll
 import com.zero.todo.core.geofence.GeofenceSyncController
 import com.zero.todo.core.notification.ReminderScheduler
+import com.zero.todo.data.local.dao.CalendarEventDao
 import com.zero.todo.data.local.dao.FolderDao
 import com.zero.todo.data.local.dao.TagDao
 import com.zero.todo.data.local.dao.TaskDao
@@ -22,6 +23,7 @@ interface ZeroWidgetEntryPoint {
     fun taskDao(): TaskDao
     fun folderDao(): FolderDao
     fun tagDao(): TagDao
+    fun calendarEventDao(): CalendarEventDao
     fun taskRepository(): TaskRepository
     fun reminderScheduler(): ReminderScheduler
     fun geofenceController(): GeofenceSyncController

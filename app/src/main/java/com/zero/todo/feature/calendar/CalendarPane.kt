@@ -1,43 +1,26 @@
 package com.zero.todo.feature.calendar
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import com.zero.todo.core.designsystem.ZeroDimens
-import com.zero.todo.core.designsystem.rememberZeroHaptics
-import java.time.temporal.ChronoUnit
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.BoxWithConstraints
-import java.time.LocalTime
-import com.zero.todo.feature.taskdetail.TaskPlanDialog
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.semantics.Role
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.annotation.StringRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -46,21 +29,37 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.ViewSidebar
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,58 +67,59 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zero.todo.R
-import com.zero.todo.feature.tasklist.TaskSharingMark
+import com.zero.todo.core.common.CalendarEventOccurrence
 import com.zero.todo.core.common.ZeroDateFormatter
+import com.zero.todo.core.common.expandCalendarEventsForRange
 import com.zero.todo.core.designsystem.ZeroCardShape
+import com.zero.todo.core.designsystem.ZeroDimens
 import com.zero.todo.core.designsystem.ZeroMotion
 import com.zero.todo.core.designsystem.ZeroSmallShape
 import com.zero.todo.core.designsystem.ZeroTheme
 import com.zero.todo.core.designsystem.hairlineBorder
 import com.zero.todo.core.designsystem.hairlineDividerBottom
 import com.zero.todo.core.designsystem.hairlineDividerTop
+import com.zero.todo.core.designsystem.rememberZeroHaptics
 import com.zero.todo.core.nlp.ParsedQuickInput
 import com.zero.todo.data.calendar.GoogleCalendarDay
 import com.zero.todo.data.calendar.GoogleCalendarEvent
 import com.zero.todo.domain.model.AntiMisclickMode
+import com.zero.todo.domain.model.AtlasMapSettings
+import com.zero.todo.domain.model.CalendarEvent
+import com.zero.todo.domain.model.CalendarEventColor
+import com.zero.todo.domain.model.CalendarWeekStart
 import com.zero.todo.domain.model.FolderBadgeDisplay
-import com.zero.todo.domain.model.TaskSwipeActions
 import com.zero.todo.domain.model.TaskItem
-import com.zero.todo.feature.tasklist.TaskCardLocation
-import com.zero.todo.feature.tasklist.taskCardLocations
+import com.zero.todo.domain.model.TaskSwipeActions
+import com.zero.todo.feature.taskdetail.TaskPlanDialog
 import com.zero.todo.feature.tasklist.AntiMisclickTaskCard
 import com.zero.todo.feature.tasklist.FolderPathSuggestion
 import com.zero.todo.feature.tasklist.QuickInputCapsule
+import com.zero.todo.feature.tasklist.TaskCardLocation
+import com.zero.todo.feature.tasklist.TaskSharingMark
 import com.zero.todo.feature.tasklist.UndoBannerState
 import com.zero.todo.feature.tasklist.UndoCapsule
-import java.time.DayOfWeek
+import com.zero.todo.feature.tasklist.taskCardLocations
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.temporal.TemporalAdjusters
+import java.time.temporal.ChronoUnit
 
 enum class CalendarViewMode(@StringRes val labelRes: Int) {
     MONTH(R.string.cal_mode_month),
     WEEK(R.string.cal_mode_week),
     DAY(R.string.cal_mode_day)
 }
-
-private val WEEKDAY_HEADER_RES = listOf(
-    R.string.cal_weekday_mon,
-    R.string.cal_weekday_tue,
-    R.string.cal_weekday_wed,
-    R.string.cal_weekday_thu,
-    R.string.cal_weekday_fri,
-    R.string.cal_weekday_sat,
-    R.string.cal_weekday_sun
-)
 
 /**
  * Minimalist Near-Future Calendar View supporting Month / Week / Day switching.
@@ -132,6 +132,12 @@ fun CalendarPane(
     scheduleNowMillis: Long = System.currentTimeMillis(),
     selectedDate: LocalDate,
     viewMode: CalendarViewMode,
+    weekStart: CalendarWeekStart = CalendarWeekStart.MONDAY,
+    calendarEvents: List<CalendarEvent> = emptyList(),
+    mapSettings: AtlasMapSettings = AtlasMapSettings(),
+    onSaveMapSettings: (AtlasMapSettings) -> Unit = {},
+    onSaveCalendarEvent: (CalendarEvent) -> Unit = {},
+    onDeleteCalendarEvent: (CalendarEvent) -> Unit = {},
     allActiveTasks: List<TaskItem>,
     folderNameById: Map<String, String>,
     folderBadgeById: Map<String, FolderBadgeDisplay> = emptyMap(),
@@ -170,12 +176,42 @@ fun CalendarPane(
     modifier: Modifier = Modifier
 ) {
     val colors = ZeroTheme.colors
-    val tabular = ZeroTheme.tabularTypography
     val zoneId = ZoneId.systemDefault()
     val today = currentDate
     val haptics = rememberZeroHaptics()
     var monthExpandedDateIso by rememberSaveable { mutableStateOf<String?>(null) }
-    val googleCalendar = rememberGoogleCalendarConnection(selectedDate, zoneId)
+    var editorTarget by remember { mutableStateOf<CalendarEventEditorTarget?>(null) }
+
+    val yearMonth = YearMonth.from(selectedDate)
+    val monthGridStart = remember(yearMonth, weekStart) { weekStart.weekStartFor(yearMonth.atDay(1)) }
+    val monthGridEnd = remember(yearMonth, weekStart) { weekStart.weekEndFor(yearMonth.atEndOfMonth()) }
+    val rangeStart = remember(viewMode, monthGridStart, selectedDate, weekStart) {
+        if (viewMode == CalendarViewMode.MONTH) monthGridStart else weekStart.weekStartFor(selectedDate)
+    }
+    val rangeEnd = remember(viewMode, monthGridEnd, selectedDate, weekStart) {
+        if (viewMode == CalendarViewMode.MONTH) monthGridEnd else weekStart.weekEndFor(selectedDate)
+    }
+
+    val googleCalendar = rememberGoogleCalendarConnection(selectedDate, rangeStart, rangeEnd, zoneId)
+    val zeroEventsByDate = remember(calendarEvents, rangeStart, rangeEnd, zoneId) {
+        expandCalendarEventsForRange(calendarEvents, rangeStart, rangeEnd, zoneId)
+    }
+    val selectedDayZeroEvents = remember(zeroEventsByDate, selectedDate) {
+        zeroEventsByDate[selectedDate].orEmpty()
+    }
+
+    editorTarget?.let { target ->
+        CalendarEventEditorDialog(
+            target = target,
+            zoneId = zoneId,
+            mapSettings = mapSettings,
+            googleCalendar = googleCalendar,
+            onSaveMapSettings = onSaveMapSettings,
+            onSaveZeroEvent = onSaveCalendarEvent,
+            onDeleteZeroEvent = onDeleteCalendarEvent,
+            onDismiss = { editorTarget = null }
+        )
+    }
 
     val tasksByDate = remember(allActiveTasks, zoneId) {
         allActiveTasks.flatMap { task ->
@@ -193,11 +229,11 @@ fun CalendarPane(
         taskCardLocations(allActiveTasks, selectedDayTasks, folderBadgeById, folderNameById)
     }
 
-    val headerLabel = remember(selectedDate, viewMode) {
+    val headerLabel = remember(selectedDate, viewMode, weekStart) {
         when (viewMode) {
             CalendarViewMode.MONTH -> selectedDate.format(DateTimeFormatter.ofPattern("yyyy.MM"))
             CalendarViewMode.WEEK -> {
-                val start = selectedDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                val start = weekStart.weekStartFor(selectedDate)
                 val end = start.plusDays(6)
                 "${start.format(DateTimeFormatter.ofPattern("MM.dd"))} - ${end.format(DateTimeFormatter.ofPattern("MM.dd"))}"
             }
@@ -237,7 +273,8 @@ fun CalendarPane(
                         monthExpandedDateIso = today.toString()
                     }
                 },
-                onMode = onSelectViewMode
+                onMode = onSelectViewMode,
+                onNewEvent = { editorTarget = CalendarEventEditorTarget.New(selectedDate) }
             )
 
             // Main Calendar Content
@@ -252,9 +289,12 @@ fun CalendarPane(
                         selectedDate = selectedDate,
                         expandedDate = expandedDate,
                         today = today,
+                        weekStart = weekStart,
                         scheduleNowMillis = scheduleNowMillis,
                         tasksByDate = tasksByDate,
+                        zeroEventsByDate = zeroEventsByDate,
                         selectedDayTasks = selectedDayTasks,
+                        selectedDayZeroEvents = selectedDayZeroEvents,
                         googleCalendar = googleCalendar,
                         zoneId = zoneId,
                         locations = locations,
@@ -274,6 +314,9 @@ fun CalendarPane(
                             haptics.reorderTick()
                             monthExpandedDateIso = null
                         },
+                        onNewEvent = { date -> editorTarget = CalendarEventEditorTarget.New(date) },
+                        onEditZeroEvent = { event -> editorTarget = CalendarEventEditorTarget.Zero(event) },
+                        onEditSystemEvent = { event -> editorTarget = CalendarEventEditorTarget.System(event) },
                         onToggleTaskComplete = onToggleTaskComplete,
                         onDeleteTask = onDeleteTask,
                         onSelectTask = onSelectTask,
@@ -286,17 +329,29 @@ fun CalendarPane(
                 CalendarViewMode.WEEK -> {
                     SelectedDayAgenda(
                         calendar = {
-                            WeekStripSection(selectedDate, today, tasksByDate, onSelectDate)
+                            WeekStripSection(
+                                selectedDate = selectedDate,
+                                today = today,
+                                weekStart = weekStart,
+                                tasksByDate = tasksByDate,
+                                zeroEventsByDate = zeroEventsByDate,
+                                systemEventsByDate = googleCalendar.monthEventsByDate,
+                                onSelectDate = onSelectDate
+                            )
                         },
                         selectedDate = selectedDate,
                         scheduleNowMillis = scheduleNowMillis,
                         tasks = selectedDayTasks,
+                        zeroEvents = selectedDayZeroEvents,
                         googleCalendar = googleCalendar,
                         zoneId = zoneId,
                         locations = locations,
                         selectedTaskId = selectedTaskId,
                         antiMisclickMode = antiMisclickMode,
                         taskSwipeActions = taskSwipeActions,
+                        onNewEvent = { editorTarget = CalendarEventEditorTarget.New(selectedDate) },
+                        onEditZeroEvent = { event -> editorTarget = CalendarEventEditorTarget.Zero(event) },
+                        onEditSystemEvent = { event -> editorTarget = CalendarEventEditorTarget.System(event) },
                         onToggleTaskComplete = onToggleTaskComplete,
                         onDeleteTask = onDeleteTask,
                         onSelectTask = onSelectTask,
@@ -311,6 +366,7 @@ fun CalendarPane(
                         selectedDate = selectedDate,
                         scheduleNowMillis = scheduleNowMillis,
                         tasks = selectedDayTasks,
+                        zeroEvents = selectedDayZeroEvents,
                         allActiveTasks = allActiveTasks,
                         onPlanTask = onPlanTask,
                         googleCalendar = googleCalendar,
@@ -319,6 +375,9 @@ fun CalendarPane(
                         antiMisclickMode = antiMisclickMode,
                         taskSwipeActions = taskSwipeActions,
                         zoneId = zoneId,
+                        onNewEventAtHour = { hour -> editorTarget = CalendarEventEditorTarget.New(selectedDate, hour) },
+                        onEditZeroEvent = { event -> editorTarget = CalendarEventEditorTarget.Zero(event) },
+                        onEditSystemEvent = { event -> editorTarget = CalendarEventEditorTarget.System(event) },
                         onSelectTask = onSelectTask,
                         onOpenTaskActions = onOpenTaskActions,
                         onToggleTaskComplete = onToggleTaskComplete,
@@ -374,7 +433,8 @@ internal fun CalendarToolbar(
     onMenu: () -> Unit,
     onStep: (Long) -> Unit,
     onToday: () -> Unit,
-    onMode: (CalendarViewMode) -> Unit
+    onMode: (CalendarViewMode) -> Unit,
+    onNewEvent: () -> Unit = {}
 ) {
     val colors = ZeroTheme.colors
     BoxWithConstraints(
@@ -463,16 +523,39 @@ internal fun CalendarToolbar(
                     maxLines = 1
                 )
             }
+            Box(
+                modifier = Modifier
+                    .size(ZeroDimens.ToolbarControl)
+                    .clip(ZeroSmallShape)
+                    .background(colors.accentSubtle)
+                    .hairlineBorder(shape = ZeroSmallShape, color = colors.accent.copy(alpha = 0.45f))
+                    .clickable(role = Role.Button, onClick = onNewEvent),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = stringResource(R.string.cal_event_new),
+                    tint = colors.accent,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
         if (compact) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, content = periodControls)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically, content = modes)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = modes
+                )
             }
         } else {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, content = periodControls)
                 modes()
             }
@@ -485,9 +568,12 @@ private fun MonthAccordionView(
     selectedDate: LocalDate,
     expandedDate: LocalDate?,
     today: LocalDate,
+    weekStart: CalendarWeekStart,
     scheduleNowMillis: Long,
     tasksByDate: Map<LocalDate, List<TaskItem>>,
+    zeroEventsByDate: Map<LocalDate, List<CalendarEventOccurrence>>,
     selectedDayTasks: List<TaskItem>,
+    selectedDayZeroEvents: List<CalendarEventOccurrence>,
     googleCalendar: GoogleCalendarConnection,
     zoneId: ZoneId,
     locations: Map<String, TaskCardLocation>,
@@ -496,6 +582,9 @@ private fun MonthAccordionView(
     taskSwipeActions: TaskSwipeActions,
     onTapDate: (LocalDate) -> Unit,
     onCollapseDrawer: () -> Unit,
+    onNewEvent: (LocalDate) -> Unit,
+    onEditZeroEvent: (CalendarEvent) -> Unit,
+    onEditSystemEvent: (GoogleCalendarEvent) -> Unit,
     onToggleTaskComplete: (TaskItem) -> Unit,
     onDeleteTask: (TaskItem) -> Unit,
     onSelectTask: (TaskItem) -> Unit,
@@ -507,14 +596,13 @@ private fun MonthAccordionView(
     val tabular = ZeroTheme.tabularTypography
     val activeLocale = LocalConfiguration.current.locales[0]
     val yearMonth = YearMonth.from(selectedDate)
-    val firstOfMonth = yearMonth.atDay(1)
-    val lastOfMonth = yearMonth.atEndOfMonth()
-    val gridStart = firstOfMonth.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-    val gridEnd = lastOfMonth.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY))
+    val gridStart = remember(yearMonth, weekStart) { weekStart.weekStartFor(yearMonth.atDay(1)) }
+    val gridEnd = remember(yearMonth, weekStart) { weekStart.weekEndFor(yearMonth.atEndOfMonth()) }
     val totalDays = ChronoUnit.DAYS.between(gridStart, gridEnd).toInt() + 1
-    val allWeeks = remember(yearMonth) {
+    val allWeeks = remember(gridStart, totalDays) {
         List(totalDays) { offset -> gridStart.plusDays(offset.toLong()) }.chunked(7)
     }
+    val weekdayHeaders = remember(weekStart) { weekStart.weekdayHeaderRes() }
 
     Column(modifier = modifier.fillMaxWidth()) {
         // Pinned 7-column weekday header
@@ -525,7 +613,7 @@ private fun MonthAccordionView(
                 .padding(horizontal = ZeroDimens.PaneGutter, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            WEEKDAY_HEADER_RES.forEach { dayRes ->
+            weekdayHeaders.forEach { dayRes ->
                 Text(
                     text = stringResource(dayRes),
                     style = MaterialTheme.typography.labelSmall,
@@ -567,12 +655,15 @@ private fun MonthAccordionView(
                             val isToday = date == today
                             val dayTasks = tasksByDate[date].orEmpty()
                             val incompleteTasks = dayTasks.filter { !it.isCompleted }
+                            val dayZeroEvents = zeroEventsByDate[date].orEmpty()
+                            val daySysEvents = googleCalendar.monthEventsByDate[date].orEmpty()
                             val hasOverdue = incompleteTasks.any { task ->
                                 date.isBefore(today) ||
                                     (task.dueDate != null && !task.isAllDay && task.dueDate < scheduleNowMillis)
                             }
                             val activeCount = incompleteTasks.size
-                            val hasCompletedOnly = activeCount == 0 && dayTasks.isNotEmpty()
+                            val totalEventsCount = dayZeroEvents.size + daySysEvents.size
+                            val hasCompletedOnly = activeCount == 0 && totalEventsCount == 0 && dayTasks.isNotEmpty()
 
                             Column(
                                 modifier = Modifier
@@ -610,38 +701,64 @@ private fun MonthAccordionView(
                                 }
 
                                 if (expandedDate == null) {
-                                    if (incompleteTasks.isNotEmpty()) {
+                                    val pillEntries = buildList {
+                                        dayZeroEvents.forEach { occ ->
+                                            val c = resolveEventColor(occ.event.colorKey, colors)
+                                            add(MonthCellPill(occ.event.title, c, isOverdue = false, isEvent = true))
+                                        }
+                                        daySysEvents.forEach { ev ->
+                                            val c = ev.color?.let(::Color) ?: colors.accent
+                                            add(MonthCellPill(ev.title.orEmpty(), c, isOverdue = false, isEvent = true))
+                                        }
+                                        incompleteTasks.forEach { task ->
+                                            val itemOverdue = date.isBefore(today) ||
+                                                (task.dueDate != null && !task.isAllDay && task.dueDate < scheduleNowMillis)
+                                            add(MonthCellPill(task.title, if (itemOverdue) colors.priorityUrgent else colors.accent, isOverdue = itemOverdue, isEvent = false))
+                                        }
+                                    }
+                                    if (pillEntries.isNotEmpty()) {
                                         Spacer(modifier = Modifier.height(3.dp))
                                         Column(
                                             modifier = Modifier.fillMaxWidth(),
                                             verticalArrangement = Arrangement.spacedBy(2.dp)
                                         ) {
-                                            incompleteTasks.take(2).forEach { task ->
-                                                val itemOverdue = date.isBefore(today) ||
-                                                    (task.dueDate != null && !task.isAllDay && task.dueDate < scheduleNowMillis)
-                                                Box(
+                                            pillEntries.take(2).forEach { pill ->
+                                                Row(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .clip(RoundedCornerShape(3.dp))
                                                         .background(
-                                                            if (itemOverdue) colors.priorityUrgent.copy(alpha = 0.14f)
-                                                            else colors.accentSubtle
+                                                            when {
+                                                                pill.isOverdue -> colors.priorityUrgent.copy(alpha = 0.14f)
+                                                                pill.isEvent -> pill.tint.copy(alpha = 0.16f)
+                                                                else -> colors.accentSubtle
+                                                            }
                                                         )
-                                                        .padding(horizontal = 2.dp, vertical = 1.dp)
+                                                        .padding(horizontal = 2.dp, vertical = 1.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                                                 ) {
+                                                    if (pill.isEvent) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(width = 2.dp, height = 8.dp)
+                                                                .clip(RoundedCornerShape(1.dp))
+                                                                .background(pill.tint)
+                                                        )
+                                                    }
                                                     Text(
-                                                        text = task.title,
+                                                        text = pill.title,
                                                         fontSize = 9.sp,
                                                         lineHeight = 11.sp,
-                                                        color = if (itemOverdue) colors.priorityUrgent else colors.accent,
+                                                        color = pill.tint,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Clip
                                                     )
                                                 }
                                             }
-                                            if (incompleteTasks.size > 2) {
+                                            if (pillEntries.size > 2) {
                                                 Text(
-                                                    text = "+${incompleteTasks.size - 2}",
+                                                    text = "+${pillEntries.size - 2}",
                                                     fontSize = 8.sp,
                                                     lineHeight = 10.sp,
                                                     color = colors.textMuted,
@@ -674,8 +791,8 @@ private fun MonthAccordionView(
                                                     .background(colors.priorityUrgent)
                                             )
                                         }
-                                        val plannedDots = (activeCount - if (hasOverdue) 1 else 0).coerceIn(0, 2)
-                                        repeat(plannedDots) {
+                                        val totalDots = (activeCount + totalEventsCount - if (hasOverdue) 1 else 0).coerceIn(0, 2)
+                                        repeat(totalDots) {
                                             Box(
                                                 modifier = Modifier
                                                     .size(3.5.dp)
@@ -683,14 +800,7 @@ private fun MonthAccordionView(
                                                     .background(colors.accent)
                                             )
                                         }
-                                        if (isExpandedDay && googleCalendar.events.isNotEmpty()) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(3.5.dp)
-                                                    .clip(CircleShape)
-                                                    .background(colors.textSecondary)
-                                            )
-                                        } else if (hasCompletedOnly && !hasOverdue) {
+                                        if (hasCompletedOnly && !hasOverdue) {
                                             Box(
                                                 modifier = Modifier
                                                     .size(3.5.dp)
@@ -723,7 +833,7 @@ private fun MonthAccordionView(
                                     .padding(
                                         start = ZeroDimens.PaneGutter,
                                         end = ZeroDimens.PaneGutter - 6.dp,
-                                        top = 6.dp,
+                                        top = 4.dp,
                                         bottom = 2.dp
                                     ),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -737,7 +847,7 @@ private fun MonthAccordionView(
                                 )
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     Text(
                                         text = stringResource(
@@ -747,6 +857,16 @@ private fun MonthAccordionView(
                                         style = tabular.dateCompact,
                                         color = colors.accent
                                     )
+                                    IconButton(
+                                        onClick = { onNewEvent(activeDay) },
+                                        modifier = Modifier.size(ZeroDimens.ToolbarControl)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Add,
+                                            contentDescription = stringResource(R.string.cal_event_new),
+                                            tint = colors.accent
+                                        )
+                                    }
                                     IconButton(
                                         onClick = onCollapseDrawer,
                                         modifier = Modifier.size(ZeroDimens.ToolbarControl)
@@ -783,11 +903,30 @@ private fun MonthAccordionView(
                                     }
 
                                     items(
+                                        items = selectedDayZeroEvents,
+                                        key = { "inline_zero_ev_${activeDay}_${it.event.id}_${it.occurrenceStartMillis}" }
+                                    ) { occ ->
+                                        Box(modifier = Modifier.padding(vertical = 4.dp)) {
+                                            ZeroCalendarEventCard(
+                                                occurrence = occ,
+                                                date = activeDay,
+                                                zone = zoneId,
+                                                onClick = { onEditZeroEvent(occ.event) }
+                                            )
+                                        }
+                                    }
+
+                                    items(
                                         items = googleCalendar.events,
                                         key = { "inline_gcal_${activeDay}_${it.occurrenceKey}" }
                                     ) { event ->
                                         Box(modifier = Modifier.padding(vertical = 4.dp)) {
-                                            GoogleCalendarEventCard(event, activeDay, zoneId)
+                                            GoogleCalendarEventCard(
+                                                event = event,
+                                                date = activeDay,
+                                                zone = zoneId,
+                                                onClick = { onEditSystemEvent(event) }
+                                            )
                                         }
                                     }
 
@@ -814,7 +953,11 @@ private fun MonthAccordionView(
                                         )
                                     }
 
-                                    if (selectedDayTasks.isEmpty() && googleCalendar.events.isEmpty() && googleCalendar.day != GoogleCalendarDay.Loading) {
+                                    if (selectedDayTasks.isEmpty() &&
+                                        selectedDayZeroEvents.isEmpty() &&
+                                        googleCalendar.events.isEmpty() &&
+                                        googleCalendar.day != GoogleCalendarDay.Loading
+                                    ) {
                                         item(key = "inline_empty_$activeDay") {
                                             Text(
                                                 text = stringResource(R.string.cal_day_empty),
@@ -867,17 +1010,28 @@ private fun MonthAccordionView(
     }
 }
 
+private data class MonthCellPill(
+    val title: String,
+    val tint: Color,
+    val isOverdue: Boolean,
+    val isEvent: Boolean
+)
+
 @Composable
 private fun WeekStripSection(
     selectedDate: LocalDate,
     today: LocalDate,
+    weekStart: CalendarWeekStart,
     tasksByDate: Map<LocalDate, List<TaskItem>>,
+    zeroEventsByDate: Map<LocalDate, List<CalendarEventOccurrence>>,
+    systemEventsByDate: Map<LocalDate, List<GoogleCalendarEvent>>,
     onSelectDate: (LocalDate) -> Unit
 ) {
     val colors = ZeroTheme.colors
     val tabular = ZeroTheme.tabularTypography
-    val weekStart = selectedDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-    val days = remember(weekStart) { List(7) { offset -> weekStart.plusDays(offset.toLong()) } }
+    val start = remember(selectedDate, weekStart) { weekStart.weekStartFor(selectedDate) }
+    val days = remember(start) { List(7) { offset -> start.plusDays(offset.toLong()) } }
+    val weekdayHeaders = remember(weekStart) { weekStart.weekdayHeaderRes() }
 
     Row(
         modifier = Modifier
@@ -890,6 +1044,8 @@ private fun WeekStripSection(
             val isSelected = date == selectedDate
             val isToday = date == today
             val incompleteCount = tasksByDate[date]?.count { !it.isCompleted } ?: 0
+            val eventCount = zeroEventsByDate[date].orEmpty().size + systemEventsByDate[date].orEmpty().size
+            val totalCount = incompleteCount + eventCount
 
             Column(
                 modifier = Modifier
@@ -906,7 +1062,7 @@ private fun WeekStripSection(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = stringResource(WEEKDAY_HEADER_RES[idx]),
+                    text = stringResource(weekdayHeaders[idx]),
                     style = MaterialTheme.typography.labelSmall,
                     color = if (isSelected) colors.accent else colors.textMuted
                 )
@@ -919,9 +1075,9 @@ private fun WeekStripSection(
                     }
                 )
                 Text(
-                    text = if (incompleteCount > 0) incompleteCount.toString().padStart(2, '0') else "—",
+                    text = if (totalCount > 0) totalCount.toString().padStart(2, '0') else "—",
                     style = tabular.dateCompact,
-                    color = if (incompleteCount > 0) colors.textSecondary else colors.textMuted
+                    color = if (totalCount > 0) colors.textSecondary else colors.textMuted
                 )
             }
         }
@@ -934,12 +1090,16 @@ private fun SelectedDayAgenda(
     selectedDate: LocalDate,
     scheduleNowMillis: Long,
     tasks: List<TaskItem>,
+    zeroEvents: List<CalendarEventOccurrence>,
     googleCalendar: GoogleCalendarConnection,
     zoneId: ZoneId,
     locations: Map<String, TaskCardLocation>,
     selectedTaskId: String?,
     antiMisclickMode: AntiMisclickMode,
     taskSwipeActions: TaskSwipeActions,
+    onNewEvent: () -> Unit,
+    onEditZeroEvent: (CalendarEvent) -> Unit,
+    onEditSystemEvent: (GoogleCalendarEvent) -> Unit,
     onToggleTaskComplete: (TaskItem) -> Unit,
     onDeleteTask: (TaskItem) -> Unit,
     onSelectTask: (TaskItem) -> Unit,
@@ -975,16 +1135,29 @@ private fun SelectedDayAgenda(
                     Text(
                         text = dateLabel,
                         style = MaterialTheme.typography.titleSmall,
-                        color = colors.textPrimary
+                        color = colors.textPrimary,
+                        modifier = Modifier.weight(1f)
                     )
-                    Text(
-                        text = stringResource(
-                            R.string.cal_pending_count,
-                            tasks.count { !it.isCompleted }.toString().padStart(2, '0')
-                        ),
-                        style = tabular.dateCompact,
-                        color = colors.accent
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.cal_pending_count,
+                                tasks.count { !it.isCompleted }.toString().padStart(2, '0')
+                            ),
+                            style = tabular.dateCompact,
+                            color = colors.accent
+                        )
+                        IconButton(onClick = onNewEvent, modifier = Modifier.size(ZeroDimens.ToolbarControl)) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = stringResource(R.string.cal_event_new),
+                                tint = colors.accent
+                            )
+                        }
+                    }
                 }
             }
             if (googleCalendar.day !is GoogleCalendarDay.Ready) {
@@ -995,9 +1168,25 @@ private fun SelectedDayAgenda(
                 }
             }
 
+            items(items = zeroEvents, key = { "zero_${it.event.id}_${it.occurrenceStartMillis}" }) { occ ->
+                Box(modifier = Modifier.padding(bottom = 8.dp)) {
+                    ZeroCalendarEventCard(
+                        occurrence = occ,
+                        date = selectedDate,
+                        zone = zoneId,
+                        onClick = { onEditZeroEvent(occ.event) }
+                    )
+                }
+            }
+
             items(items = googleCalendar.events, key = { "google_${it.occurrenceKey}" }) { event ->
                 Box(modifier = Modifier.padding(bottom = 8.dp)) {
-                    GoogleCalendarEventCard(event, selectedDate, zoneId)
+                    GoogleCalendarEventCard(
+                        event = event,
+                        date = selectedDate,
+                        zone = zoneId,
+                        onClick = { onEditSystemEvent(event) }
+                    )
                 }
             }
 
@@ -1021,7 +1210,7 @@ private fun SelectedDayAgenda(
                 )
             }
 
-            if (tasks.isEmpty() && googleCalendar.events.isEmpty() && googleCalendar.day != GoogleCalendarDay.Loading) {
+            if (tasks.isEmpty() && zeroEvents.isEmpty() && googleCalendar.events.isEmpty() && googleCalendar.day != GoogleCalendarDay.Loading) {
                 item(key = "empty_agenda") {
                     Text(
                         text = stringResource(R.string.cal_day_empty),
@@ -1041,6 +1230,7 @@ private sealed interface TimedAgendaEntry {
 
     data class Task(val task: TaskItem, override val startsAt: Long) : TimedAgendaEntry
     data class Event(val event: GoogleCalendarEvent, override val startsAt: Long) : TimedAgendaEntry
+    data class ZeroEvent(val occurrence: CalendarEventOccurrence, override val startsAt: Long) : TimedAgendaEntry
     data class Plan(val task: TaskItem, override val startsAt: Long, val endsAt: Long) : TimedAgendaEntry
 }
 
@@ -1049,6 +1239,7 @@ private fun DayTimelineSection(
     selectedDate: LocalDate,
     scheduleNowMillis: Long,
     tasks: List<TaskItem>,
+    zeroEvents: List<CalendarEventOccurrence>,
     allActiveTasks: List<TaskItem>,
     onPlanTask: (TaskItem, LocalDate?, Int?) -> Unit,
     googleCalendar: GoogleCalendarConnection,
@@ -1057,6 +1248,9 @@ private fun DayTimelineSection(
     antiMisclickMode: AntiMisclickMode,
     taskSwipeActions: TaskSwipeActions,
     zoneId: ZoneId,
+    onNewEventAtHour: (Int?) -> Unit,
+    onEditZeroEvent: (CalendarEvent) -> Unit,
+    onEditSystemEvent: (GoogleCalendarEvent) -> Unit,
     onSelectTask: (TaskItem) -> Unit,
     onOpenTaskActions: ((TaskItem) -> Unit)? = null,
     onToggleTaskComplete: (TaskItem) -> Unit,
@@ -1066,17 +1260,80 @@ private fun DayTimelineSection(
 ) {
     val colors = ZeroTheme.colors
     val tabular = ZeroTheme.tabularTypography
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     val listState = rememberLazyListState()
-    var chosenHour by rememberSaveable(selectedDate) { mutableStateOf<Int?>(null) }
+    var slotActionHour by rememberSaveable(selectedDate) { mutableStateOf<Int?>(null) }
+    var chosenTaskHour by rememberSaveable(selectedDate) { mutableStateOf<Int?>(null) }
     var editingTaskId by rememberSaveable(selectedDate) { mutableStateOf<String?>(null) }
-    chosenHour?.let { hour ->
+
+    slotActionHour?.let { hour ->
+        val slotText = "${hour.toString().padStart(2, '0')}:00"
+        AlertDialog(
+            onDismissRequest = { slotActionHour = null },
+            title = { Text(stringResource(R.string.cal_slot_action_title, slotText)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(ZeroSmallShape)
+                            .background(colors.accentSubtle)
+                            .hairlineBorder(ZeroSmallShape, colors.accent.copy(alpha = 0.4f))
+                            .clickable {
+                                slotActionHour = null
+                                onNewEventAtHour(hour)
+                            }
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(Icons.Rounded.Event, null, tint = colors.accent, modifier = Modifier.size(18.dp))
+                        Text(
+                            text = stringResource(R.string.cal_slot_new_event),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.accent
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(ZeroSmallShape)
+                            .background(colors.surface)
+                            .hairlineBorder(ZeroSmallShape)
+                            .clickable {
+                                slotActionHour = null
+                                chosenTaskHour = hour
+                            }
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(Icons.Rounded.Schedule, null, tint = colors.textPrimary, modifier = Modifier.size(18.dp))
+                        Text(
+                            text = stringResource(R.string.cal_slot_schedule_task),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textPrimary
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { slotActionHour = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+
+    chosenTaskHour?.let { hour ->
         CalendarPlanPicker(
             allTasks = allActiveTasks,
             date = selectedDate,
             hour = hour,
             onSelect = onPlanTask,
-            onDismiss = { chosenHour = null }
+            onDismiss = { chosenTaskHour = null }
         )
     }
     allActiveTasks.firstOrNull { it.id == editingTaskId && !it.isCompleted }?.let { task ->
@@ -1108,8 +1365,9 @@ private fun DayTimelineSection(
             }
         }.groupBy({ it.first }, { it.second })
     }
+    val allDayZeroEvents = remember(zeroEvents) { zeroEvents.filter { it.event.isAllDay } }
     val allDayEvents = remember(googleCalendar.events) { googleCalendar.events.filter { it.isAllDay } }
-    val timedEntriesByHour = remember(tasks, googleCalendar.events, selectedDate, zoneId) {
+    val timedEntriesByHour = remember(tasks, zeroEvents, googleCalendar.events, selectedDate, zoneId) {
         val dayStart = ZeroDateFormatter.startOfDayMillis(selectedDate, zoneId)
         buildList<TimedAgendaEntry> {
             tasks.forEach { task ->
@@ -1123,10 +1381,17 @@ private fun DayTimelineSection(
                 if (task.plannedDate == selectedDate.toString() && startMinute != null) {
                     val start = selectedDate.atTime(startMinute / 60, startMinute % 60).atZone(zoneId)
                     val minutes = task.estimatedMinutes ?: com.zero.todo.domain.model.EffortTier.DEFAULT_UNSET_MINUTES
-                    add(TimedAgendaEntry.Plan(
-                        task, start.toInstant().toEpochMilli(), start.plusMinutes(minutes.toLong()).toInstant().toEpochMilli()
-                    ))
+                    add(
+                        TimedAgendaEntry.Plan(
+                            task,
+                            start.toInstant().toEpochMilli(),
+                            start.plusMinutes(minutes.toLong()).toInstant().toEpochMilli()
+                        )
+                    )
                 }
+            }
+            zeroEvents.filterNot { it.event.isAllDay }.forEach { occ ->
+                add(TimedAgendaEntry.ZeroEvent(occ, maxOf(occ.occurrenceStartMillis, dayStart)))
             }
             googleCalendar.events.filterNot { it.isAllDay }.forEach { event ->
                 add(TimedAgendaEntry.Event(event, maxOf(event.beginsAt, dayStart)))
@@ -1146,7 +1411,7 @@ private fun DayTimelineSection(
             item(key = "google_calendar_status") { GoogleCalendarStatus(googleCalendar) }
         }
 
-        // Lightweight All-Day tray (uses AntiMisclickTaskCard — no fragile single-tap complete!)
+        // Lightweight All-Day tray
         item(key = "all_day_tray") {
             Column(
                 modifier = Modifier
@@ -1159,27 +1424,59 @@ private fun DayTimelineSection(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = stringResource(R.string.cal_all_day_header),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.textMuted
                     )
-                    Text(
-                        text = (allDayTasks.size + allDayEvents.size).toString().padStart(2, '0'),
-                        style = tabular.counter,
-                        color = colors.accent
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = (allDayTasks.size + allDayZeroEvents.size + allDayEvents.size).toString().padStart(2, '0'),
+                            style = tabular.counter,
+                            color = colors.accent
+                        )
+                        IconButton(
+                            onClick = { onNewEventAtHour(null) },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = stringResource(R.string.cal_event_new),
+                                tint = colors.accent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 }
-                if (allDayTasks.isEmpty() && allDayEvents.isEmpty()) {
+                if (allDayTasks.isEmpty() && allDayZeroEvents.isEmpty() && allDayEvents.isEmpty()) {
                     Text(
                         text = stringResource(R.string.cal_all_day_empty),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textMuted
                     )
                 } else {
-                    allDayEvents.forEach { event -> GoogleCalendarEventCard(event, selectedDate, zoneId) }
+                    allDayZeroEvents.forEach { occ ->
+                        ZeroCalendarEventCard(
+                            occurrence = occ,
+                            date = selectedDate,
+                            zone = zoneId,
+                            onClick = { onEditZeroEvent(occ.event) }
+                        )
+                    }
+                    allDayEvents.forEach { event ->
+                        GoogleCalendarEventCard(
+                            event = event,
+                            date = selectedDate,
+                            zone = zoneId,
+                            onClick = { onEditSystemEvent(event) }
+                        )
+                    }
                     allDayTasks.forEach { (task, marker) ->
                         Column {
                             Text(
@@ -1222,7 +1519,7 @@ private fun DayTimelineSection(
                             Modifier.heightIn(min = 44.dp).clickable(
                                 role = Role.Button,
                                 onClickLabel = stringResource(R.string.calendar_plan_empty_hour)
-                            ) { chosenHour = hour }
+                            ) { slotActionHour = hour }
                         } else {
                             Modifier
                         }
@@ -1249,12 +1546,23 @@ private fun DayTimelineSection(
                             modifier = Modifier.size(18.dp)
                         )
                     } else {
-                        IconButton(onClick = { chosenHour = hour }, modifier = Modifier.size(44.dp)) {
+                        IconButton(onClick = { slotActionHour = hour }, modifier = Modifier.size(44.dp)) {
                             Icon(Icons.Rounded.Add, stringResource(R.string.calendar_plan_empty_hour), tint = colors.accent)
                         }
                         hourEntries.forEach { entry ->
                             when (entry) {
-                                is TimedAgendaEntry.Event -> GoogleCalendarEventCard(entry.event, selectedDate, zoneId)
+                                is TimedAgendaEntry.ZeroEvent -> ZeroCalendarEventCard(
+                                    occurrence = entry.occurrence,
+                                    date = selectedDate,
+                                    zone = zoneId,
+                                    onClick = { onEditZeroEvent(entry.occurrence.event) }
+                                )
+                                is TimedAgendaEntry.Event -> GoogleCalendarEventCard(
+                                    event = entry.event,
+                                    date = selectedDate,
+                                    zone = zoneId,
+                                    onClick = { onEditSystemEvent(entry.event) }
+                                )
                                 is TimedAgendaEntry.Plan -> TimedTaskRow(
                                     task = entry.task,
                                     selected = entry.task.id == selectedTaskId,
@@ -1290,6 +1598,111 @@ private fun DayTimelineSection(
             }
         }
     }
+}
+
+@Composable
+internal fun ZeroCalendarEventCard(
+    occurrence: CalendarEventOccurrence,
+    date: LocalDate,
+    zone: ZoneId,
+    onClick: () -> Unit
+) {
+    val colors = ZeroTheme.colors
+    val tabular = ZeroTheme.tabularTypography
+    val locale = LocalConfiguration.current.locales[0]
+    val event = occurrence.event
+    val stripeColor = resolveEventColor(event.colorKey, colors)
+    val timeText = if (event.isAllDay) {
+        stringResource(R.string.cal_google_all_day)
+    } else {
+        val starts = Instant.ofEpochMilli(occurrence.occurrenceStartMillis).atZone(zone)
+        val ends = Instant.ofEpochMilli(occurrence.occurrenceEndMillis).atZone(zone)
+        val timeFormatter = remember(locale) { DateTimeFormatter.ofPattern("HH:mm", locale) }
+        val dateTimeFormatter = remember(locale) { DateTimeFormatter.ofPattern("MM/dd HH:mm", locale) }
+        val startLabel = starts.format(if (starts.toLocalDate() == date) timeFormatter else dateTimeFormatter)
+        val endLabel = ends.format(if (ends.toLocalDate() == date) timeFormatter else dateTimeFormatter)
+        if (occurrence.occurrenceEndMillis <= occurrence.occurrenceStartMillis) startLabel
+        else stringResource(R.string.cal_google_time_range, startLabel, endLabel)
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .clip(ZeroSmallShape)
+            .background(colors.surfaceElevated)
+            .hairlineBorder(shape = ZeroSmallShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(2.dp))
+                .background(stripeColor)
+        )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = event.title.ifBlank { stringResource(R.string.cal_google_untitled) },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (!event.recurrenceRule.isNullOrBlank()) {
+                    Icon(
+                        imageVector = Icons.Rounded.Repeat,
+                        contentDescription = null,
+                        tint = colors.textMuted,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+                if (event.reminderMinutesBefore != null) {
+                    Icon(
+                        imageVector = Icons.Rounded.NotificationsNone,
+                        contentDescription = null,
+                        tint = colors.textMuted,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+            }
+            Text(text = timeText, style = tabular.dateCompact, color = stripeColor)
+            val locationText = event.location.takeIf { it.isNotBlank() }
+            if (locationText != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Place,
+                        contentDescription = null,
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Text(
+                        text = locationText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun resolveEventColor(colorKey: String, colors: com.zero.todo.core.designsystem.ZeroColorPalette): Color {
+    val parsed = CalendarEventColor.fromStorage(colorKey)
+    return if (parsed == CalendarEventColor.ACCENT) colors.accent else Color(parsed.argb(colors.isDark))
 }
 
 @OptIn(ExperimentalFoundationApi::class)

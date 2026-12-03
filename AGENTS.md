@@ -73,7 +73,7 @@ Whenever adding or modifying ANY feature, screen, dialog, snackbar/capsule, widg
 - **In-Place Upgrade Signing**:
   - `app/build.gradle.kts` signs `release` builds with `signingConfigs.getByName("debug")` (using local `~/.android/debug.keystore`). **Do NOT change `signingConfig`** so installed APKs on the user's Android devices always upgrade in-place without losing data.
 - **Room Database & Backup Compatibility**:
-  - v2.23.5 uses Room 8. ZERO v2.29.0 retains the pilot’s Room **`version = 9`** with `MIGRATION_1_2` … `MIGRATION_8_9` (schema `app/schemas/com.zero.todo.data.local.ZeroDatabase/9.json`). `ZeroBackupManager.CURRENT_SCHEMA_VERSION = 7` supports restoring v1–v7 backups.
+  - v2.29.0 uses Room 9 (backup v7); `feat/ui-redesign-base` advances to Room **`version = 10`** with `MIGRATION_1_2` … `MIGRATION_9_10` (schema `app/schemas/com.zero.todo.data.local.ZeroDatabase/10.json`) and `ZeroBackupManager.CURRENT_SCHEMA_VERSION = 8` supporting restoring v1–v8 backups.
   - Any schema change MUST increment `version`, add a lossless `Migration` registered in `DatabaseModule.kt`, export the new schema JSON, and update `ZeroBackupManager.kt` backward-compatibly (supporting JSON backups from v1 onward). **NEVER enable `fallbackToDestructiveMigration()`.**
 - **Robolectric + Room Async Tests**:
   - Do NOT combine `runTest` virtual time with `withTimeout` when awaiting Room Flows (Room executes on real background threads and causes instant false timeouts). Follow `MainViewModelStateTest.kt`: use `runBlocking` + `Dispatchers.setMain(Dispatchers.Default)` + real-time `withTimeout`.

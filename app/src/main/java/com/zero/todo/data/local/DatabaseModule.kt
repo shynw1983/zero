@@ -2,6 +2,7 @@ package com.zero.todo.data.local
 
 import android.content.Context
 import androidx.room.Room
+import com.zero.todo.data.local.dao.CalendarEventDao
 import com.zero.todo.data.local.dao.FocusSessionDao
 import com.zero.todo.data.local.dao.FolderDao
 import com.zero.todo.data.local.dao.TagDao
@@ -33,7 +34,8 @@ object DatabaseModule {
                 ZeroDatabase.MIGRATION_5_6,
                 ZeroDatabase.MIGRATION_6_7,
                 ZeroDatabase.MIGRATION_7_8,
-                ZeroDatabase.MIGRATION_8_9
+                ZeroDatabase.MIGRATION_8_9,
+                ZeroDatabase.MIGRATION_9_10
             )
             .build()
 
@@ -48,4 +50,7 @@ object DatabaseModule {
 
     @Provides
     fun provideFocusSessionDao(database: ZeroDatabase): FocusSessionDao = database.focusSessionDao()
+
+    @Provides
+    fun provideCalendarEventDao(database: ZeroDatabase): CalendarEventDao = database.calendarEventDao()
 }

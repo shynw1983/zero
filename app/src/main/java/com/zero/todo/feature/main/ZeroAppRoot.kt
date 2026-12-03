@@ -53,6 +53,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.zero.todo.feature.settings.AccountViewModel
 import com.zero.todo.feature.settings.ForegroundAccountSync
+import com.zero.todo.feature.calendar.LocalCalendarWeekStart
 import com.zero.todo.feature.folder.NavigationDestination
 import com.zero.todo.feature.tasklist.LocalSharedTaskIds
 import com.zero.todo.feature.tasklist.VaultFilter
@@ -273,6 +274,9 @@ fun ZeroAppRoot(
             onSelectDestination = viewModel::selectDestination,
             onSelectCalendarDate = viewModel::selectCalendarDate,
             onSelectCalendarViewMode = viewModel::selectCalendarViewMode,
+            onSetCalendarWeekStart = viewModel::setCalendarWeekStart,
+            onSaveCalendarEvent = viewModel::saveCalendarEvent,
+            onDeleteCalendarEvent = viewModel::deleteCalendarEvent,
             onSelectTask = viewModel::selectTask,
             onToggleIncludeSubfolders = viewModel::toggleIncludeSubfolders,
             onToggleMediumTreeExpanded = viewModel::toggleMediumTreeExpanded,
@@ -410,6 +414,7 @@ fun ZeroAppRoot(
 
     CompositionLocalProvider(
         LocalSharedTaskIds provides sharedTaskIds,
+        LocalCalendarWeekStart provides uiState.calendarWeekStart,
         LocalConfiguration provides localizedConfig,
         LocalContext provides localizedContext
     ) {

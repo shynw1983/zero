@@ -1,12 +1,14 @@
 package com.zero.todo.data.repository
 
 import com.zero.todo.core.common.ZeroDateFormatter
+import com.zero.todo.data.local.entity.CalendarEventEntity
 import com.zero.todo.data.local.entity.FocusSessionEntity
 import com.zero.todo.data.local.entity.FolderEntity
 import com.zero.todo.data.local.entity.TagEntity
 import com.zero.todo.data.local.entity.TagPlaceEntity
 import com.zero.todo.data.local.entity.TaskEntity
 import com.zero.todo.data.local.entity.TaskWithTags
+import com.zero.todo.domain.model.CalendarEvent
 import com.zero.todo.domain.model.FocusMode
 import com.zero.todo.domain.model.FocusSession
 import com.zero.todo.domain.model.Folder
@@ -152,6 +154,44 @@ fun FocusSessionEntity.toDomain(): FocusSession = FocusSession(
     durationSeconds = durationSeconds,
     mode = FocusMode.fromStorage(mode),
     completedAt = completedAt,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    isDeleted = isDeleted
+)
+
+fun CalendarEventEntity.toDomain(): CalendarEvent = CalendarEvent(
+    id = id,
+    title = title,
+    startMillis = startMillis,
+    endMillis = endMillis,
+    isAllDay = isAllDay,
+    location = location,
+    locationLatitude = locationLatitude,
+    locationLongitude = locationLongitude,
+    notes = notes,
+    url = url,
+    colorKey = colorKey,
+    recurrenceRule = recurrenceRule,
+    reminderMinutesBefore = reminderMinutesBefore,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    isDeleted = isDeleted
+)
+
+fun CalendarEvent.toEntity(): CalendarEventEntity = CalendarEventEntity(
+    id = id,
+    title = title,
+    startMillis = startMillis,
+    endMillis = endMillis,
+    isAllDay = isAllDay,
+    location = location,
+    locationLatitude = locationLatitude,
+    locationLongitude = locationLongitude,
+    notes = notes,
+    url = url,
+    colorKey = colorKey,
+    recurrenceRule = recurrenceRule,
+    reminderMinutesBefore = reminderMinutesBefore,
     createdAt = createdAt,
     updatedAt = updatedAt,
     isDeleted = isDeleted

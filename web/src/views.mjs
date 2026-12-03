@@ -1,5 +1,5 @@
 import {tr,esc,icon,btn,formLabel,input,select,textArea,fmtDate,clockTime,minute,priority,named,pathsFor,checklist,lang} from './ui.mjs';
-import {dateKey,localDay,overdue,triageItems,treeRows,treeRowsFrom,taskCardLocations,weeklyCalibration,parseRecurrenceRule,serializeRecurrenceRule} from './model.mjs';
+import {dateKey,localDay,overdue,triageItems,treeRows,treeRowsFrom,taskCardLocations,weeklyCalibration,parseRecurrenceRule,serializeRecurrenceRule,expandCalendarEventsForRange,EVENT_COLORS} from './model.mjs';
 import {quickCapsule} from './quick-input.mjs';
 export const pages={now:['web_now','now'],all:['nav_all_tasks','all'],inbox:['nav_inbox','inbox'],today:['nav_today','today'],tomorrow:['nav_tomorrow','cal'],week:['nav_next_7_days','cal'],calendar:['nav_calendar','cal'],matrix:['nav_matrix','matrix'],review:['weekly_review_title','review'],trash:['nav_trash','trash']};
 export const priorityChoices=[1,2,3,4].map(i=>[i,()=>priority(i)]);
@@ -107,36 +107,69 @@ export function listTasks(db,u,hideCompleted = true) {
   }).sort((a,b)=>Number(a.isCompleted)-Number(b.isCompleted) ||
     (u.sort==='priority'?a.priority-b.priority:u.sort==='due'?(a.dueDate??Infinity)-(b.dueDate??Infinity):u.sort==='month'?(a.parentTaskId?'':a.projectStartMonth??'').localeCompare(b.parentTaskId?'':b.projectStartMonth??''):u.sort==='created'?b.createdAt-a.createdAt:0) || a.sortOrder-b.sortOrder);
 }
-export function calendarView(db,u) {
+function eventColorCss(colorKey) {
+  return EVENT_COLORS[colorKey] ?? EVENT_COLORS.ACCENT;
+}
+function eventCard(occ, dayKey) {
+  const ev = occ.event, stripe = eventColorCss(ev.colorKey);
+  const s = new Date(occ.occurrenceStartMillis), e = new Date(occ.occurrenceEndMillis);
+  const pad = n => String(n).padStart(2, '0');
+  const fmtHm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const fmtMdHm = d => `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${fmtHm(d)}`;
+  const timeText = ev.isAllDay ? tr('cal_google_all_day')
+    : (occ.occurrenceEndMillis <= occ.occurrenceStartMillis
+      ? (dateKey(s) === dayKey ? fmtHm(s) : fmtMdHm(s))
+      : tr('cal_google_time_range', dateKey(s) === dayKey ? fmtHm(s) : fmtMdHm(s), dateKey(e) === dayKey ? fmtHm(e) : fmtMdHm(e)));
+  const loc = ev.location?.trim()
+    ? `<div class="cal-event-loc">${icon('pin')}<span>${esc(ev.location.trim())}</span></div>` : '';
+  const rep = ev.recurrenceRule ? `<span class="cal-event-rep" aria-hidden="true">${icon('repeat')}</span>` : '';
+  return `<button type="button" class="cal-event-card" data-action="editevent" data-id="${esc(ev.id)}" style="--ev-color:${stripe}">` +
+    `<span class="cal-event-stripe" aria-hidden="true"></span>` +
+    `<div class="cal-event-body"><div class="cal-event-top"><strong>${esc(ev.title || tr('cal_google_untitled'))}</strong>${rep}</div>` +
+    `<small class="cal-event-time">${esc(timeText)}</small>${loc}</div></button>`;
+}
+export function calendarView(db,u,weekStart='monday') {
   const date=new Date(u.day+'T12:00'),mode=u.calMode??'month';
+  const startDow=weekStart==='sunday'?0:weekStart==='saturday'?6:1;
   const expandedDay=mode==='month'&&u.calExpandedDay&&u.calExpandedDay.slice(0,7)===u.day.slice(0,7)?u.calExpandedDay:null;
   const first=mode==='month'?new Date(date.getFullYear(),date.getMonth(),1,12):date;
-  const offset=(first.getDay()+6)%7, start=localDay(-offset,first);
+  const offset=(first.getDay()-startDow+7)%7, start=localDay(-offset,first);
   const count=mode==='month'?Math.ceil((new Date(date.getFullYear(),date.getMonth()+1,0).getDate()+offset)/7)*7:7;
+  const rangeStartKey=dateKey(start), rangeEndKey=dateKey(localDay(count-1,start));
+  const eventsByDate=expandCalendarEventsForRange(db.calendarEvents??[],rangeStartKey,rangeEndKey);
   const items=active(db),todayKey=dateKey(),onDay=(t,day)=>t.plannedDate===day || (t.dueDate!=null && dateKey(t.dueDate)===day);
   const selected=items.filter(t=>onDay(t,u.day)).sort((a,b)=>(a.plannedStartMinute??-1)-(b.plannedStartMinute??-1));
+  const selectedEvents=eventsByDate.get(u.day)??[];
   const tabs=['month','week','day'].map(v=>btn('calmode',tr('cal_mode_'+v),{id:v,cls:mode===v?'active':''})).join('');
   const period=mode==='month'?u.day.slice(0,7).replace('-','.'):mode==='day'?u.day.replaceAll('-','.'):[0,6].map(n=>dateKey(localDay(n,start)).slice(5).replace('-','.')).join(' – ');
   const header=`<header class="cal-head"><div class="cal-period">${btn('drawer',tr('cd_open_drawer'),{art:'menu',only:true,cls:'mobilemenu'})}
     ${btn('calstep',tr('cd_prev_period'),{id:'-1',art:'prev',only:true})}<b>${esc(period)}</b>${btn('calstep',tr('cd_next_period'),{id:'1',art:'arrow',only:true})}</div><div class="cal-views"><div class="cal-tabs">${tabs}</div>
-    ${btn('day',tr('cal_today_short'),{id:todayKey,cls:u.day!==todayKey?'cal-today active':'cal-today',attr:u.day===todayKey&&(!mode.startsWith('month')||expandedDay===todayKey)?'disabled':''})}</div></header>`;
+    ${btn('day',tr('cal_today_short'),{id:todayKey,cls:u.day!==todayKey?'cal-today active':'cal-today',attr:u.day===todayKey&&(!mode.startsWith('month')||expandedDay===todayKey)?'disabled':''})}
+    ${btn('newevent',tr('cal_event_new'),{id:u.day,art:'plus',only:true,cls:'cal-new-btn'})}</div></header>`;
   const dueHere=t=>t.dueDate!=null && dateKey(t.dueDate)===u.day;
   const agenda=mode==='day'?selected.filter(t=>(dueHere(t)&&t.isAllDay)||(t.plannedDate===u.day&&t.plannedStartMinute==null)):selected;
+  const agendaEvents=mode==='day'?selectedEvents.filter(o=>o.event.isAllDay):selectedEvents;
   const locations=taskCardLocations(items,selected,new Map(pathsFor(db.folders)));
-  const agendaRows=agenda.map(t=>taskRow(t,db,u,{location:locations.get(t.id)})).join('');
+  const agendaEventRows=agendaEvents.map(o=>eventCard(o,u.day)).join('');
+  const agendaRows=agendaEventRows+agenda.map(t=>taskRow(t,db,u,{location:locations.get(t.id)})).join('');
   const pendingLabel=esc(tr('cal_pending_count',tally(selected.filter(t=>!t.isCompleted).length)));
   const inlineAgenda=`<section class="cal-inline-agenda"><header><h2>${esc(fmtDate(date,{weekday:'short',month:'short',day:'numeric'}))}</h2>
-    <small>${pendingLabel}</small>${btn('schedule',tr('calendar_plan_slot',u.day),{art:'plus',only:true})}${btn('togglecal',tr('cd_collapse_calendar'),{art:'down',only:true,cls:'cal-close'})}</header>
+    <small>${pendingLabel}</small>${btn('newevent',tr('cal_event_new'),{id:u.day,art:'plus',only:true})}${btn('togglecal',tr('cd_collapse_calendar'),{art:'down',only:true,cls:'cal-close'})}</header>
     <div class="cal-inline-body" data-more="false"><div class="cal-inline-scroll">${agendaRows||`<p class="emptyline">${tr('cal_day_empty')}</p>`}</div><div class="cal-scroll-hint" aria-hidden="true">${icon('down')}</div></div></section>`;
   let body='';
   if(mode==='month'){
     const dayNodes=Array.from({length:count},(_,i)=>{
       const d=localDay(i,start),key=dateKey(d),dayItems=items.filter(t=>onDay(t,key)),incomplete=dayItems.filter(t=>!t.isCompleted);
+      const dayEvents=eventsByDate.get(key)??[];
       const hasOverdue=incomplete.some(t=>key<todayKey||overdue(t));
-      const pills=!expandedDay?incomplete.slice(0,2).map(t=>`<span class="cal-mini-pill${(key<todayKey||overdue(t))?' overdue':''}">${esc(t.title)}</span>`).join('')+(incomplete.length>2?`<span class="cal-mini-more">+${incomplete.length-2}</span>`:''):'';
-      const dotCls=hasOverdue?'overdue':incomplete.length?'occupied':'';
+      const miniEntries=[
+        ...dayEvents.map(o=>`<span class="cal-mini-pill event" style="--ev-color:${eventColorCss(o.event.colorKey)}">${esc(o.event.title)}</span>`),
+        ...incomplete.map(t=>`<span class="cal-mini-pill${(key<todayKey||overdue(t))?' overdue':''}">${esc(t.title)}</span>`)
+      ];
+      const pills=!expandedDay?miniEntries.slice(0,2).join('')+(miniEntries.length>2?`<span class="cal-mini-more">+${miniEntries.length-2}</span>`:''):'';
+      const dotCls=hasOverdue?'overdue':(incomplete.length||dayEvents.length)?'occupied':'';
       const cls=['cal-day-cell',key===expandedDay?'active':'',key===todayKey?'istoday':'',dotCls,d.getMonth()!==date.getMonth()?'othermonth':''].filter(Boolean).join(' ');
-      return `<button type="button" class="${cls}" data-action="day" data-id="${esc(key)}" title="${esc(tr('web_task_count',dayItems.length))}"><span class="cal-num">${d.getDate()}</span>${expandedDay?`<span class="cal-dots"></span>`:`<div class="cal-mini-list">${pills}</div>`}</button>`;
+      return `<button type="button" class="${cls}" data-action="day" data-id="${esc(key)}" title="${esc(tr('web_task_count',dayItems.length+dayEvents.length))}"><span class="cal-num">${d.getDate()}</span>${expandedDay?`<span class="cal-dots"></span>`:`<div class="cal-mini-list">${pills}</div>`}</button>`;
     });
     const weeks=[];
     for(let i=0;i<dayNodes.length;i+=7){
@@ -147,35 +180,45 @@ export function calendarView(db,u) {
     body=`<div class="cal-month${expandedDay?' has-drawer':''}">${wd}<div class="cal-month-rows">${weeks.join('')}</div></div>`;
   } else {
     const days=Array.from({length:count},(_,i)=>{
-      const d=localDay(i,start),key=dateKey(d),dayItems=items.filter(t=>onDay(t,key)),n=dayItems.length;
+      const d=localDay(i,start),key=dateKey(d),dayItems=items.filter(t=>onDay(t,key)),dayEvents=eventsByDate.get(key)??[],n=dayItems.length+dayEvents.length;
       const hasOverdue=dayItems.some(t=>!t.isCompleted && (key<todayKey || overdue(t)));
       return btn('day',String(d.getDate()),{id:key,cls:[key===u.day?'active':'',key===todayKey?'istoday':'',hasOverdue?'overdue':n?'occupied':''].filter(Boolean).join(' '),attr:`title="${esc(tr('web_task_count',n))}"`});
     }).join('');
     const grid=mode==='day'?'':`<div class="cal-shell"><div class="calendar">${Array.from({length:7},(_,i)=>`<small>${esc(fmtDate(localDay(i,start),{weekday:'narrow'}))}</small>`).join('')}${days}</div></div>`;
     const slots=mode!=='day'?'':Array.from({length:24},(_,hour)=>{
       const time=clockTime(hour*60),entries=[];
+      for(const occ of selectedEvents){
+        if(occ.event.isAllDay)continue;
+        const eff=Math.max(occ.occurrenceStartMillis,+localDay(0,new Date(u.day+'T12:00')));
+        if(new Date(eff).getHours()===hour){
+          entries.push([eff,null,occ]);
+        }
+      }
       for(const task of selected){
         if(task.plannedDate===u.day&&task.plannedStartMinute!=null&&Math.floor(task.plannedStartMinute/60)===hour){
-          entries.push([task.plannedStartMinute,task,tr('plan_time_range',clockTime(task.plannedStartMinute),clockTime((task.plannedStartMinute+(task.estimatedMinutes??15))%1440)),tr('calendar_plan_marker'),true]);
+          const d=new Date(u.day+'T00:00');d.setMinutes(task.plannedStartMinute);
+          entries.push([+d,task,null,tr('plan_time_range',clockTime(task.plannedStartMinute),clockTime((task.plannedStartMinute+(task.estimatedMinutes??15))%1440)),tr('calendar_plan_marker'),true]);
         }
-        if(dueHere(task)&&!task.isAllDay){const d=new Date(task.dueDate);if(d.getHours()===hour){const m=hour*60+d.getMinutes();entries.push([m,task,clockTime(m),tr('calendar_deadline_marker'),false]);}}
+        if(dueHere(task)&&!task.isAllDay){const d=new Date(task.dueDate);if(d.getHours()===hour){const m=hour*60+d.getMinutes();entries.push([+d,task,null,clockTime(m),tr('calendar_deadline_marker'),false]);}}
       }
-      const lines=entries.sort((a,b)=>a[0]-b[0]).map(([,task,label,kind,isPlan])=>{
+      const lines=entries.sort((a,b)=>a[0]-b[0]).map(([,task,occ,label,kind,isPlan])=>{
+        if(occ) return eventCard(occ,u.day);
         const ops=isPlan&&!task.isCompleted ? `<div class="cal-entry-ops">${btn('shiftplan',tr('calendar_shift_earlier'),{id:task.id+':-30',art:'up',only:true})}${btn('shiftplan',tr('calendar_shift_later'),{id:task.id+':30',art:'down',only:true})}</div>` : '';
         const drag=isPlan&&!task.isCompleted ? ` draggable="true" data-plan-task="${esc(task.id)}"` : '';
         return `<div class="cal-entry-row"${drag}><button type="button" class="cal-entry" data-action="task" data-id="${esc(task.id)}"><small>${esc(kind+' · '+label)}</small><span class="cal-entry-title">${sharingMark(task,u)}${esc(task.title)}</span></button>${ops}</div>`;
       }).join('');
-      return `<div class="timeslot" data-drop-hour="${hour}">${btn('schedule',time,{id:time,attr:`title="${esc(tr('calendar_plan_slot',time))}"`})}<div>${lines}</div></div>`;
+      return `<div class="timeslot" data-drop-hour="${hour}">${btn('slotaction',time,{id:time,attr:`title="${esc(tr('cal_slot_action_title',time))}"`})}<div>${lines}</div></div>`;
     }).join('');
     body=`${grid}<section class="cal-agenda"><header><h2>${esc(mode==='day'?tr('cal_all_day_header'):fmtDate(date,{weekday:'short',month:'short',day:'numeric'}))}</h2>
-      <small>${pendingLabel}</small>${btn('schedule',tr('calendar_plan_slot',u.day),{art:'plus',only:true})}</header>
+      <small>${pendingLabel}</small>${btn('newevent',tr('cal_event_new'),{id:u.day,art:'plus',only:true})}</header>
       ${agendaRows||`<p class="emptyline">${tr(mode==='day'?'cal_all_day_empty':'cal_day_empty')}</p>`}</section>${slots}`;
   }
   return header+`<div class="listcontent cal-content${mode==='month'?' cal-content-month':''}">${body}</div>`;
 }
 
-export function weeklyView(db,u) {
-  const today=localDay(),start=localDay(-((today.getDay()+6)%7)),end=localDay(7,start);
+export function weeklyView(db,u,weekStart='monday') {
+  const today=localDay(),startDow=weekStart==='sunday'?0:weekStart==='saturday'?6:1;
+  const start=localDay(-((today.getDay()-startDow+7)%7),today),end=localDay(7,start);
   const items=active(db),completed=items.filter(t=>t.isCompleted&&t.completedAt>=+start&&t.completedAt<+end).sort((a,b)=>b.completedAt-a.completedAt);
   const cal=weeklyCalibration(db,+start,+end);
   const minutes=cal.totalFocusMinutes;
@@ -287,8 +330,8 @@ export function vault(state,u) {
     ${btn('listmenu',tr('more_options'),{art:'more',only:true})}</div>
     ${filterBar}${u.searchOpen?`<label class="searchbox">${icon('search')}${input('search',u.search,'search',`aria-label="${esc(tr('cd_search_tasks'))}" placeholder="${esc(tr('search_placeholder'))}"`)}</label>`:''}</header>`;
   let content;
-  if(u.page==='calendar')return calendarView(db,u)+`<div class="capture-dock">${quickCapsule(u)}</div>`;
-  else if(u.page==='review')content=weeklyView(db,u);
+  if(u.page==='calendar')return calendarView(db,u,state.prefs.weekStart??'monday')+`<div class="capture-dock">${quickCapsule(u)}</div>`;
+  else if(u.page==='review')content=weeklyView(db,u,state.prefs.weekStart??'monday');
   else if(u.page==='matrix')content=matrixView(rows,u);
   else if(isTodayEditorial && rows.length)content=todayEditorial(rows,db,u,state);
   else content=listBody(rows,db,u,state.prefs.hideCompletedTasks!==false);

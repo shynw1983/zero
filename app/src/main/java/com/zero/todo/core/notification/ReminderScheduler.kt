@@ -6,7 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import com.zero.todo.core.common.nextEventReminderMillis
 import com.zero.todo.data.preferences.NotificationPreferences
+import com.zero.todo.domain.model.CalendarEvent
 import com.zero.todo.domain.model.FocusMode
 import com.zero.todo.domain.model.TaskItem
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -18,6 +20,8 @@ import javax.inject.Singleton
 interface ReminderScheduler {
     fun scheduleTaskReminder(taskId: String, title: String, triggerAtMillis: Long)
     fun cancelTaskReminder(taskId: String)
+    fun scheduleEventReminder(eventId: String, title: String, location: String?, triggerAtMillis: Long) = Unit
+    fun cancelEventReminder(eventId: String) = Unit
     fun scheduleFocusAlert(mode: FocusMode, taskTitle: String?, triggerAtMillis: Long)
     fun cancelFocusAlert()
     fun showOngoingFocus(mode: FocusMode, taskTitle: String?, targetOrStartMillis: Long, isCountDown: Boolean) = Unit
@@ -31,6 +35,20 @@ internal fun ReminderScheduler.syncTaskReminder(task: TaskItem) {
         scheduleTaskReminder(task.id, task.title, triggerAt)
     } else {
         cancelTaskReminder(task.id)
+    }
+}
+
+internal fun ReminderScheduler.syncEventReminder(event: CalendarEvent) {
+    val triggerAt = nextEventReminderMillis(event, System.currentTimeMillis())
+    if (triggerAt != null) {
+        scheduleEventReminder(
+            eventId = event.id,
+            title = event.title,
+            location = event.location.takeIf { it.isNotBlank() },
+            triggerAtMillis = triggerAt
+        )
+    } else {
+        cancelEventReminder(event.id)
     }
 }
 
@@ -77,6 +95,24 @@ class AlarmReminderScheduler @Inject constructor(
         am.cancel(pending)
         pending.cancel()
         ZeroNotificationHelper.cancelNotification(context, ZeroNotificationHelper.taskNotificationId(taskId))
+    }
+
+    override fun scheduleEventReminder(eventId: String, title: String, location: String?, triggerAtMillis: Long) {
+        if (triggerAtMillis <= System.currentTimeMillis()) {
+            cancelEventReminder(eventId)
+            return
+        }
+        val am = alarmManager ?: return
+        val pending = eventPendingIntent(eventId, title, location)
+        scheduleSafe(am, triggerAtMillis, pending)
+    }
+
+    override fun cancelEventReminder(eventId: String) {
+        val am = alarmManager ?: return
+        val pending = eventPendingIntent(eventId, "", null)
+        am.cancel(pending)
+        pending.cancel()
+        ZeroNotificationHelper.cancelNotification(context, ZeroNotificationHelper.eventNotificationId(eventId))
     }
 
     override fun scheduleFocusAlert(mode: FocusMode, taskTitle: String?, triggerAtMillis: Long) {
@@ -162,6 +198,23 @@ class AlarmReminderScheduler @Inject constructor(
             putExtra(ZeroReminderReceiver.EXTRA_TASK_TITLE, title)
         }
         val requestCode = 500_000 + (taskId.hashCode() and 0x0FFFFFFF)
+        return PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun eventPendingIntent(eventId: String, title: String, location: String?): PendingIntent {
+        val intent = Intent(context, ZeroReminderReceiver::class.java).apply {
+            action = ZeroReminderReceiver.ACTION_EVENT_REMINDER
+            data = Uri.parse("zero://alarm-event/$eventId")
+            putExtra(ZeroReminderReceiver.EXTRA_EVENT_ID, eventId)
+            putExtra(ZeroReminderReceiver.EXTRA_EVENT_TITLE, title)
+            putExtra(ZeroReminderReceiver.EXTRA_EVENT_LOCATION, location)
+        }
+        val requestCode = 650_000 + (eventId.hashCode() and 0x0FFFFFFF)
         return PendingIntent.getBroadcast(
             context,
             requestCode,

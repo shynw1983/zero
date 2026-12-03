@@ -284,6 +284,7 @@ data class RecurrenceRule(
         val PRESET_WEEKLY = RecurrenceRule(Frequency.WEEKLY)
         val PRESET_MONTHLY = RecurrenceRule(Frequency.MONTHLY)
         val PRESET_MONTH_END = RecurrenceRule(Frequency.MONTHLY, byMonthDay = -1)
+        val PRESET_YEARLY = RecurrenceRule(Frequency.YEARLY)
 
         fun parse(raw: String?): RecurrenceRule? {
             val cleaned = raw?.trim()?.removePrefix("RRULE:")?.takeIf { it.isNotEmpty() } ?: return null

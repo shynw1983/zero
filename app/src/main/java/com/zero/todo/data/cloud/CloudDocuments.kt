@@ -3,7 +3,7 @@ package com.zero.todo.data.cloud
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal val cloudTables = listOf("folders", "tags", "tasks", "tagPlaces", "taskTagCrossRefs", "taskAttachments", "focusSessions")
+internal val cloudTables = listOf("folders", "tags", "tasks", "tagPlaces", "taskTagCrossRefs", "taskAttachments", "focusSessions", "calendarEvents")
 internal fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
 private fun same(a: Any?, b: Any?) = when {
     a is Number && b is Number -> a.toDouble() == b.toDouble()

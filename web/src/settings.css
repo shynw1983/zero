@@ -30,6 +30,7 @@
 .pref-options.pref-scroll { overflow-x: auto; padding-block: 2px; scrollbar-width: thin; }
 .pref-scroll .pref-pick { flex: none; }
 .pref-options.pref-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); grid-auto-rows: 1fr; }
+.pref-options.pref-grid-3 { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); grid-auto-rows: 1fr; }
 .pref-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 .pref-body .pref-pick { min-height: 44px; padding: 8px 12px; justify-content: flex-start; text-align: start; gap: 10px; }
 .pref-body .pref-pick[aria-pressed=true] { color: var(--accent); background: var(--wash); border-color: var(--accent); }

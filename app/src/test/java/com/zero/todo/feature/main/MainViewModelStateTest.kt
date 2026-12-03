@@ -158,7 +158,8 @@ class MainViewModelStateTest {
             geofenceController = geofenceController,
             widgetRefresher = NoOpWidgetRefresher,
             getFolderTreeUseCase = getFolderTreeUseCase,
-            appIconSwitcher = iconSwitcher
+            appIconSwitcher = iconSwitcher,
+            calendarEventRepository = com.zero.todo.data.repository.CalendarEventRepositoryImpl(database.calendarEventDao())
         ).also { viewModelJobs += it.viewModelScope.coroutineContext.job }
 
     @Test

@@ -1,5 +1,5 @@
 import {tr,esc,btn,icon,formLabel,input,select,lang,language,fmtDate,pathsFor,minute,named,checklist} from './ui.mjs';
-import {dateKey,localDay,newTask,completeTask,nextDue,skipOccurrence,duplicateTaskSubtree,exportIcs,shiftPlannedTime,treeRows,overdue,triageItems,validateBackup,runway,parseRecurrenceRule,serializeRecurrenceRule} from './model.mjs';
+import {dateKey,localDay,newTask,newCalendarEvent,completeTask,nextDue,skipOccurrence,duplicateTaskSubtree,exportIcs,shiftPlannedTime,treeRows,overdue,triageItems,validateBackup,runway,parseRecurrenceRule,serializeRecurrenceRule} from './model.mjs';
 import {installTaskGestures,moveTask} from './task-gestures.mjs';
 import {installTreeDrag,moveGroup} from './tree.mjs';
 import {mountAtlas} from './maps.mjs';
@@ -15,7 +15,7 @@ import {atlasView,atlasGroups,atlasRoute} from './atlas-view.mjs';
 import {settingsView,settingsTitle} from './settings-view.mjs';
 import {defaultQuickPlan} from './quick-input.mjs';
 import {sidebar,vault,detail,detailDateValue,listTasks,isTaskList,weeklyView} from './views.mjs';
-import {captureDialog,groupDialog,placeDialog,filterDialog,triageDialog,focusDialog,backupPreview,batchDialog,aiDialog,draftsDialog,onboardingDialog,form,submit} from './dialogs.mjs';
+import {captureDialog,groupDialog,placeDialog,filterDialog,triageDialog,focusDialog,backupPreview,batchDialog,aiDialog,draftsDialog,onboardingDialog,eventDialog,form,submit} from './dialogs.mjs';
 import {webdavTest,webdavPush,webdavPull,aiExtract,aiBreakdown,aiTest,locate} from './integrations.mjs';
 const root=document.querySelector('#root'), modal=document.querySelector('#modal'), toast=document.querySelector('#toast');
 const u={page:'now',scope:null,selected:null,search:'',skipped:[],temporary:null,day:dateKey(),sort:'manual',filters:{},batch:false,chosen:new Set(),drawer:false};
@@ -472,6 +472,7 @@ function menu(actions) {
 }
 async function setPreference(key,value) {
   const allowed={theme:['dark','light','system'],accent:['slate','mono','sage','clay'],language:['system','en','zh','ja','ko'],execution:themeIds,
+    weekStart:['sunday','monday','saturday'],
     antiMisclick:['hold','swipe','both'],swipeLeft:['complete','delete','none'],swipeRight:['complete','delete','none'],haptics:['on','off']};
   if(key==='capacity'){
     const minutes=Number(value);if(Number.isInteger(minutes)&&minutes>=60&&minutes<=720)await change(s=>{s.prefs.capacity=minutes;});return;
@@ -762,6 +763,24 @@ async function action(key,id,el) {
     case 'schedule':{
       const tasks=db.tasks.filter(t=>!t.isCompleted&&!t.isDeleted);
       dialog('schedule',tr('plan_task_title'),(tasks.length?form('schedule',formLabel(tr('web_title'),select('taskId',tasks.map(t=>[t.id,t.title])))+formLabel(tr('plan_start_time_label'),input('time',id,'time'))+submit('action_save')):'')+btn('capture',tr('web_add'),{art:'plus'}));break;}
+    case 'slotaction':{
+      const hour=id.split(':')[0];
+      dialog('slotaction',tr('cal_slot_action_title',id),`<div class="action-menu">${btn('newevent',tr('cal_slot_new_event'),{id:u.day+':'+hour,art:'cal'})}${btn('schedule',tr('cal_slot_schedule_task'),{id,art:'clock'})}</div>`);break;}
+    case 'newevent':{
+      const parts=id.includes(':')?id.split(':'):[id||u.day,null];
+      dialog('event',tr('cal_event_new'),eventDialog(null,parts[0]||u.day,parts[1]!=null?Number(parts[1]):null));break;}
+    case 'editevent':{
+      const ev=db.calendarEvents.find(r=>r.id===id && !r.isDeleted);if(!ev)break;
+      dialog('event',tr('cal_event_edit'),eventDialog(ev,u.day));
+      const f=modal.querySelector('form[data-form=event]');
+      if(f && ev.isAllDay){for(const n of ['startTime','endTime'])f.elements[n]?.closest('.field')?.toggleAttribute('hidden',true);}
+      break;}
+    case 'delevent':{
+      const ev=db.calendarEvents.find(r=>r.id===id);if(!ev)break;
+      confirmChange(tr('cal_event_delete_confirm_title'),tr('cal_event_delete_confirm_body',ev.title||tr('cal_google_untitled')),async()=>{
+        await change(s=>{const row=s.backup.calendarEvents.find(r=>r.id===id);if(row){row.isDeleted=true;row.updatedAt=Date.now();}},
+          {undoKey:'cal_event_undo_deleted',undoName:ev.title||tr('cal_google_untitled')});
+      });break;}
     case 'batch':closeModal();u.batch=!u.batch;u.chosen.clear();render();break;
     case 'choose':if(u.chosen.has(id))u.chosen.delete(id);else u.chosen.add(id);render();break;
     case 'chooseall':u.chosen=new Set(listTasks(db,u,state.prefs.hideCompletedTasks).map(t=>t.id));render();break;
@@ -847,7 +866,7 @@ async function action(key,id,el) {
           }
         }
       }download('ZERO-'+dateKey()+'.md',md,'text/markdown');break;}
-    case 'exportics':download('ZERO-'+dateKey()+'.ics',exportIcs(db.tasks),'text/calendar;charset=utf-8');message(tr('backup_export_ics_ok'));break;
+    case 'exportics':download('ZERO-'+dateKey()+'.ics',exportIcs(db.tasks,Date.now(),db.calendarEvents),'text/calendar;charset=utf-8');message(tr('backup_export_ics_ok'));break;
     case 'shiftplan':{
       const split=id.lastIndexOf(':'),tid=id.slice(0,split),delta=Number(id.slice(split+1));
       const next=shiftPlannedTime(bracketState(tid),delta);
@@ -980,6 +999,30 @@ async function submitForm(f,op) {
       }
       closeModal();render();break;
     case 'schedule':await updateTask(data.taskId,t=>{t.plannedDate=u.day;t.plannedStartMinute=minute(data.time);});closeModal();break;
+    case 'event':{
+      const title=(data.title??'').trim();if(!title)return;
+      const isAllDay=data.allDay==='on';
+      const sDate=data.startDate||u.day, eDate=(data.endDate&&data.endDate>=sDate)?data.endDate:sDate;
+      let startMillis,endMillis;
+      if(isAllDay){
+        const [sy,sm,sd]=sDate.split('-').map(Number),[ey,em,ed]=eDate.split('-').map(Number);
+        startMillis=+new Date(sy,sm-1,sd,0,0,0,0);
+        endMillis=+new Date(ey,em-1,ed+1,0,0,0,0);
+      } else {
+        startMillis=+new Date(sDate+'T'+(data.startTime||'09:00'));
+        endMillis=Math.max(startMillis,+new Date(eDate+'T'+(data.endTime||'10:00')));
+      }
+      const reminder=data.reminder==='none'?null:Number(data.reminder);
+      await change(s=>{
+        const now=Date.now(), existing=id?s.backup.calendarEvents.find(r=>r.id===id):null;
+        const fields={title,startMillis,endMillis,isAllDay,location:(data.location??'').trim(),
+          notes:(data.notes??'').trim(),url:(data.url??'').trim(),colorKey:data.colorKey||'ACCENT',
+          recurrenceRule:data.recurrenceRule||null,reminderMinutesBefore:Number.isFinite(reminder)?reminder:null,
+          updatedAt:now,isDeleted:false};
+        if(existing)Object.assign(existing,fields);
+        else s.backup.calendarEvents.push(newCalendarEvent(title,fields));
+      });
+      closeModal();message(tr('web_saved'));break;}
     case 'triagedeadline':{
       if(!triage.length||!data.due)break;
       const stamp=bracketState(triage[0]).dueDate;
@@ -1116,6 +1159,11 @@ document.addEventListener('submit',guarded(async e=>{
 }));
 document.addEventListener('change',guarded(async e=>{
   const el=e.target;
+  const eventForm=el.closest('form[data-form=event]');
+  if(eventForm && el.name==='allDay'){
+    for(const n of ['startTime','endTime'])eventForm.elements[n]?.closest('.field')?.toggleAttribute('hidden',el.checked);
+    return;
+  }
   const detailForm=el.closest('form[data-form=detail]');
   if(detailForm && ['plannedDate','plannedTime','due','dueTime'].includes(el.name)){
     const plan=el.name.startsWith('planned'), fields=detailForm.elements;
@@ -1263,6 +1311,11 @@ async function clockUpdate() {
     for(const t of open){const sig=t.id+'/'+t.reminderAt;
       if(t.reminderAt!=null && !t.reminderDisabled && now>=t.reminderAt && now-t.reminderAt<60000 && !sent.has(sig)){
         sent.add(sig);message(tr('web_deadline_alert',t.title));}}
+    for(const ev of db.calendarEvents??[]){
+      if(ev.isDeleted || ev.reminderMinutesBefore==null)continue;
+      const trigger=ev.startMillis-ev.reminderMinutesBefore*60000, sig='ev:'+ev.id+'/'+trigger;
+      if(now>=trigger && now-trigger<60000 && !sent.has(sig)){
+        sent.add(sig);message(ev.location?`${ev.title} · ${ev.location}`:ev.title);}}
     const places=db.tagPlaces.filter(p=>p.isEnabled!==false && db.tags.some(t=>t.id===p.tagId&&t.isPlaceTag&&!t.isDeleted));
     if(!places.length)return;
     const here=await locate();

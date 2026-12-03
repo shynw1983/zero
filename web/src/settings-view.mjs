@@ -53,12 +53,15 @@ function appearance(p) {
   const accentChoices=Object.entries(accentKey).map(([value,key])=>{
     return [value,tr(key),paletteValue(value)];
   });
+  const weekStarts=[['sunday',tr('cal_week_start_sunday')],['monday',tr('cal_week_start_monday')],['saturday',tr('cal_week_start_saturday')]];
+  const weekPref={weekStart:'monday',...p};
   return slot('settings_section_language',options(['system','ja','zh','ko','en'].map(k=>[k,tr('lang_'+k)]),'language',p,'pref-scroll'))+
     slot('settings_section_theme',options([['dark',tr('settings_theme_dark'),'#09090B'],['light',tr('settings_theme_light'),'#F7F7F9'],
       ['system',tr('web_theme_system')]],'theme',p,'pref-grid'))+
     slot('settings_section_accent',options(accentChoices,'accent',p,'pref-grid'))+
     slot('execute_theme_picker_title', options([['monolith',tr('execute_theme_monolith_title')],['runway',tr('execute_theme_runway_title')],
-      ['atlas',tr('atlas_brand')]],'execution',p,'pref-scroll'));
+      ['atlas',tr('atlas_brand')]],'execution',p,'pref-scroll'))+
+    slot('settings_week_start_title',options(weekStarts,'weekStart',weekPref,'pref-grid-3')+`<p class="pref-hint">${esc(tr('settings_week_start_desc'))}</p>`);
 }
 
 function interaction(p) {

@@ -1,6 +1,7 @@
 package com.zero.todo.data.calendar
 
 import android.content.ContentProvider
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
@@ -10,13 +11,16 @@ import android.provider.CalendarContract
 import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
 import android.provider.CalendarContract.Instances
+import android.provider.CalendarContract.Reminders
 import androidx.test.core.app.ApplicationProvider
+import com.zero.todo.domain.model.CalendarEventDraft
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,11 +39,11 @@ class GoogleCalendarSourceTest {
     private val resolver = ApplicationProvider.getApplicationContext<Context>().contentResolver
 
     @Test
-    fun `reads only Google calendar occurrences overlapping the selected day`() {
+    fun `reads only visible calendar occurrences overlapping the selected day`() {
         val provider = TestCalendarProvider().apply {
             rows = listOf(
-                event(1, "Recurring appointment", "2026-06-01T04:00:00Z", "2026-06-01T05:00:00Z"),
-                event(1, "Recurring appointment", "2026-06-01T01:00:00Z", "2026-06-01T02:00:00Z"),
+                event(1, "Recurring appointment", "2026-06-01T04:00:00Z", "2026-06-01T05:00:00Z", location = "Room A", rrule = "FREQ=WEEKLY"),
+                event(1, "Recurring appointment", "2026-06-01T01:00:00Z", "2026-06-01T02:00:00Z", location = "Room A", rrule = "FREQ=WEEKLY"),
                 event(2, "All day", "2026-06-01T00:00:00Z", "2026-06-02T00:00:00Z", allDay = true),
                 event(3, "Overnight", "2026-05-31T14:00:00Z", "2026-05-31T16:00:00Z"),
                 event(4, "Previous all day", "2026-05-31T00:00:00Z", "2026-06-01T00:00:00Z", allDay = true),
@@ -54,7 +58,8 @@ class GoogleCalendarSourceTest {
 
         assertEquals(listOf("All day", "Overnight", "Recurring appointment", "Recurring appointment"), day.events.map { it.title })
         assertEquals(4, day.events.map { it.occurrenceKey }.distinct().size)
-        assertTrue(day.events.all { it.calendarName == "Personal" })
+        assertTrue(day.events.all { it.calendarName == "Personal" && it.canWrite })
+        assertEquals("Room A", day.events.last().location)
         assertEquals(millis("2026-05-31T15:00:00Z"), provider.queryStart)
         assertEquals(millis("2026-06-02T00:00:00Z"), provider.queryEnd)
     }
@@ -79,6 +84,54 @@ class GoogleCalendarSourceTest {
     }
 
     @Test
+    fun `writes all-day UTC, recurring RRULE with DURATION, updates and deletes system events`() = runBlocking {
+        val provider = TestCalendarProvider()
+        ShadowContentResolver.registerProviderInternal(CalendarContract.AUTHORITY, provider)
+        val source = GoogleCalendarSource(resolver)
+
+        val writable = source.listWritableCalendars()
+        assertEquals(1, writable.size)
+        assertEquals(4L, writable.single().id)
+
+        // All-day event stored at UTC midnight
+        val allDayDraft = CalendarEventDraft(
+            title = "Holiday",
+            startMillis = LocalDate.of(2026, 6, 1).atStartOfDay(zone).toInstant().toEpochMilli(),
+            endMillis = LocalDate.of(2026, 6, 2).atStartOfDay(zone).toInstant().toEpochMilli(),
+            isAllDay = true,
+            location = "Tokyo",
+            reminderMinutesBefore = 30
+        )
+        val insertedId = source.insertEvent(4L, allDayDraft, zone).getOrThrow()
+        assertEquals(77L, insertedId)
+        val inserted = checkNotNull(provider.lastInsertedEvent)
+        assertEquals("UTC", inserted.getAsString(Events.EVENT_TIMEZONE))
+        assertEquals(1, inserted.getAsInteger(Events.ALL_DAY))
+        assertEquals(millis("2026-06-01T00:00:00Z"), inserted.getAsLong(Events.DTSTART))
+        assertEquals(millis("2026-06-02T00:00:00Z"), inserted.getAsLong(Events.DTEND))
+        assertEquals("Tokyo", inserted.getAsString(Events.EVENT_LOCATION))
+        assertEquals(30, provider.lastInsertedReminder?.getAsInteger(Reminders.MINUTES))
+
+        // Recurring timed event strips X-ZERO-FROM and sets DURATION instead of DTEND
+        val recurringDraft = CalendarEventDraft(
+            title = "Weekly Review",
+            startMillis = millis("2026-06-01T01:00:00Z"),
+            endMillis = millis("2026-06-01T02:00:00Z"),
+            isAllDay = false,
+            recurrenceRule = "FREQ=WEEKLY;X-ZERO-FROM=COMPLETION",
+            reminderMinutesBefore = 10
+        )
+        source.updateEvent(77L, 4L, recurringDraft, zone).getOrThrow()
+        val updated = checkNotNull(provider.lastUpdatedEvent)
+        assertEquals("FREQ=WEEKLY", updated.getAsString(Events.RRULE))
+        assertEquals("PT60M", updated.getAsString(Events.DURATION))
+        assertNull(updated.getAsLong(Events.DTEND))
+
+        source.deleteEvent(77L).getOrThrow()
+        assertEquals(77L, provider.lastDeletedEventId)
+    }
+
+    @Test
     fun `day boundaries use local midnight for timed events and UTC for all-day dates`() {
         val window = CalendarDayWindow(LocalDate.of(2026, 3, 8), ZoneId.of("America/Los_Angeles"))
         val localStart = millis("2026-03-08T08:00:00Z")
@@ -96,9 +149,13 @@ class GoogleCalendarSourceTest {
     }
 
     private class TestCalendarProvider : ContentProvider() {
-        @Volatile var rows = emptyList<Array<Any>>()
+        @Volatile var rows = emptyList<Array<Any?>>()
         var queryStart = 0L
         var queryEnd = 0L
+        var lastInsertedEvent: ContentValues? = null
+        var lastInsertedReminder: ContentValues? = null
+        var lastUpdatedEvent: ContentValues? = null
+        var lastDeletedEventId: Long? = null
 
         override fun onCreate(): Boolean = true
 
@@ -108,25 +165,63 @@ class GoogleCalendarSourceTest {
             selection: String?,
             selectionArgs: Array<out String>?,
             sortOrder: String?
-        ): Cursor = MatrixCursor(requireNotNull(projection)).apply {
-            if (uri == Calendars.CONTENT_URI) {
-                assertEquals(listOf("com.google"), selectionArgs?.toList())
-                assertTrue(requireNotNull(selection).contains("${Calendars.VISIBLE} = 1"))
-                addRow(arrayOf(4L, "Personal"))
-            } else {
-                assertEquals(Instances.CONTENT_URI.pathSegments, uri.pathSegments.dropLast(2))
-                assertEquals(listOf("4"), selectionArgs?.toList())
-                queryStart = uri.pathSegments[uri.pathSegments.lastIndex - 1].toLong()
-                queryEnd = uri.pathSegments.last().toLong()
-                rows.forEach(::addRow)
+        ): Cursor {
+            val cols = requireNotNull(projection)
+            return MatrixCursor(cols).apply {
+                when {
+                    uri == Calendars.CONTENT_URI -> {
+                        assertTrue(requireNotNull(selection).contains("${Calendars.VISIBLE} = 1"))
+                        addRow(cols.map { col ->
+                            when (col) {
+                                Calendars._ID -> 4L
+                                Calendars.CALENDAR_DISPLAY_NAME -> "Personal"
+                                Calendars.ACCOUNT_NAME -> "me@example.com"
+                                Calendars.ACCOUNT_TYPE -> "com.google"
+                                Calendars.CALENDAR_ACCESS_LEVEL -> Calendars.CAL_ACCESS_OWNER
+                                Calendars.CALENDAR_COLOR -> 0xFF476996.toInt()
+                                Calendars.IS_PRIMARY -> 1
+                                else -> null
+                            }
+                        }.toTypedArray())
+                    }
+                    uri == Reminders.CONTENT_URI -> Unit
+                    else -> {
+                        assertEquals(Instances.CONTENT_URI.pathSegments, uri.pathSegments.dropLast(2))
+                        assertEquals(listOf("4"), selectionArgs?.toList())
+                        queryStart = uri.pathSegments[uri.pathSegments.lastIndex - 1].toLong()
+                        queryEnd = uri.pathSegments.last().toLong()
+                        rows.forEach(::addRow)
+                    }
+                }
             }
         }
 
         override fun getType(uri: Uri): String? = null
-        override fun insert(uri: Uri, values: ContentValues?): Uri = error("Read-only provider")
-        override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int =
-            error("Read-only provider")
-        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = error("Read-only provider")
+
+        override fun insert(uri: Uri, values: ContentValues?): Uri {
+            return when (uri) {
+                Events.CONTENT_URI -> {
+                    lastInsertedEvent = values
+                    ContentUris.withAppendedId(Events.CONTENT_URI, 77L)
+                }
+                Reminders.CONTENT_URI -> {
+                    lastInsertedReminder = values
+                    ContentUris.withAppendedId(Reminders.CONTENT_URI, 88L)
+                }
+                else -> error("Unexpected insert uri $uri")
+            }
+        }
+
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int {
+            lastUpdatedEvent = values
+            return 1
+        }
+
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int {
+            if (uri == Reminders.CONTENT_URI) return 0
+            lastDeletedEventId = ContentUris.parseId(uri)
+            return 1
+        }
     }
 
     private fun event(
@@ -136,8 +231,15 @@ class GoogleCalendarSourceTest {
         end: String,
         allDay: Boolean = false,
         status: Int = Events.STATUS_CONFIRMED,
-        calendarId: Long = 4L
-    ): Array<Any> = arrayOf(id, calendarId, title, millis(start), millis(end), if (allDay) 1 else 0, status)
+        calendarId: Long = 4L,
+        location: String? = null,
+        description: String? = null,
+        rrule: String? = null,
+        color: Int? = null
+    ): Array<Any?> = arrayOf(
+        id, calendarId, title, millis(start), millis(end), if (allDay) 1 else 0, status,
+        location, description, rrule, color
+    )
 
     private fun millis(instant: String): Long = Instant.parse(instant).toEpochMilli()
 }

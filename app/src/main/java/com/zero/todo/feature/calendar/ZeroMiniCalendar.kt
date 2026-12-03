@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,21 +37,12 @@ import com.zero.todo.core.designsystem.ZeroSmallShape
 import com.zero.todo.core.designsystem.ZeroTheme
 import com.zero.todo.core.designsystem.hairlineBorder
 import com.zero.todo.core.designsystem.rememberZeroHaptics
-import java.time.DayOfWeek
+import com.zero.todo.domain.model.CalendarWeekStart
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
-import java.time.temporal.TemporalAdjusters
 
-private val MINI_CAL_WEEKDAY_RES = listOf(
-    R.string.cal_weekday_mon,
-    R.string.cal_weekday_tue,
-    R.string.cal_weekday_wed,
-    R.string.cal_weekday_thu,
-    R.string.cal_weekday_fri,
-    R.string.cal_weekday_sat,
-    R.string.cal_weekday_sun
-)
+val LocalCalendarWeekStart = staticCompositionLocalOf { CalendarWeekStart.MONDAY }
 
 /**
  * Compact, tabular-aligned inline mini calendar for effortless 1-tap deadline picking.
@@ -60,7 +52,8 @@ private val MINI_CAL_WEEKDAY_RES = listOf(
 fun ZeroMiniCalendar(
     selectedDate: LocalDate?,
     onSelectDate: (LocalDate) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    weekStart: CalendarWeekStart = LocalCalendarWeekStart.current
 ) {
     val colors = ZeroTheme.colors
     val tabular = ZeroTheme.tabularTypography
@@ -72,8 +65,9 @@ fun ZeroMiniCalendar(
     }
 
     val firstOfMonth = displayedMonth.atDay(1)
-    val gridStart = firstOfMonth.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-    val days = remember(displayedMonth) { List(42) { offset -> gridStart.plusDays(offset.toLong()) } }
+    val gridStart = weekStart.weekStartFor(firstOfMonth)
+    val days = remember(displayedMonth, weekStart) { List(42) { offset -> gridStart.plusDays(offset.toLong()) } }
+    val weekdayHeaderRes = remember(weekStart) { weekStart.weekdayHeaderRes() }
     val monthLabel = remember(displayedMonth) {
         displayedMonth.format(DateTimeFormatter.ofPattern("yyyy.MM"))
     }
@@ -149,7 +143,7 @@ fun ZeroMiniCalendar(
 
         // Weekday Columns
         Row(modifier = Modifier.fillMaxWidth()) {
-            MINI_CAL_WEEKDAY_RES.forEach { resId ->
+            weekdayHeaderRes.forEach { resId ->
                 Text(
                     text = stringResource(resId),
                     style = MaterialTheme.typography.labelSmall,

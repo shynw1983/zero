@@ -1,4 +1,4 @@
-export const SCHEMA = 7;
+export const SCHEMA = 8;
 export function dateKey(input = Date.now()) {
   const d = new Date(input);
   return [d.getFullYear(), d.getMonth()+1, d.getDate()].map((n,i)=>i ? String(n).padStart(2,'0') : n).join('-');
@@ -10,7 +10,15 @@ export function localDay(offset = 0, now = Date.now()) {
   return d;
 }
 export const emptyBackup = () => ({app:'ZERO',schemaVersion:SCHEMA,exportedAt:Date.now(),
-  tasks:[],folders:[],tags:[],tagPlaces:[],taskTagCrossRefs:[],focusSessions:[],taskAttachments:[]});
+  tasks:[],folders:[],tags:[],tagPlaces:[],taskTagCrossRefs:[],focusSessions:[],taskAttachments:[],calendarEvents:[]});
+export function newCalendarEvent(title, fields = {}) {
+  const now = Date.now();
+  const startMillis = fields.startMillis ?? now;
+  const endMillis = Math.max(startMillis, fields.endMillis ?? (startMillis + 3600000));
+  return {id:crypto.randomUUID(), title:String(title??'').trim(), startMillis, endMillis, isAllDay:false,
+    location:'', locationLatitude:null, locationLongitude:null, notes:'', url:'', colorKey:'ACCENT',
+    recurrenceRule:null, reminderMinutesBefore:15, createdAt:now, updatedAt:now, isDeleted:false, ...fields};
+}
 export function newTask(title, fields = {}) {
   const now = Date.now();
   return {id:crypto.randomUUID(), title, description:'', parentTaskId:null, folderId:null, priority:4,
@@ -53,8 +61,9 @@ export function validateBackup(input) {
       ('app' in db && db.app!=='ZERO')) reject();
   if (!('tagPlaces' in db) && db.schemaVersion<3) db.tagPlaces=[];
   if (!('taskAttachments' in db)) db.taskAttachments=[];
+  if (!('calendarEvents' in db)) db.calendarEvents=[];
   const required = {tasks:['id','title'],folders:['id','name'],tags:['id','name'],tagPlaces:['id','tagId','label'],
-    taskTagCrossRefs:['taskId','tagId'],taskAttachments:['taskId','jpeg'],focusSessions:['id']};
+    taskTagCrossRefs:['taskId','tagId'],taskAttachments:['taskId','jpeg'],focusSessions:['id'],calendarEvents:['id','title']};
   for (const [table,fields] of Object.entries(required)) {
     if (!Array.isArray(db[table])) reject();
     const ids = new Set();
@@ -63,6 +72,7 @@ export function validateBackup(input) {
       ids.add(row.id);
       if (table==='tagPlaces' && (!Number.isFinite(row.latitude)||!Number.isFinite(row.longitude))) reject();
       if (table==='taskAttachments' && (!row.jpeg || row.jpeg.length%4===1 || !/^[A-Za-z0-9+/]+={0,2}$/.test(row.jpeg))) reject();
+      if (table==='calendarEvents' && (!Number.isFinite(row.startMillis) || !Number.isFinite(row.endMillis))) reject();
     }
   }
   for (const task of db.tasks) {
@@ -103,6 +113,7 @@ export function validateBackup(input) {
   }
   db.tasks=db.tasks.map(t=>newTask(t.title,{recurrenceAnchor:t.recurrenceRule ? t.dueDate ?? null : null,
     reminderDisabled:t.dueDate!=null && t.isAllDay===false && t.reminderAt==null,...t}));
+  db.calendarEvents=db.calendarEvents.map(ev=>newCalendarEvent(ev.title,{...ev}));
   return Object.assign(db,{app:'ZERO',schemaVersion:SCHEMA});
 }
 export const overdue = (t, now = Date.now()) => !t.isCompleted && t.dueDate!=null &&
@@ -446,7 +457,83 @@ function escapeIcsText(value) {
   return String(value??'').replace(/\\/g,'\\\\').replace(/\r\n?/g,'\n').replace(/\n/g,'\\n').replace(/;/g,'\\;').replace(/,/g,'\\,');
 }
 
-export function exportIcs(tasks, now = Date.now()) {
+export const EVENT_COLORS = {
+  ACCENT: 'var(--accent)',
+  BLUE: '#2563EB',
+  SAGE: '#2E6F5E',
+  AMBER: '#B45309',
+  CORAL: '#C2410C',
+  VIOLET: '#6D28D9'
+};
+
+export function expandCalendarEventsForRange(events, rangeStartKey, rangeEndKey) {
+  const byDate = new Map();
+  if (!Array.isArray(events) || !events.length || rangeEndKey < rangeStartKey) return byDate;
+  const [sy, sm, sd] = rangeStartKey.split('-').map(Number);
+  const [ey, em, ed] = rangeEndKey.split('-').map(Number);
+  const rangeStartMs = +new Date(sy, sm - 1, sd, 0, 0, 0, 0);
+  const rangeEndExclMs = +new Date(ey, em - 1, ed + 1, 0, 0, 0, 0);
+
+  const pushOcc = (event, occStart, occEnd) => {
+    if (event.isAllDay) {
+      const sKey = dateKey(occStart);
+      const endD = new Date(Math.max(occStart, occEnd));
+      const eAdj = (occEnd > occStart && endD.getHours() === 0 && endD.getMinutes() === 0)
+        ? new Date(occEnd - 1) : endD;
+      const eKey = dateKey(eAdj) < sKey ? sKey : dateKey(eAdj);
+      if (eKey < rangeStartKey || sKey > rangeEndKey) return;
+      let cur = new Date((sKey < rangeStartKey ? rangeStartKey : sKey) + 'T12:00');
+      const last = eKey > rangeEndKey ? rangeEndKey : eKey;
+      while (dateKey(cur) <= last) {
+        const k = dateKey(cur);
+        if (!byDate.has(k)) byDate.set(k, []);
+        byDate.get(k).push({event, occurrenceStartMillis: occStart, occurrenceEndMillis: occEnd});
+        cur.setDate(cur.getDate() + 1);
+      }
+      return;
+    }
+    const effEnd = occEnd <= occStart ? occStart + 1 : occEnd;
+    if (occStart >= rangeEndExclMs || effEnd <= rangeStartMs) return;
+    let cur = new Date(Math.max(rangeStartMs, +localDay(0, occStart)));
+    const lastMs = Math.min(rangeEndExclMs - 1, effEnd - 1);
+    while (+cur <= lastMs) {
+      const k = dateKey(cur);
+      const dayStart = +cur;
+      const dayEnd = +new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() + 1, 0, 0, 0, 0);
+      if (occStart < dayEnd && effEnd > dayStart) {
+        if (!byDate.has(k)) byDate.set(k, []);
+        byDate.get(k).push({event, occurrenceStartMillis: occStart, occurrenceEndMillis: occEnd});
+      }
+      cur.setDate(cur.getDate() + 1);
+    }
+  };
+
+  for (const event of events) {
+    if (event.isDeleted) continue;
+    const rule = parseRecurrenceRule(event.recurrenceRule);
+    if (!rule) {
+      pushOcc(event, event.startMillis, event.endMillis);
+      continue;
+    }
+    const duration = Math.max(0, event.endMillis - event.startMillis);
+    let cursor = event.startMillis, guard = 0;
+    while (cursor < rangeEndExclMs && guard < 4096) {
+      pushOcc(event, cursor, cursor + duration);
+      const next = nextDue(rule, cursor, event.startMillis, -Infinity);
+      if (next == null || next <= cursor) break;
+      cursor = next;
+      guard++;
+    }
+  }
+  for (const [, list] of byDate) {
+    list.sort((a, b) => Number(!a.event.isAllDay) - Number(!b.event.isAllDay) ||
+      a.occurrenceStartMillis - b.occurrenceStartMillis ||
+      a.event.title.localeCompare(b.event.title));
+  }
+  return byDate;
+}
+
+export function exportIcs(tasks, now = Date.now(), calendarEvents = []) {
   const stamp=icsStampUtc(now);
   const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//ZERO//ZERO Todo//EN','CALSCALE:GREGORIAN'];
   const emit=(uid,dateStr,startMinute,durationMinutes,task)=>{
@@ -483,6 +570,30 @@ export function exportIcs(tasks, now = Date.now()) {
       const min=task.isAllDay?null:due.getHours()*60+due.getMinutes();
       emit(`due-${task.id}@zero.todo`,dk,min,30,task);
     }
+  }
+  for(const ev of calendarEvents ?? []) {
+    if(ev.isDeleted) continue;
+    lines.push('BEGIN:VEVENT',`UID:event-${ev.id}@zero.todo`,`DTSTAMP:${stamp}`);
+    const s = new Date(ev.startMillis), e = new Date(Math.max(ev.startMillis, ev.endMillis));
+    if(ev.isAllDay) {
+      const sk = dateKey(s);
+      const ek = (e > s && e.getHours()===0 && e.getMinutes()===0) ? dateKey(e) : icsNextDate(dateKey(e));
+      lines.push(`DTSTART;VALUE=DATE:${icsLocalDate(sk)}`,`DTEND;VALUE=DATE:${ek.replace(/-/g,'')}`);
+    } else {
+      lines.push(
+        `DTSTART:${icsLocalDateTime(dateKey(s), s.getHours()*60+s.getMinutes())}`,
+        `DTEND:${icsLocalDateTime(dateKey(e), e.getHours()*60+e.getMinutes())}`
+      );
+    }
+    lines.push(`SUMMARY:${escapeIcsText(ev.title)}`);
+    if(ev.location?.trim()) lines.push(`LOCATION:${escapeIcsText(ev.location)}`);
+    if(ev.notes?.trim()) lines.push(`DESCRIPTION:${escapeIcsText(ev.notes)}`);
+    if(ev.url?.trim()) lines.push(`URL:${ev.url.trim()}`);
+    if(ev.recurrenceRule?.trim()) lines.push(`RRULE:${ev.recurrenceRule.trim().replace(/^RRULE:/i,'')}`);
+    if(ev.reminderMinutesBefore!=null) {
+      lines.push('BEGIN:VALARM','ACTION:DISPLAY',`DESCRIPTION:${escapeIcsText(ev.title)}`,`TRIGGER:-PT${Math.max(0,ev.reminderMinutesBefore)}M`,'END:VALARM');
+    }
+    lines.push('END:VEVENT');
   }
   lines.push('END:VCALENDAR');
   return lines.join('\r\n')+'\r\n';

@@ -112,6 +112,8 @@ object ZeroNotificationHelper {
 
     fun taskNotificationId(taskId: String): Int = 100_000 + (taskId.hashCode() and 0x0FFFFFFF)
 
+    fun eventNotificationId(eventId: String): Int = 300_000 + (eventId.hashCode() and 0x0FFFFFFF)
+
     fun showTaskReminder(
         context: Context,
         taskId: String,
@@ -503,6 +505,49 @@ object ZeroNotificationHelper {
             .setStyle(if (taskTitles.size > 1) inboxStyle else NotificationCompat.BigTextStyle().bigText(summary))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setAutoCancel(true)
+            .setContentIntent(openPending)
+            .build()
+
+        runCatching {
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
+        }
+    }
+
+    fun showEventReminder(
+        context: Context,
+        eventId: String,
+        title: String,
+        subtitle: String? = null
+    ) {
+        ensureChannels(context)
+        if (!canPostNotifications(context)) return
+
+        val loc = localizedWidgetContext(context)
+        val notificationId = eventNotificationId(eventId)
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            data = Uri.parse("zero://notif-event/$eventId")
+            putExtra(ZeroWidgetIntents.EXTRA_DESTINATION_KEY, NavigationDestination.Calendar.toStorageKey())
+        }
+        val openPending = PendingIntent.getActivity(
+            context,
+            notificationId,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val bodyText = subtitle?.takeIf { it.isNotBlank() }
+            ?: loc.getString(R.string.cal_event_reminder_channel_title)
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_TASK_REMINDERS)
+            .setSmallIcon(R.drawable.ic_stat_zero)
+            .setColor(ACCENT_ARGB)
+            .setContentTitle(title)
+            .setContentText(bodyText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(bodyText))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_EVENT)
             .setAutoCancel(true)
             .setContentIntent(openPending)
             .build()

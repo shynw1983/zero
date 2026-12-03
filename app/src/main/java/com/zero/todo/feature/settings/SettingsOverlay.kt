@@ -104,6 +104,7 @@ import com.zero.todo.data.backup.WebDavConfig
 import com.zero.todo.data.preferences.NotificationPreferences
 import com.zero.todo.domain.model.AntiMisclickMode
 import com.zero.todo.domain.model.AppLanguage
+import com.zero.todo.domain.model.CalendarWeekStart
 import com.zero.todo.domain.model.FolderPathDisplayMode
 import com.zero.todo.domain.model.PriorityDisplayStyle
 import com.zero.todo.domain.model.TaskPriority
@@ -187,6 +188,8 @@ fun SettingsOverlay(
     onOpenGuide: () -> Unit = {},
     mapSettings: AtlasMapSettings = AtlasMapSettings(),
     onSaveMapSettings: (AtlasMapSettings) -> Unit = {},
+    calendarWeekStart: CalendarWeekStart = CalendarWeekStart.MONDAY,
+    onSetCalendarWeekStart: (CalendarWeekStart) -> Unit = {},
     onAccountSwitch: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -699,6 +702,48 @@ fun SettingsOverlay(
                             }
                             Text(
                                 text = stringResource(styleDescRes),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textMuted
+                            )
+                        }
+                    }
+                    SettingsSectionCard(title = stringResource(R.string.settings_week_start_title)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                CalendarWeekStart.entries.forEach { option ->
+                                    val selected = calendarWeekStart == option
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .heightIn(min = ZeroDimens.ToolbarControl)
+                                            .clip(ZeroSmallShape)
+                                            .background(if (selected) colors.accentSubtle else colors.background)
+                                            .hairlineBorder(
+                                                shape = ZeroSmallShape,
+                                                color = if (selected) colors.accent else colors.hairlineBorder
+                                            )
+                                            .clickable {
+                                                haptics.reorderTick()
+                                                onSetCalendarWeekStart(option)
+                                            }
+                                            .padding(horizontal = 6.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = stringResource(option.labelRes),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (selected) colors.accent else colors.textPrimary,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = stringResource(R.string.settings_week_start_desc),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.textMuted
                             )

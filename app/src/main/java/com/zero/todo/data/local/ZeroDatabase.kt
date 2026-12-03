@@ -4,10 +4,12 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.zero.todo.data.local.dao.CalendarEventDao
 import com.zero.todo.data.local.dao.FocusSessionDao
 import com.zero.todo.data.local.dao.FolderDao
 import com.zero.todo.data.local.dao.TagDao
 import com.zero.todo.data.local.dao.TaskDao
+import com.zero.todo.data.local.entity.CalendarEventEntity
 import com.zero.todo.data.local.entity.FocusSessionEntity
 import com.zero.todo.data.local.entity.FolderEntity
 import com.zero.todo.data.local.entity.TagEntity
@@ -25,9 +27,10 @@ import com.zero.todo.data.local.entity.TaskTagCrossRef
         TagEntity::class,
         TagPlaceEntity::class,
         TaskTagCrossRef::class,
-        FocusSessionEntity::class
+        FocusSessionEntity::class,
+        CalendarEventEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = true
 )
 abstract class ZeroDatabase : RoomDatabase() {
@@ -36,6 +39,7 @@ abstract class ZeroDatabase : RoomDatabase() {
     abstract fun taskDao(): TaskDao
     abstract fun tagDao(): TagDao
     abstract fun focusSessionDao(): FocusSessionDao
+    abstract fun calendarEventDao(): CalendarEventDao
 
     companion object {
         const val DATABASE_NAME = "zero_todo.db"
@@ -119,6 +123,34 @@ abstract class ZeroDatabase : RoomDatabase() {
         val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE tasks ADD COLUMN projectStartMonth TEXT")
+            }
+        }
+
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS calendar_events (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        title TEXT NOT NULL,
+                        startMillis INTEGER NOT NULL,
+                        endMillis INTEGER NOT NULL,
+                        isAllDay INTEGER NOT NULL DEFAULT 0,
+                        location TEXT NOT NULL DEFAULT '',
+                        locationLatitude REAL,
+                        locationLongitude REAL,
+                        notes TEXT NOT NULL DEFAULT '',
+                        url TEXT NOT NULL DEFAULT '',
+                        colorKey TEXT NOT NULL DEFAULT 'ACCENT',
+                        recurrenceRule TEXT,
+                        reminderMinutesBefore INTEGER DEFAULT 15,
+                        createdAt INTEGER NOT NULL DEFAULT 0,
+                        updatedAt INTEGER NOT NULL DEFAULT 0,
+                        isDeleted INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_calendar_events_startMillis ON calendar_events(startMillis)")
             }
         }
     }

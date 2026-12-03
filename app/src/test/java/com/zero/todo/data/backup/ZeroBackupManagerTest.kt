@@ -248,7 +248,7 @@ class ZeroBackupManagerTest {
         taskRepository.setProjectStartMonth(planned.id, YearMonth.of(2028, 4))
 
         val backup = backupManager.exportJson()
-        assertEquals(7, JSONObject(backup).getInt("schemaVersion"))
+        assertEquals(8, JSONObject(backup).getInt("schemaVersion"))
         backupManager.importJson(backup)
         val child = checkNotNull(taskRepository.getTaskById(planned.id))
         assertEquals(start, child.projectStartMonth)
@@ -312,6 +312,45 @@ class ZeroBackupManagerTest {
         assertTrue(markdown.contains("- [ ] 提交月报  [P1] ↻ 每月 #重点"))
         assertTrue(markdown.contains("  > 汇总 KPI 数据"))
         assertTrue(markdown.contains("  - [x] 核对营收"))
+    }
+
+    @Test
+    fun `calendar events round-trip through JSON backup and export to ICS with location`() = runBlocking {
+        val zone = ZoneId.of("Asia/Tokyo")
+        val start = java.time.LocalDate.of(2026, 12, 10).atTime(14, 0).atZone(zone).toInstant().toEpochMilli()
+        val end = java.time.LocalDate.of(2026, 12, 10).atTime(15, 30).atZone(zone).toInstant().toEpochMilli()
+        val event = com.zero.todo.data.local.entity.CalendarEventEntity(
+            id = "ev-1",
+            title = "Design Review",
+            startMillis = start,
+            endMillis = end,
+            isAllDay = false,
+            location = "Shibuya Scramble Square",
+            locationLatitude = 35.6585,
+            locationLongitude = 139.7023,
+            notes = "Bring prototype",
+            url = "https://zero2do.vercel.app",
+            colorKey = "SAGE",
+            recurrenceRule = "FREQ=WEEKLY",
+            reminderMinutesBefore = 15,
+            createdAt = 1000L,
+            updatedAt = 2000L
+        )
+        database.calendarEventDao().upsertEvent(event)
+
+        val backup = backupManager.exportJson()
+        val ics = backupManager.exportIcs(zoneId = zone, nowMillis = 1_700_000_000_000L)
+        assertTrue(ics.contains("SUMMARY:Design Review"))
+        assertTrue(ics.contains("LOCATION:Shibuya Scramble Square"))
+        assertTrue(ics.contains("RRULE:FREQ=WEEKLY"))
+
+        database.calendarEventDao().deleteAllEvents()
+        backupManager.importJson(backup)
+        val restored = checkNotNull(database.calendarEventDao().getEventById("ev-1"))
+        assertEquals("Design Review", restored.title)
+        assertEquals("Shibuya Scramble Square", restored.location)
+        assertEquals("SAGE", restored.colorKey)
+        assertEquals(35.6585, restored.locationLatitude!!, 0.0001)
     }
 
     private fun reverseJsonArray(source: JSONArray): JSONArray {

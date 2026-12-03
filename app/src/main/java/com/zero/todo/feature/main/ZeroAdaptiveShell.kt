@@ -103,6 +103,8 @@ import com.zero.todo.data.preferences.SavedVaultFilterView
 import com.zero.todo.domain.model.AntiMisclickMode
 import com.zero.todo.domain.model.AppLanguage
 import com.zero.todo.domain.model.AtlasMapSettings
+import com.zero.todo.domain.model.CalendarEvent
+import com.zero.todo.domain.model.CalendarWeekStart
 import com.zero.todo.domain.model.ExecuteTheme
 import com.zero.todo.domain.model.FocusMode
 import com.zero.todo.domain.model.Folder
@@ -306,7 +308,10 @@ data class ZeroShellCallbacks(
     val onExitFocus: () -> Unit = {},
     val onSetOnboardingCompleted: (Boolean) -> Unit = {},
     val onLoadStarterExample: () -> Unit = {},
-    val onAccountSwitch: () -> Unit = {}
+    val onAccountSwitch: () -> Unit = {},
+    val onSetCalendarWeekStart: (CalendarWeekStart) -> Unit = {},
+    val onSaveCalendarEvent: (CalendarEvent) -> Unit = {},
+    val onDeleteCalendarEvent: (CalendarEvent) -> Unit = {}
 )
 
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
@@ -815,6 +820,8 @@ fun ZeroAdaptiveShell(
                 onGenerateIcsExport = callbacks.onGenerateIcsExport,
                 executeTheme = uiState.executeTheme,
                 onSetExecuteTheme = callbacks.onSetExecuteTheme,
+                calendarWeekStart = uiState.calendarWeekStart,
+                onSetCalendarWeekStart = callbacks.onSetCalendarWeekStart,
                 onOpenGuide = {
                     callbacks.onCloseSettings()
                     showGuideDialog = true
@@ -1176,6 +1183,12 @@ private fun CenterWorkspacePane(
                 onPlanTask = callbacks.onPlanTask,
                 selectedDate = uiState.calendarSelectedDate,
                 viewMode = uiState.calendarViewMode,
+                weekStart = uiState.calendarWeekStart,
+                calendarEvents = uiState.calendarEvents,
+                mapSettings = uiState.atlasMapSettings,
+                onSaveMapSettings = callbacks.onSetAtlasMapSettings,
+                onSaveCalendarEvent = callbacks.onSaveCalendarEvent,
+                onDeleteCalendarEvent = callbacks.onDeleteCalendarEvent,
                 allActiveTasks = uiState.allActiveTasks,
                 folderNameById = uiState.folderNameById,
                 folderBadgeById = uiState.folderBadgeById,

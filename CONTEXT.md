@@ -9,7 +9,7 @@
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.29.0`（`versionCode = 95`）。Room 9，备份 v7。
+* **当前发布版本**：`v2.29.0`（`versionCode = 95`，分支 `feat/ui-redesign-base` 当前为 Room **10**，备份 **v8**）。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -28,10 +28,10 @@
   * `feature/main/ZeroAdaptiveShell.kt`（直板/折叠屏/平板三档自适应布局、快捷键）
   * `feature/main/MainViewModel.kt`（全局状态与几乎所有业务操作入口，体量很大，请按函数名定位读取）
 * **数据模型 / 状态管理**：
-  * `domain/model/TaskItem.kt`（`TaskItem`、`TagItem`、`TagPlace`、`PlaceTriggerMode`、`FocusMode`）
-  * `data/local/ZeroDatabase.kt`（Room **`version = 9`**，`MIGRATION_1_2`..`MIGRATION_8_9`）
-  * `data/local/DatabaseModule.kt`（Hilt 注册迁移）、`data/local/entity/`（实体）、`data/repository/`（`TaskRepository(Impl)`、`EntityMappers.kt`）
-  * `data/backup/ZeroBackupManager.kt`（JSON 备份 `CURRENT_SCHEMA_VERSION = 7`，支持恢复 v1–v7）
+  * `domain/model/TaskItem.kt`（`TaskItem`、`TagItem`、`TagPlace`、`PlaceTriggerMode`、`FocusMode`）、`domain/model/CalendarWeekStart.kt`、`domain/model/CalendarEvent.kt`
+  * `data/local/ZeroDatabase.kt`（Room **`version = 10`**，`MIGRATION_1_2`..`MIGRATION_9_10`）
+  * `data/local/DatabaseModule.kt`（Hilt 注册迁移）、`data/local/entity/`（实体，含 `CalendarEventEntity`）、`data/repository/`（`TaskRepository(Impl)`、`CalendarEventRepository(Impl)`、`EntityMappers.kt`）
+  * `data/backup/ZeroBackupManager.kt`（JSON 备份 `CURRENT_SCHEMA_VERSION = 8`，支持恢复 v1–v8）
   * `data/ai/`（AI 提供方调用）、`data/preferences/`（设置存储）
 * **核心 UI / 页面**：
   * 执行页：`feature/execute/ExecuteHostScreen.kt`（主题切换宿主）、`MonolithThemeView.kt`、`RunwayThemeView.kt`、`AtlasThemeView.kt`（3D 地图主题，含 GroundOverlay 高斯渐变光晕 + 60fps `AtlasSpatialMotionOverlay`）、`AtlasMapStyles.kt`、`AtlasQuestBuilder.kt`
@@ -42,11 +42,16 @@
   * 本地 NLP 快速输入解析：`core/nlp/`；日期/重复格式化：`core/common/`
 * **配置文件**：
   * `app/build.gradle.kts`（版本号、签名和地图 SDK。Google `MAPS_API_KEY`、可选高德 `AMAP_API_KEY` 由本地配置或环境变量提供）
-  * `app/schemas/com.zero.todo.data.local.ZeroDatabase/*.json`（Room 导出 schema，最新 `9.json`）
+  * `app/schemas/com.zero.todo.data.local.ZeroDatabase/*.json`（Room 导出 schema，最新 `10.json`）
   * 资源：`app/src/main/res/values{,-zh,-ja,-ko}/strings.xml`
 * **测试**：`app/src/test/java/com/zero/todo/`（含 `LocalizationCompletenessTest`、`MainViewModelStateTest`、`core/geofence/PlaceGeofenceTest.kt`）
 
 ## 3. 已完成功能（默认不要改动）
+* [x] **`feat/ui-redesign-base`（日历周起始日设定 + 完整日程增删改与系统日历读写，双端 + Room v10 / 备份 v8 / Supabase SQL）**：
+  * **每周起始日设置（周日 / 周一 / 周六）**：`CalendarWeekStart` 持久化至本地偏好，设置 → 外观与语言新增 3 选 1 切换器；同步作用于 Android 日历月/周视图、`ZeroMiniCalendar`、桌面周/月组件及 Web/iOS 月/周视图与周回顾。
+  * **ZERO 内置跨端日程（独立于任务并存）**：新增 Room 10 `calendar_events` 表（`MIGRATION_9_10` + `10.json`）、备份 v8、`.ics` 导出（含 `LOCATION`、`DESCRIPTION`、`URL`、`RRULE`、`VALARM`）、本地闹钟/前台提醒（`ACTION_EVENT_REMINDER`），以及云同步迁移 `supabase/migrations/20261204000100_calendar_events_sync.sql`。
+  * **iOS / Android 级日程编辑器与地点导航**：支持新建/编辑/删除日程，包含标题、地点文本与地图选点（复用 `PlaceMapPickerDialog`）及一键导航（`MapNavigation`）、全天/时段起止时间、快捷时长、重复（含每年）、多档提醒、6 色平静色板、URL 链接、备注；日视图时段支持「新建日程 / 排程已有任务」二选一，月/周/日视图统一展示日程与任务。
+  * **Android 系统/Google 日历双向读写**：`AndroidManifest.xml` 新增 `WRITE_CALENDAR`，`GoogleCalendarSource` 支持读取全部可见日历（含月视图范围）、区分读写权限并支持 `CalendarContract` 增删改（全天 UTC 零点与循环 `RRULE + DURATION` 规范处理）。
 * [x] **`feat/ui-redesign-base`（基于 v2.29.0 的 UI Preview 1–11，零数据库/备份/云同步结构变更）**：
   * **Stitch `Base` 开放画布改版（双端同步）**：Today 编辑感页眉与双色能量微尺、`0.5.dp` 开放画布分割线、同心优先级圆点、分组留白 Settings 与 30s 清仓卡片景深层次。
   * **底部快速输入胶囊打磨**：`CircleShape` (`52dp`) 同心圆角对齐与 `44dp` 圆形收发键、inline 顺滑展开 `+` 托盘（相机/相册/AI 提取，不失焦不顶键盘）、`🎤` 单击听写 / 长按 AI 语音、输入时直出 `✨ AI 拆解` 胶囊、修正 4 语「仅本目录 / 直下のみ / 이 폴더만 / This folder」目录范围标签。
@@ -143,6 +148,8 @@
 
 ## 4. 当前进度与待解决问题
 
+**2026-12-04（`feat/ui-redesign-base` 日历周起始日与日程管理）交接。** 已在 `feat/ui-redesign-base` 完成每周起始日设置（周日/周一/周六，双端 + 桌面组件联动）、ZERO 内置独立日程（Room v10 `MIGRATION_9_10` / 备份 v8 / `.ics` / 云同步 SQL `20261204000100_calendar_events_sync.sql` / 提醒）及 Android 系统日历 `CalendarContract` 双向读写，支持地点选点与导航。验证基线：Web `python3 web/build.py` + `node --test web/tests/*.test.mjs` **36/36** 通过；Android `testDebugUnitTest` + `lintVitalRelease` 全通过（`/private/tmp/zero-beta-tools` 因 macOS `/tmp` 清理暂缺 Playwright 包，本轮未跑 Playwright 浏览器脚本）。**待云端执行**：需在 Supabase SQL Editor 运行 `supabase/migrations/20261204000100_calendar_events_sync.sql` 以放行 `calendarEvents` 云同步。
+
 **2026-12-03（`feat/ui-redesign-base` Preview 1–11）交接。** 已在隔离分支 `feat/ui-redesign-base` 完成 11 轮 UI/UX 与循环/ATLAS 细节打磨并发布至 [v2.29.0-ui-preview.11](https://github.com/shynw1983/zero/releases/tag/v2.29.0-ui-preview.11)（提交 `92585bb`，arm64 APK SHA-256 `28df54a38f10d6c903d5ec1dfe69acaa5ba2d9124a581d9c13151258bdc5d0c9`）；`main`（`a36bd0a`）与正式版 `v2.29.0` 保持未动以便无损回滚。零 Room 数据库（仍为 v9）/ 备份（v7）/ 云端 SQL 变更。验证基线：Web `python3 web/build.py` + `node --test web/tests/*.test.mjs` **35/35** + Chromium & WebKit `theme-parity.cjs` 全通过；Android `testDebugUnitTest` + `lintVitalRelease` + `-PzeroArm64Only=true assembleRelease` 全通过。
 
 **2026-12-02（v2.27.0）交接。** v2.27.0 完成全部 **P1** 路线图功能并同步至 Android 与 Web / iOS PWA（任务树复制、周回顾时间感校准与项目专注分布、多命名智能筛选视图、详情页手动图片附件管理，无需数据库版本升级）。**P0 + P1** 均已闭环；下一步可推进 **P2**（轻协作负责人/实时推送、日历时间块双向同步/拖拽、快捷指令/Tile）与日语折叠屏实机验收。
@@ -165,6 +172,7 @@
 * **五人内测基线（v2.24.0 / code 74）**：设置内的邮箱验证码、个人跨端同步、指定邮箱项目邀请、共享任务编辑和冲突恢复。本地 Supabase Auth、Mailpit 和 PostgreSQL 已验证邮箱验证码登录、同账号个人同步、邀请和成员回写，以及重试和个人计划隔离。Android 204 项及 Web 24 项测试通过，通用 Release APK 构建通过，签名与 v2.23.5 一致；已从同一账号的 iPhone 尺寸 WebKit 读到 Android Room 写入的私人任务和共享修改。Chrome、WebKit 均通过布局及离线回归。Android 切换账号会清空上个工作区的撤销、搜索、任务选择和未确认的恢复预览。内测分支为 `codex/supabase-five-user-pilot`。
 * **托管验证码（2026-11-30）**：东京 `zero` 使用 Resend 通过 TLS SMTP 发信，发件人为 `ZERO <no-reply@foundr1.jp>`。专用密钥仅能从已验证的 `foundr1.jp` 发信。正式环境按仓库模板显示六位验证码，十分钟有效。两个内测地址各请求一次，Auth 均返回 HTTP 200，Resend 均记录为 `delivered`。
 * **当前涉及的核心文件**：
+  * 日历周起始日与日程管理：`domain/model/{CalendarWeekStart,CalendarEvent}.kt`、`core/common/{CalendarEventSchedule,RecurrenceRule,ZeroIcsExporter}.kt`、`data/local/{ZeroDatabase,DatabaseModule,entity/CalendarEventEntity,dao/CalendarEventDao}.kt`、`data/repository/{CalendarEventRepository,CalendarEventRepositoryImpl,EntityMappers}.kt`、`data/preferences/UserPreferencesRepository.kt`、`data/backup/ZeroBackupManager.kt`、`data/cloud/CloudDocuments.kt`、`data/calendar/GoogleCalendarSource.kt`、`core/notification/{ReminderScheduler,ZeroNotificationHelper,ZeroReminderReceiver}.kt`、`feature/calendar/{CalendarPane,CalendarEventEditorDialog,GoogleCalendarIntegration,ZeroMiniCalendar}.kt`、`feature/settings/SettingsOverlay.kt`、`feature/tasklist/UndoCapsule.kt`、`feature/main/{MainViewModel,ZeroAppRoot,ZeroAdaptiveShell}.kt`、`widget/{WidgetCalendar,TaskWidgetFrame,TaskWidgetPublisher,WidgetConfigActivity,ZeroWidgetEntryPoint}.kt`、`supabase/migrations/20261204000100_calendar_events_sync.sql`、`web/src/{model,cloud-sync,store,settings-view,dialogs,views,app}.mjs`、`web/src/{app,settings}.css`；回归见 `core/common/CalendarEventScheduleTest.kt`、`data/calendar/GoogleCalendarSourceTest.kt`、`data/backup/ZeroBackupManagerTest.kt`、`domain/model/TagTreeAndHierarchyTest.kt`、`widget/WidgetCalendarTest.kt`、`web/tests/model.test.mjs`。
   * `feat/ui-redesign-base`（UI Preview 1–11）：`core/designsystem/ZeroActionPill.kt`、`feature/tasklist/{TaskListPane,AntiMisclickTaskCard,QuickInputCapsule}.kt`、`feature/folder/FolderTreePanel.kt`、`feature/calendar/CalendarPane.kt`、`feature/taskdetail/TaskDetailPane.kt`、`feature/execute/{ExecuteHostScreen,AtlasThemeView,AtlasMapboxSurface}.kt`、`feature/triage/TriageDeckOverlay.kt`、`feature/matrix/MatrixPane.kt`、`feature/settings/SettingsOverlay.kt`、`core/common/RecurrenceRule.kt`、`data/repository/TaskRepositoryImpl.kt`、`data/preferences/UserPreferencesRepository.kt`、`feature/main/{MainViewModel,ZeroAppRoot}.kt`、`app/src/main/res/values{,-zh,-ja,-ko}/strings.xml`、`web/src/{app,views,model,ui,quick-input,atlas-view}.mjs`、`web/src/{app,atlas,overlays}.css`。
   * v2.27.0 P1 核心增强：`data/local/dao/TaskDao.kt`、`data/repository/{TaskRepository,TaskRepositoryImpl}.kt`、`data/preferences/UserPreferencesRepository.kt`、`feature/tasklist/{WeeklyFocusCalibration,VaultReviewDialogs,TaskListPane,UndoCapsule}.kt`、`feature/folder/FolderTreePanel.kt`、`feature/taskdetail/TaskDetailPane.kt`、`feature/main/{MainViewModel,ZeroAppRoot,ZeroAdaptiveShell}.kt`、`web/src/{model,dialogs,views,app}.mjs`、`web/src/app.css`、`app/src/main/res/values{,-zh,-ja,-ko}/strings.xml`；回归见 `feature/tasklist/P1FeaturesTest.kt`、`web/tests/{model.test.mjs,browser-smoke.cjs}`。
   * v2.26.0 P0 账号生命周期、离线模式、通知与详情菜单：`supabase/migrations/20261202000100_p0_account_lifecycle_and_sync_cleanup.sql`、`supabase/tests/zero_p0_lifecycle.sql`、`core/notification/{ZeroNotificationHelper,ReminderScheduler,ZeroReminderReceiver}.kt`、`feature/focus/FocusTimerController.kt`、`feature/account/AccountEntry.kt`、`feature/settings/{AccountSettings,ManageTaskSharing}.kt`、`feature/taskdetail/TaskDetailPane.kt`、`data/cloud/{CloudAccountRepository,CloudTransport}.kt`、`web/src/{app,cloud-account,cloud-api,entry,views}.mjs`、`web/src/settings.css`、`app/src/main/res/values{,-zh,-ja,-ko}/strings.xml`；回归见 `CloudAccountTest.kt`、`FocusTimerControllerTest.kt`、`web/tests/browser-smoke.cjs`。

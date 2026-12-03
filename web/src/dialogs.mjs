@@ -1,5 +1,5 @@
 import {tr,esc,btn,formLabel as field,input,select,textArea,pathsFor,priority} from './ui.mjs';
-import {dateKey,treeRows} from './model.mjs';
+import {dateKey,treeRows,EVENT_COLORS} from './model.mjs';
 export const submit=k=>`<button type="submit" class="primary">${esc(tr(k))}</button>`;
 export const form=(key,body,id='')=>`<form data-form="${key}" data-id="${esc(id)}">${body}</form>`;
 export function captureDialog(db,u,parentId='',initial='') {
@@ -74,4 +74,63 @@ export function onboardingDialog(step=0) {
     (idx===steps.length-1?`<div class="wrap">${btn('loadStarter',tr('onboarding_load_example'),{cls:'tinted'})}</div>`:'')+
     `<div class="wrap">${idx>0?btn('guideStep',tr('onboarding_step_prev'),{id:String(idx-1)}):btn('finishGuide',tr('action_close'))}`+
     `${idx<steps.length-1?btn('guideStep',tr('onboarding_step_next'),{id:String(idx+1),cls:'primary'}):btn('finishGuide',tr('onboarding_start_btn'),{cls:'primary'})}</div></div>`;
+}
+export function eventDialog(ev, defaultDate, defaultHour = null) {
+  const pad = n => String(n).padStart(2, '0');
+  const toLocalDate = ms => dateKey(ms);
+  const toLocalTime = ms => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  let sDate = defaultDate, sTime = defaultHour != null ? `${pad(Number(defaultHour))}:00` : '09:00';
+  let eDate = defaultDate, eTime = defaultHour != null ? `${pad((Number(defaultHour) + 1) % 24)}:00` : '10:00';
+  if (defaultHour === 23) eTime = '23:59';
+  if (ev) {
+    sDate = toLocalDate(ev.startMillis);
+    sTime = toLocalTime(ev.startMillis);
+    if (ev.isAllDay) {
+      const endD = new Date(Math.max(ev.startMillis, ev.endMillis));
+      const adj = (ev.endMillis > ev.startMillis && endD.getHours() === 0 && endD.getMinutes() === 0)
+        ? new Date(ev.endMillis - 1) : endD;
+      eDate = dateKey(adj) < sDate ? sDate : dateKey(adj);
+    } else {
+      eDate = toLocalDate(Math.max(ev.startMillis, ev.endMillis));
+      eTime = toLocalTime(Math.max(ev.startMillis, ev.endMillis));
+    }
+  }
+  const repeatChoices = [
+    ['', tr('recur_none')],
+    ['FREQ=DAILY', tr('recur_daily')],
+    ['FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', tr('recur_weekdays')],
+    ['FREQ=WEEKLY', tr('recur_weekly')],
+    ['FREQ=MONTHLY', tr('recur_monthly')],
+    ['FREQ=MONTHLY;BYMONTHDAY=-1', tr('recur_month_end')],
+    ['FREQ=YEARLY', tr('cal_recur_yearly')]
+  ];
+  const alertChoices = [
+    ['none', tr('cal_event_alert_none')],
+    ['0', tr('cal_event_alert_at_time')],
+    ['5', tr('cal_event_alert_minutes', 5)],
+    ['15', tr('cal_event_alert_minutes', 15)],
+    ['30', tr('cal_event_alert_minutes', 30)],
+    ['60', tr('cal_event_alert_hour')],
+    ['1440', tr('cal_event_alert_day')]
+  ];
+  const alertVal = ev ? (ev.reminderMinutesBefore == null ? 'none' : String(ev.reminderMinutesBefore)) : '15';
+  const curColor = ev?.colorKey ?? 'ACCENT';
+  const colorSwatches = Object.entries(EVENT_COLORS).map(([k, css]) =>
+    `<label class="event-color-opt"><input type="radio" name="colorKey" value="${k}" ${curColor === k ? 'checked' : ''}><span style="--ev-color:${css}"></span></label>`
+  ).join('');
+  const locDir = ev?.location?.trim()
+    ? `<a class="action-pill tinted" href="https://maps.google.com/?q=${encodeURIComponent(ev.location.trim())}" target="_blank" rel="noopener">${esc(tr('cal_event_directions'))}</a>` : '';
+  return form('event',
+    field(tr('web_title'), input('title', ev?.title ?? '', 'text', `required autofocus placeholder="${esc(tr('cal_event_title_placeholder'))}"`)) +
+    `<div class="event-loc-row">${field(tr('cal_event_location_label'), input('location', ev?.location ?? '', 'text', `placeholder="${esc(tr('cal_event_location_placeholder'))}"`))}${locDir}</div>` +
+    `<label class="checkline"><input type="checkbox" name="allDay" ${ev?.isAllDay ? 'checked' : ''}>${esc(tr('cal_event_all_day'))}</label>` +
+    `<div class="pair">${field(tr('cal_event_starts'), input('startDate', sDate, 'date', 'required'))}${field(tr('cal_event_starts'), input('startTime', sTime, 'time'))}</div>` +
+    `<div class="pair">${field(tr('cal_event_ends'), input('endDate', eDate, 'date', 'required'))}${field(tr('cal_event_ends'), input('endTime', eTime, 'time'))}</div>` +
+    `<div class="pair">${field(tr('cal_event_repeat'), select('recurrenceRule', repeatChoices, ev?.recurrenceRule ?? ''))}${field(tr('cal_event_alert'), select('reminder', alertChoices, alertVal))}</div>` +
+    `<div class="field"><span>${esc(tr('cal_event_color'))}</span><div class="event-colors">${colorSwatches}</div></div>` +
+    field(tr('cal_event_url_label'), input('url', ev?.url ?? '', 'url', `placeholder="${esc(tr('cal_event_url_placeholder'))}"`)) +
+    field(tr('cal_event_notes_label'), textArea('notes', ev?.notes ?? '', `placeholder="${esc(tr('cal_event_notes_placeholder'))}"`)) +
+    `<div class="wrap">${submit('action_save')}${ev ? btn('delevent', tr('cal_event_delete'), {id: ev.id, cls: 'danger'}) : ''}</div>`,
+    ev?.id ?? ''
+  );
 }

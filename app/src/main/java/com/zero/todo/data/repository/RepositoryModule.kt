@@ -40,6 +40,10 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
+    abstract fun bindCalendarEventRepository(impl: CalendarEventRepositoryImpl): CalendarEventRepository
+
+    @Binds
+    @Singleton
     abstract fun bindWidgetRefresher(impl: GlanceWidgetRefresher): WidgetRefresher
 
     @Binds

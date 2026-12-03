@@ -3,6 +3,7 @@ package com.zero.todo.widget
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.zero.todo.data.local.entity.TaskEntity
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId
 import org.junit.Assert.*
@@ -16,6 +17,21 @@ class WidgetCalendarTest {
         assertEquals(LocalDate.of(2024, 3, 3), february.last())
         assertEquals(29, february.count { it.monthValue == 2 })
         assertEquals(6, widgetMonth(LocalDate.of(2026, 11, 1)).size)
+    }
+
+    @Test fun weekAndMonthRespectSundayAndSaturdayBoundaries() {
+        val sample = LocalDate.of(2026, 12, 4) // Friday
+        val sundayWeek = widgetWeek(sample, DayOfWeek.SUNDAY)
+        assertEquals(LocalDate.of(2026, 11, 29), sundayWeek.first())
+        assertEquals(LocalDate.of(2026, 12, 5), sundayWeek.last())
+
+        val saturdayWeek = widgetWeek(sample, DayOfWeek.SATURDAY)
+        assertEquals(LocalDate.of(2026, 11, 28), saturdayWeek.first())
+        assertEquals(LocalDate.of(2026, 12, 4), saturdayWeek.last())
+
+        val decSundayMonth = widgetMonth(LocalDate.of(2026, 12, 1), DayOfWeek.SUNDAY)
+        assertEquals(DayOfWeek.SUNDAY, decSundayMonth.first().first().dayOfWeek)
+        assertEquals(LocalDate.of(2026, 11, 29), decSundayMonth.first().first())
     }
 
     @Test fun monthRequiresBothDimensionsAndExplicitCalendarMode() {

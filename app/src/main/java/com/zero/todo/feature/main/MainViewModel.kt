@@ -13,6 +13,7 @@ import com.zero.todo.core.geofence.GeofenceSyncController
 import com.zero.todo.core.nlp.ParsedQuickInput
 import com.zero.todo.core.nlp.QuickInputParser
 import com.zero.todo.core.notification.ReminderScheduler
+import com.zero.todo.core.notification.syncEventReminder
 import com.zero.todo.core.notification.syncTaskReminder
 import com.zero.todo.data.ai.AiAudioPayload
 import com.zero.todo.data.ai.AiBreakdownDialogState
@@ -33,6 +34,7 @@ import com.zero.todo.data.backup.ZeroBackupManager
 import com.zero.todo.data.preferences.UserPreferences
 import com.zero.todo.data.preferences.NotificationPreferences
 import com.zero.todo.data.preferences.UserPreferencesRepository
+import com.zero.todo.data.repository.CalendarEventRepository
 import com.zero.todo.data.repository.FocusRepository
 import com.zero.todo.data.repository.FolderRepository
 import com.zero.todo.data.repository.TagRepository
@@ -42,6 +44,8 @@ import com.zero.todo.domain.model.AntiMisclickMode
 import com.zero.todo.domain.model.AppLanguage
 import com.zero.todo.domain.model.EffortTier
 import com.zero.todo.domain.model.AtlasMapSettings
+import com.zero.todo.domain.model.CalendarEvent
+import com.zero.todo.domain.model.CalendarWeekStart
 import com.zero.todo.domain.model.ExecuteTheme
 import com.zero.todo.domain.model.FocusMode
 import com.zero.todo.domain.model.Folder
@@ -162,6 +166,8 @@ data class MainUiState(
     val taskSortMode: TaskSortMode = TaskSortMode.MANUAL,
     val calendarSelectedDate: LocalDate = LocalDate.now(),
     val calendarViewMode: CalendarViewMode = CalendarViewMode.MONTH,
+    val calendarWeekStart: CalendarWeekStart = CalendarWeekStart.MONDAY,
+    val calendarEvents: List<CalendarEvent> = emptyList(),
     val selectedTaskId: String? = null,
     val selectedTask: TaskItem? = null,
     val selectedTaskSubtasks: List<TaskItem> = emptyList(),
@@ -212,7 +218,8 @@ class MainViewModel @Inject constructor(
     private val geofenceController: GeofenceSyncController,
     private val widgetRefresher: WidgetRefresher,
     getFolderTreeUseCase: GetFolderTreeUseCase,
-    private val appIconSwitcher: AppIconSwitcher
+    private val appIconSwitcher: AppIconSwitcher,
+    private val calendarEventRepository: CalendarEventRepository
 ) : ViewModel(), ExecuteViewModel {
 
     private val focusController = FocusTimerController(
@@ -589,7 +596,8 @@ class MainViewModel @Inject constructor(
         selectedSubtasksFlow,
         inputAndUiBundleFlow,
         searchAndTrashBundleFlow,
-        selectedAttachmentFlow
+        selectedAttachmentFlow,
+        calendarEventRepository.observeActiveEvents()
     ) { values ->
         val nav = values[0] as NavigationBundle
         @Suppress("UNCHECKED_CAST")
@@ -713,6 +721,9 @@ class MainViewModel @Inject constructor(
             ?.takeIf { id -> runwayQueue.any { it.id == id } }
             ?: runwayQueue.firstOrNull()?.id
 
+        @Suppress("UNCHECKED_CAST")
+        val activeCalendarEvents = values[9] as List<CalendarEvent>
+
         MainUiState(
             currentDate = nav.currentDate,
             scheduleNowMillis = nav.schedule.nowMillis,
@@ -770,6 +781,8 @@ class MainViewModel @Inject constructor(
             taskSortMode = effectiveSortMode,
             calendarSelectedDate = nav.calendarSelectedDate,
             calendarViewMode = nav.calendarViewMode,
+            calendarWeekStart = ui.preferences.calendarWeekStart,
+            calendarEvents = activeCalendarEvents,
             selectedTaskId = selectedTaskId,
             selectedTask = selectedTask,
             selectedTaskSubtasks = subtasks,
@@ -829,7 +842,8 @@ class MainViewModel @Inject constructor(
         priorityDisplayStyle = prefs.priorityDisplayStyle,
         notificationPreferences = prefs.notifications,
         webDavConfig = prefs.webDavConfig,
-        aiConfig = prefs.aiConfig
+        aiConfig = prefs.aiConfig,
+        calendarWeekStart = prefs.calendarWeekStart
     )
 
     override val executeUiState: StateFlow<ExecuteUiState> = uiState
@@ -1092,6 +1106,31 @@ class MainViewModel @Inject constructor(
 
     fun setPriorityDisplayStyle(style: PriorityDisplayStyle) {
         userPreferencesRepository.setPriorityDisplayStyle(style)
+    }
+
+    fun setCalendarWeekStart(weekStart: CalendarWeekStart) {
+        userPreferencesRepository.setCalendarWeekStart(weekStart)
+        viewModelScope.launch { widgetRefresher.refreshTasks() }
+    }
+
+    fun saveCalendarEvent(event: CalendarEvent) {
+        viewModelScope.launch {
+            val saved = calendarEventRepository.saveEvent(event)
+            reminderScheduler.syncEventReminder(saved)
+        }
+    }
+
+    fun deleteCalendarEvent(event: CalendarEvent) {
+        viewModelScope.launch {
+            val previous = calendarEventRepository.deleteEvent(event.id) ?: return@launch
+            reminderScheduler.cancelEventReminder(event.id)
+            undoBannerFlow.value = UndoBannerState(
+                taskId = previous.id,
+                taskTitle = previous.title,
+                undoType = UndoType.RESTORE_DELETED_EVENT,
+                deletedEvent = previous
+            )
+        }
     }
 
     fun updateNotificationPreferences(config: NotificationPreferences) {
@@ -2155,6 +2194,12 @@ class MainViewModel @Inject constructor(
                     taskRepository.permanentlyDeleteTask(banner.taskId)
                     if (selectedTaskIdFlow.value == banner.taskId) {
                         selectTask(null)
+                    }
+                }
+                UndoType.RESTORE_DELETED_EVENT -> {
+                    banner.deletedEvent?.let { restored ->
+                        calendarEventRepository.restoreEvent(restored)
+                        reminderScheduler.syncEventReminder(restored)
                     }
                 }
             }

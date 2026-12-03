@@ -172,6 +172,7 @@ class WidgetConfigActivity : ComponentActivity() {
                     appIsDark = prefs.isDarkTheme,
                     appAccent = prefs.accent,
                     folderPathDisplayMode = prefs.folderPathDisplayMode,
+                    firstDayOfWeek = prefs.calendarWeekStart.firstDayOfWeek,
                     initialConfig = initialConfig,
                     loadFolders = { folderDao.getActiveFolders() },
                     loadTags = { tagDao.getActiveTagsSnapshot() },
@@ -226,6 +227,7 @@ private fun WidgetConfigScreen(
     appIsDark: Boolean,
     appAccent: ZeroAccent,
     folderPathDisplayMode: FolderPathDisplayMode,
+    firstDayOfWeek: java.time.DayOfWeek = java.time.DayOfWeek.MONDAY,
     initialConfig: ZeroWidgetConfig,
     loadFolders: suspend () -> List<FolderEntity>,
     loadTags: suspend () -> List<TagEntity>,
@@ -367,7 +369,8 @@ private fun WidgetConfigScreen(
                         isQuickCapture = isQuickCapture,
                         config = draft,
                         palette = previewPalette,
-                        headerTitle = headerTitlePreview
+                        headerTitle = headerTitlePreview,
+                        firstDayOfWeek = firstDayOfWeek
                     )
                 }
 
@@ -713,7 +716,8 @@ private fun WidgetLivePreviewCard(
     isQuickCapture: Boolean,
     config: ZeroWidgetConfig,
     palette: WidgetVisualPalette,
-    headerTitle: String
+    headerTitle: String,
+    firstDayOfWeek: java.time.DayOfWeek = java.time.DayOfWeek.MONDAY
 ) {
     if (isQuickCapture) {
         Row(
@@ -829,7 +833,7 @@ private fun WidgetLivePreviewCard(
         when (config.viewMode) {
             WidgetViewMode.WEEK, WidgetViewMode.CALENDAR -> {
                 val today = java.time.LocalDate.now()
-                val week = widgetWeek(today)
+                val week = widgetWeek(today, firstDayOfWeek)
                 val locale = LocalContext.current.resources.configuration.locales[0]
                 if (config.viewMode == WidgetViewMode.WEEK) {
                     val review = stringResource(R.string.widget_week_sample_review)
@@ -857,7 +861,7 @@ private fun WidgetLivePreviewCard(
                         }
                     }
                 } else {
-                    val weeks = widgetMonth(today)
+                    val weeks = widgetMonth(today, firstDayOfWeek)
                     weeks.forEach { dates ->
                         Row(Modifier.fillMaxWidth()) {
                             dates.forEach { date ->
