@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Notes
@@ -35,11 +37,14 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Directions
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +53,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,12 +67,16 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.google.android.gms.maps.model.LatLng
+import com.zero.todo.BuildConfig
 import com.zero.todo.R
 import com.zero.todo.core.common.RecurrenceRule
 import com.zero.todo.core.common.ZeroDateFormatter
@@ -79,18 +89,27 @@ import com.zero.todo.core.designsystem.ZeroTheme
 import com.zero.todo.core.designsystem.hairlineBorder
 import com.zero.todo.core.designsystem.hairlineDividerBottom
 import com.zero.todo.core.designsystem.rememberZeroHaptics
+import com.zero.todo.core.geofence.AmapPlaceSearch
+import com.zero.todo.core.geofence.PlaceSearchEngine
+import com.zero.todo.core.geofence.PlaceSuggestion
+import com.zero.todo.core.geofence.formatPlaceCoordinates
 import com.zero.todo.data.calendar.GoogleCalendarEvent
 import com.zero.todo.domain.model.AtlasMapProvider
 import com.zero.todo.domain.model.AtlasMapSettings
 import com.zero.todo.domain.model.CalendarEvent
 import com.zero.todo.domain.model.CalendarEventColor
 import com.zero.todo.domain.model.CalendarEventDraft
+import com.zero.todo.feature.execute.AtlasMainlandBoundary
 import com.zero.todo.feature.execute.AtlasMapSettingsSheet
+import com.zero.todo.feature.execute.isAtlasAmapSupported
 import com.zero.todo.feature.execute.launchMapNavigation
 import com.zero.todo.feature.execute.navigationIntents
 import com.zero.todo.feature.execute.rememberMainlandBoundary
 import com.zero.todo.feature.folder.PlaceMapPickerDialog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -249,6 +268,194 @@ internal fun CalendarEventEditorDialog(
     var saving by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    var currentPoint by remember(target) { mutableStateOf<LatLng?>(null) }
+    var locationSuggestions by remember(target) { mutableStateOf<List<PlaceSuggestion>>(emptyList()) }
+    var isSearchingLocation by remember(target) { mutableStateOf(false) }
+    var isResolvingSuggestion by remember(target) { mutableStateOf(false) }
+    var locationSearchEmpty by remember(target) { mutableStateOf(false) }
+    var googlePlacesNotEnabled by remember(target) { mutableStateOf(false) }
+    var suppressNextAutocomplete by remember(target) { mutableStateOf(true) }
+    var autocompleteSessionToken by remember(target) { mutableStateOf(UUID.randomUUID().toString()) }
+
+    val amapKey = mapSettings.effectiveAmapKey(BuildConfig.AMAP_API_KEY)
+        .takeIf { mapSettings.amapPrivacyAccepted && isAtlasAmapSupported() }
+
+    fun amapSearcher(region: AtlasMainlandBoundary): AmapPlaceSearch? =
+        amapKey?.let { AmapPlaceSearch(context, it, region) }
+
+    suspend fun locateUserPoint(): LatLng? =
+        currentPoint ?: withTimeoutOrNull(1_800L) {
+            PlaceSearchEngine.fetchCurrentLocation(context)?.let { (lat, lng) ->
+                LatLng(lat, lng).also { currentPoint = it }
+            }
+        }
+
+    LaunchedEffect(target, isReadOnly) {
+        if (!isReadOnly && currentPoint == null) {
+            withTimeoutOrNull(2_500L) {
+                PlaceSearchEngine.fetchCurrentLocation(context)?.let { (lat, lng) ->
+                    currentPoint = LatLng(lat, lng)
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(location, isReadOnly, suppressNextAutocomplete) {
+        if (isReadOnly || suppressNextAutocomplete) return@LaunchedEffect
+        val trimmed = location.trim()
+        if (trimmed.length < 2) {
+            locationSuggestions = emptyList()
+            locationSearchEmpty = false
+            return@LaunchedEffect
+        }
+        delay(300L)
+        isSearchingLocation = true
+        locationSearchEmpty = false
+        try {
+            val user = locateUserPoint()
+            val region = boundary ?: AtlasMainlandBoundary.load(context)
+            val direct = PlaceSearchEngine.parseCoordinateOrMapUrl(trimmed)?.let { (lat, lng) -> LatLng(lat, lng) }
+            val useAmap = mapSettings.prefersAmap(
+                (user != null && region.contains(user)) || (direct != null && region.contains(direct))
+            )
+            val amapEngine = if (useAmap) amapSearcher(region) else null
+            if (amapEngine != null) {
+                val results = amapEngine.search(trimmed, user).take(6)
+                locationSuggestions = results.map { res ->
+                    PlaceSuggestion(
+                        label = res.label,
+                        address = res.address,
+                        latitude = res.latitude,
+                        longitude = res.longitude,
+                        distanceMeters = res.distanceMeters
+                    )
+                }
+                googlePlacesNotEnabled = false
+            } else {
+                val lookup = PlaceSearchEngine.suggestPlaces(
+                    context = context,
+                    query = trimmed,
+                    biasLat = user?.latitude,
+                    biasLng = user?.longitude,
+                    sessionToken = autocompleteSessionToken
+                )
+                locationSuggestions = lookup.suggestions
+                googlePlacesNotEnabled = lookup.googlePlacesNotEnabled
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Keep typing fluid on transient lookup failure
+        } catch (_: LinkageError) {
+            // Ignore optional map SDK linkage errors
+        } finally {
+            isSearchingLocation = false
+        }
+    }
+
+    fun triggerExplicitLocationSearch() {
+        val trimmed = location.trim()
+        if (isReadOnly || trimmed.isEmpty() || isSearchingLocation) return
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        suppressNextAutocomplete = true
+        isSearchingLocation = true
+        locationSearchEmpty = false
+        scope.launch {
+            try {
+                val user = locateUserPoint()
+                val region = boundary ?: AtlasMainlandBoundary.load(context)
+                val direct = PlaceSearchEngine.parseCoordinateOrMapUrl(trimmed)?.let { (lat, lng) -> LatLng(lat, lng) }
+                val useAmap = mapSettings.prefersAmap(
+                    (user != null && region.contains(user)) || (direct != null && region.contains(direct))
+                )
+                val amapEngine = if (useAmap) amapSearcher(region) else null
+                if (amapEngine != null) {
+                    val results = amapEngine.search(trimmed, user).take(8)
+                    locationSuggestions = results.map { res ->
+                        PlaceSuggestion(
+                            label = res.label,
+                            address = res.address,
+                            latitude = res.latitude,
+                            longitude = res.longitude,
+                            distanceMeters = res.distanceMeters
+                        )
+                    }
+                    googlePlacesNotEnabled = false
+                } else {
+                    val response = PlaceSearchEngine.searchPlacesWithStatus(
+                        context = context,
+                        query = trimmed,
+                        biasLat = user?.latitude,
+                        biasLng = user?.longitude
+                    )
+                    locationSuggestions = response.results.take(8).map { res ->
+                        PlaceSuggestion(
+                            label = res.label,
+                            address = res.address,
+                            latitude = res.latitude,
+                            longitude = res.longitude,
+                            distanceMeters = res.distanceMeters
+                        )
+                    }
+                    googlePlacesNotEnabled = response.googlePlacesNotEnabled
+                }
+                locationSearchEmpty = locationSuggestions.isEmpty()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                locationSuggestions = emptyList()
+                locationSearchEmpty = true
+            } catch (_: LinkageError) {
+                locationSuggestions = emptyList()
+                locationSearchEmpty = true
+            } finally {
+                isSearchingLocation = false
+            }
+        }
+    }
+
+    fun selectLocationSuggestion(suggestion: PlaceSuggestion) {
+        if (isResolvingSuggestion) return
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        suppressNextAutocomplete = true
+        locationSuggestions = emptyList()
+        locationSearchEmpty = false
+        isResolvingSuggestion = true
+        scope.launch {
+            try {
+                val user = currentPoint
+                val resolved = PlaceSearchEngine.resolveSuggestion(
+                    context = context,
+                    suggestion = suggestion,
+                    biasLat = user?.latitude,
+                    biasLng = user?.longitude,
+                    sessionToken = autocompleteSessionToken
+                )
+                autocompleteSessionToken = UUID.randomUUID().toString()
+                if (resolved != null) {
+                    suppressNextAutocomplete = true
+                    location = PlaceSearchEngine.formatPlaceForEventLocation(resolved.label, resolved.address)
+                    locationLat = resolved.latitude
+                    locationLng = resolved.longitude
+                } else {
+                    suppressNextAutocomplete = true
+                    location = PlaceSearchEngine.formatPlaceForEventLocation(suggestion.label, suggestion.address)
+                    locationLat = suggestion.latitude
+                    locationLng = suggestion.longitude
+                }
+                haptics.confirm()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } finally {
+                isResolvingSuggestion = false
+            }
+        }
+    }
+
     val timeFormatter = remember(locale) { DateTimeFormatter.ofPattern("HH:mm", locale) }
     val saveErrorText = stringResource(R.string.cal_event_save_error)
     val deleteErrorText = stringResource(R.string.cal_event_delete_error)
@@ -324,17 +531,49 @@ internal fun CalendarEventEditorDialog(
             settings = mapSettings,
             darkTheme = colors.isDark,
             boundary = boundary,
-            initialPoint = existingPoint,
-            userPoint = null,
+            initialPoint = existingPoint ?: currentPoint,
+            userPoint = currentPoint,
             onSetUp = { providerToConfigure = it },
             initialRadius = 150,
             onSelect = { point, _ ->
+                val coordLabel = formatPlaceCoordinates(point)
+                val shouldPopulateName = location.isBlank() ||
+                    PlaceSearchEngine.parseCoordinateOrMapUrl(location) != null
                 locationLat = point.latitude
                 locationLng = point.longitude
-                if (location.isBlank()) {
-                    location = String.format(Locale.US, "%.5f, %.5f", point.latitude, point.longitude)
+                suppressNextAutocomplete = true
+                locationSuggestions = emptyList()
+                locationSearchEmpty = false
+                if (shouldPopulateName) {
+                    location = coordLabel
                 }
                 showMapPicker = false
+                if (shouldPopulateName) {
+                    scope.launch {
+                        val resolved = runCatching {
+                            val region = boundary ?: AtlasMainlandBoundary.load(context)
+                            val useAmap = mapSettings.prefersAmap(
+                                region.contains(point) || currentPoint?.let(region::contains) == true
+                            )
+                            val amapEngine = if (useAmap) amapSearcher(region) else null
+                            amapEngine?.reverse(point) ?: PlaceSearchEngine.reverseGeocode(
+                                context,
+                                point.latitude,
+                                point.longitude
+                            )
+                        }.getOrNull()
+                        if (resolved != null && location == coordLabel) {
+                            val formatted = PlaceSearchEngine.formatPlaceForEventLocation(
+                                resolved.first,
+                                resolved.second
+                            )
+                            if (formatted.isNotBlank()) {
+                                suppressNextAutocomplete = true
+                                location = formatted
+                            }
+                        }
+                    }
+                }
             },
             onDismiss = { showMapPicker = false }
         )
@@ -576,21 +815,33 @@ internal fun CalendarEventEditorDialog(
                     )
                 }
 
-                // Location + Map / Directions
+                // Location + Live Autocomplete + Search + Map / Directions
                 EditorSectionCard {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(Icons.Rounded.Place, null, tint = colors.textSecondary, modifier = Modifier.size(18.dp))
                             BasicTextField(
                                 value = location,
-                                onValueChange = { if (!isReadOnly) location = it },
+                                onValueChange = { next ->
+                                    if (!isReadOnly) {
+                                        suppressNextAutocomplete = false
+                                        location = next
+                                        locationLat = null
+                                        locationLng = null
+                                        locationSearchEmpty = false
+                                    }
+                                },
                                 readOnly = isReadOnly,
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(onSearch = { triggerExplicitLocationSearch() }),
                                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
                                 cursorBrush = SolidColor(colors.accent),
                                 modifier = Modifier.weight(1f),
@@ -599,15 +850,144 @@ internal fun CalendarEventEditorDialog(
                                         Text(
                                             text = stringResource(R.string.cal_event_location_placeholder),
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = colors.textMuted
+                                            color = colors.textMuted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                     inner()
                                 }
                             )
+                            if (!isReadOnly && location.isNotEmpty()) {
+                                IconButton(
+                                    onClick = {
+                                        suppressNextAutocomplete = true
+                                        location = ""
+                                        locationLat = null
+                                        locationLng = null
+                                        locationSuggestions = emptyList()
+                                        locationSearchEmpty = false
+                                    },
+                                    modifier = Modifier.size(44.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = stringResource(R.string.cal_event_location_clear),
+                                        tint = colors.textMuted,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            if (!isReadOnly) {
+                                val canSearch = location.isNotBlank() && !isSearchingLocation && !isResolvingSuggestion
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(ZeroSmallShape)
+                                        .background(if (location.isNotBlank()) colors.accent else colors.background)
+                                        .hairlineBorder(
+                                            shape = ZeroSmallShape,
+                                            color = if (location.isNotBlank()) colors.accent else colors.hairlineBorder
+                                        )
+                                        .clickable(enabled = canSearch) { triggerExplicitLocationSearch() },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (isSearchingLocation || isResolvingSuggestion) {
+                                        CircularProgressIndicator(
+                                            strokeWidth = 2.dp,
+                                            color = if (location.isNotBlank()) colors.onAccent else colors.accent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Search,
+                                            contentDescription = stringResource(R.string.place_search_btn),
+                                            tint = if (location.isNotBlank()) colors.onAccent else colors.textMuted,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
+
+                        if (!isReadOnly && locationSuggestions.isNotEmpty()) {
+                            Text(
+                                text = stringResource(R.string.cal_event_location_results_hint),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textMuted
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                locationSuggestions.take(6).forEach { suggestion ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .clip(ZeroSmallShape)
+                                            .background(colors.background)
+                                            .hairlineBorder(shape = ZeroSmallShape)
+                                            .clickable(enabled = !isResolvingSuggestion) {
+                                                selectLocationSuggestion(suggestion)
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.LocationOn,
+                                            contentDescription = null,
+                                            tint = colors.accent,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = suggestion.label,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = colors.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (suggestion.address.isNotBlank() &&
+                                                !suggestion.address.equals(suggestion.label, ignoreCase = true)
+                                            ) {
+                                                Text(
+                                                    text = suggestion.address,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = colors.textMuted,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        suggestion.distanceMeters?.let { dist ->
+                                            Text(
+                                                text = stringResource(R.string.place_distance_away, dist),
+                                                style = tabular.dateCompact,
+                                                color = colors.accent
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (!isReadOnly && locationSearchEmpty) {
+                            Text(
+                                text = stringResource(R.string.place_search_empty),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textMuted
+                            )
+                        }
+
+                        if (!isReadOnly && googlePlacesNotEnabled) {
+                            Text(
+                                text = stringResource(R.string.place_google_api_fallback_hint),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textSecondary
+                            )
+                        }
+
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (!isReadOnly && selectedSystemCalendarId == null) {
+                            if (!isReadOnly) {
                                 ZeroActionPill(
                                     label = stringResource(R.string.cal_event_pick_map),
                                     onClick = { showMapPicker = true },

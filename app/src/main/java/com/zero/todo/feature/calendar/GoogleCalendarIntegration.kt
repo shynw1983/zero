@@ -13,6 +13,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -78,6 +80,7 @@ internal data class GoogleCalendarConnection(
     val canWriteCalendar: Boolean,
     val writableCalendars: List<DeviceCalendarInfo>,
     val onConnect: () -> Unit,
+    val onOpenSettings: () -> Unit,
     val onRequestWritePermission: () -> Unit,
     val onRetry: () -> Unit,
     val onSaveSystemEvent: suspend (existingEventId: Long?, calendarId: Long, draft: CalendarEventDraft) -> Result<Unit>,
@@ -151,6 +154,15 @@ internal fun rememberGoogleCalendarConnection(
         }
     }
 
+    fun openAppSettings() {
+        context.startActivity(
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", context.packageName, null)
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }
+
     return GoogleCalendarConnection(
         day = if (permissionGranted) day else GoogleCalendarDay.PermissionRequired,
         monthEventsByDate = if (permissionGranted) rangeEvents else emptyMap(),
@@ -159,16 +171,12 @@ internal fun rememberGoogleCalendarConnection(
         writableCalendars = if (permissionGranted && writeGranted) writableCalendars else emptyList(),
         onConnect = {
             if (permissionDenied) {
-                context.startActivity(
-                    Intent(
-                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.fromParts("package", context.packageName, null)
-                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
+                openAppSettings()
             } else {
                 launcher.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
             }
         },
+        onOpenSettings = ::openAppSettings,
         onRequestWritePermission = {
             launcher.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
         },
@@ -196,6 +204,7 @@ private fun Context.canReadCalendar(): Boolean =
 private fun Context.canWriteCalendar(): Boolean =
     ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_CALENDAR) == PackageManager.PERMISSION_GRANTED
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun GoogleCalendarStatus(connection: GoogleCalendarConnection) {
     val message = when (connection.day) {
@@ -238,7 +247,26 @@ internal fun GoogleCalendarStatus(connection: GoogleCalendarConnection) {
                 leadingIcon = Icons.Rounded.CalendarMonth,
                 minTouchHeight = 48.dp
             )
-            GoogleCalendarDay.Unavailable, GoogleCalendarDay.NoCalendars -> ZeroActionPill(
+            GoogleCalendarDay.NoCalendars -> FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                ZeroActionPill(
+                    label = stringResource(R.string.cal_google_retry),
+                    onClick = connection.onRetry,
+                    style = ZeroActionPillStyle.Tinted,
+                    leadingIcon = Icons.Rounded.Refresh,
+                    minTouchHeight = 48.dp
+                )
+                ZeroActionPill(
+                    label = stringResource(R.string.cal_google_open_settings),
+                    onClick = connection.onOpenSettings,
+                    style = ZeroActionPillStyle.Subtle,
+                    leadingIcon = Icons.Rounded.CalendarMonth,
+                    minTouchHeight = 48.dp
+                )
+            }
+            GoogleCalendarDay.Unavailable -> ZeroActionPill(
                 label = stringResource(R.string.cal_google_retry),
                 onClick = connection.onRetry,
                 style = ZeroActionPillStyle.Tinted,

@@ -16,7 +16,7 @@ import {settingsView,settingsTitle} from './settings-view.mjs';
 import {defaultQuickPlan} from './quick-input.mjs';
 import {sidebar,vault,detail,detailDateValue,listTasks,isTaskList,weeklyView} from './views.mjs';
 import {captureDialog,groupDialog,placeDialog,filterDialog,triageDialog,focusDialog,backupPreview,batchDialog,aiDialog,draftsDialog,onboardingDialog,eventDialog,form,submit} from './dialogs.mjs';
-import {webdavTest,webdavPush,webdavPull,aiExtract,aiBreakdown,aiTest,locate} from './integrations.mjs';
+import {webdavTest,webdavPush,webdavPull,aiExtract,aiBreakdown,aiTest,locate,searchWebPlaces} from './integrations.mjs';
 const root=document.querySelector('#root'), modal=document.querySelector('#modal'), toast=document.querySelector('#toast');
 const u={page:'now',scope:null,selected:null,search:'',skipped:[],temporary:null,day:dateKey(),sort:'manual',filters:{},batch:false,chosen:new Set(),drawer:false};
 let cancelConfirmation;
@@ -519,6 +519,45 @@ function setDeleted(db,id,deleted) {
     while(p?.parentTaskId) {p=db.tasks.find(t=>t.id===p.parentTaskId);if(p) p.isDeleted=false;}
   }
 }
+let placeSuggestTimer=null,placeSuggestAbort=null;
+function syncEventDirectionsLink(form) {
+  const link=form?.querySelector('[data-event-directions]');
+  if(!link) return;
+  const loc=(form.elements.location?.value??'').trim();
+  const lat=form.elements.locationLatitude?.value, lng=form.elements.locationLongitude?.value;
+  const hasCoords=lat!=='' && lng!=='' && Number.isFinite(Number(lat)) && Number.isFinite(Number(lng));
+  const query=hasCoords ? `${Number(lat)},${Number(lng)}` : loc;
+  link.hidden=!loc && !hasCoords;
+  link.href=query ? `https://maps.google.com/?q=${encodeURIComponent(query)}` : '#';
+}
+function renderPlaceSuggestions(box, items, showEmpty) {
+  if(!box) return;
+  if(!items.length) {
+    if(showEmpty) { box.innerHTML=`<p class="place-suggest-empty">${esc(tr('place_search_empty'))}</p>`; box.hidden=false; }
+    else { box.replaceChildren(); box.hidden=true; }
+    return;
+  }
+  box.innerHTML=items.map(item=>`<button type="button" class="place-suggest-item" data-action="pickplace" data-label="${esc(item.label)}" data-address="${esc(item.address)}" data-lat="${item.latitude}" data-lng="${item.longitude}"><strong>${esc(item.label)}</strong>${item.address && item.address!==item.label ? `<small>${esc(item.address)}</small>` : ''}</button>`).join('');
+  box.hidden=false;
+}
+function schedulePlaceSuggest(f, query, explicit=false) {
+  clearTimeout(placeSuggestTimer);
+  placeSuggestAbort?.abort();
+  const box=f?.querySelector('[data-place-suggest]');
+  const q=(query??'').trim();
+  if(!box || q.length < (explicit ? 1 : 2)) { renderPlaceSuggestions(box, [], false); return; }
+  const run=async()=>{
+    const ac=new AbortController();
+    placeSuggestAbort=ac;
+    try {
+      const items=await searchWebPlaces(q, {locale:lang, limit:6, signal:ac.signal});
+      if(ac.signal.aborted || !document.body.contains(box)) return;
+      renderPlaceSuggestions(box, items, explicit);
+    } catch {}
+  };
+  if(explicit) run();
+  else placeSuggestTimer=setTimeout(run, 320);
+}
 async function action(key,id,el) {
   const db=state.backup;
   switch(key) {
@@ -781,6 +820,27 @@ async function action(key,id,el) {
         await change(s=>{const row=s.backup.calendarEvents.find(r=>r.id===id);if(row){row.isDeleted=true;row.updatedAt=Date.now();}},
           {undoKey:'cal_event_undo_deleted',undoName:ev.title||tr('cal_google_untitled')});
       });break;}
+    case 'placesearch':{
+      const f=el?.closest('form');
+      const q=f?.elements.location?.value ?? f?.elements.placeSearch?.value ?? '';
+      schedulePlaceSuggest(f, q, true);
+      break;}
+    case 'pickplace':{
+      const f=el?.closest('form');if(!f)break;
+      const label=el.dataset.label??'', address=el.dataset.address??'', lat=el.dataset.lat??'', lng=el.dataset.lng??'';
+      if(f.dataset.form==='event'){
+        const formatted=!address || address===label ? label : (address.toLowerCase().includes(label.toLowerCase()) ? address : `${label}, ${address}`);
+        f.elements.location.value=formatted;
+        f.elements.locationLatitude.value=lat;
+        f.elements.locationLongitude.value=lng;
+        syncEventDirectionsLink(f);
+      } else if(f.dataset.form==='place'){
+        if(!f.elements.label.value.trim()) f.elements.label.value=label;
+        f.elements.latitude.value=lat;
+        f.elements.longitude.value=lng;
+      }
+      renderPlaceSuggestions(f.querySelector('[data-place-suggest]'), [], false);
+      break;}
     case 'batch':closeModal();u.batch=!u.batch;u.chosen.clear();render();break;
     case 'choose':if(u.chosen.has(id))u.chosen.delete(id);else u.chosen.add(id);render();break;
     case 'chooseall':u.chosen=new Set(listTasks(db,u,state.prefs.hideCompletedTasks).map(t=>t.id));render();break;
@@ -1013,9 +1073,13 @@ async function submitForm(f,op) {
         endMillis=Math.max(startMillis,+new Date(eDate+'T'+(data.endTime||'10:00')));
       }
       const reminder=data.reminder==='none'?null:Number(data.reminder);
+      const latRaw=data.locationLatitude, lngRaw=data.locationLongitude;
+      const latNum=latRaw!=='' && latRaw!=null && Number.isFinite(Number(latRaw)) ? Number(latRaw) : null;
+      const lngNum=lngRaw!=='' && lngRaw!=null && Number.isFinite(Number(lngRaw)) ? Number(lngRaw) : null;
       await change(s=>{
         const now=Date.now(), existing=id?s.backup.calendarEvents.find(r=>r.id===id):null;
         const fields={title,startMillis,endMillis,isAllDay,location:(data.location??'').trim(),
+          locationLatitude:latNum,locationLongitude:lngNum,
           notes:(data.notes??'').trim(),url:(data.url??'').trim(),colorKey:data.colorKey||'ACCENT',
           recurrenceRule:data.recurrenceRule||null,reminderMinutesBefore:Number.isFinite(reminder)?reminder:null,
           updatedAt:now,isDeleted:false};
@@ -1232,6 +1296,17 @@ document.addEventListener('input',e=>{
   if(quick && e.target.name==='title'){u.quickText=e.target.value;quick.dataset.filled=String(!!u.quickText.trim());}
   const edit=e.target.closest('form[data-form=detail]');if(edit)edit.dataset.dirty='true';
   if(edit && e.target.name==='newCheck') edit.querySelector('[data-action=addcheck]').disabled=!e.target.value.trim();
+  const evForm=e.target.closest('form[data-form=event]');
+  if(evForm && e.target.name==='location'){
+    if(evForm.elements.locationLatitude) evForm.elements.locationLatitude.value='';
+    if(evForm.elements.locationLongitude) evForm.elements.locationLongitude.value='';
+    syncEventDirectionsLink(evForm);
+    schedulePlaceSuggest(evForm, e.target.value, false);
+  }
+  const placeForm=e.target.closest('form[data-form=place]');
+  if(placeForm && e.target.name==='placeSearch'){
+    schedulePlaceSuggest(placeForm, e.target.value, false);
+  }
   if(e.target.name==='search') {
     u.search=e.target.value;
     const caret=e.target.selectionStart;render();
@@ -1281,6 +1356,11 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Enter' && !e.isComposing && e.target.matches('form[data-form=detail] [name=newCheck]')){
     e.preventDefault();
     e.target.form.querySelector('[data-action=addcheck]').click();
+    return;
+  }
+  if(e.key==='Enter' && !e.isComposing && e.target.matches('form[data-form=place] [name=placeSearch], form[data-form=event] [name=location]')){
+    e.preventDefault();
+    e.target.form?.querySelector('[data-action=placesearch]')?.click();
     return;
   }
   if(e.key==='Escape' && !modal.open) {if(u.drawer){u.drawer=false;render();}else if(u.selected)guarded(async()=>{if(await savePendingDetail()){u.selected=null;render();}})();return;}

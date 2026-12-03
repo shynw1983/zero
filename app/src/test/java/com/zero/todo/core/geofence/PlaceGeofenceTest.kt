@@ -244,6 +244,83 @@ class PlaceGeofenceTest {
     }
 
     @Test
+    fun `google places parsers handle autocomplete, details, textSearch, error status, and event formatting`() {
+        val autocompleteJson = """
+            {
+              "suggestions": [
+                {
+                  "placePrediction": {
+                    "placeId": "ChIJN1t_tDeuEmsRUsoyG83frY4",
+                    "text": { "text": "東京駅, 東京都千代田区丸の内一丁目" },
+                    "structuredFormat": {
+                      "mainText": { "text": "東京駅" },
+                      "secondaryText": { "text": "東京都千代田区丸の内一丁目" }
+                    },
+                    "distanceMeters": 420
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+        val suggestions = GooglePlacesSearch.parseAutocompleteJson(autocompleteJson)
+        assertEquals(1, suggestions.size)
+        assertEquals("東京駅", suggestions[0].label)
+        assertEquals("東京都千代田区丸の内一丁目", suggestions[0].address)
+        assertEquals("ChIJN1t_tDeuEmsRUsoyG83frY4", suggestions[0].googlePlaceId)
+        assertEquals(420, suggestions[0].distanceMeters)
+        assertNull(suggestions[0].latitude)
+
+        val detailsJson = """
+            {
+              "id": "ChIJN1t_tDeuEmsRUsoyG83frY4",
+              "displayName": { "text": "東京駅" },
+              "formattedAddress": "日本、〒100-0005 東京都千代田区丸の内１丁目９−１",
+              "location": { "latitude": 35.681236, "longitude": 139.767125 }
+            }
+        """.trimIndent()
+        val detail = GooglePlacesSearch.parsePlaceDetailsJson(detailsJson, biasLat = 35.681236, biasLng = 139.767125)
+        assertNotNull(detail)
+        assertEquals("東京駅", detail!!.label)
+        assertEquals("日本、〒100-0005 東京都千代田区丸の内１丁目９−１", detail.address)
+        assertEquals(0, detail.distanceMeters)
+
+        val searchTextJson = """
+            {
+              "places": [
+                {
+                  "id": "abc123",
+                  "displayName": { "text": "渋谷ヒカリエ" },
+                  "formattedAddress": "日本、〒150-8510 東京都渋谷区渋谷２丁目２１−１",
+                  "location": { "latitude": 35.659028, "longitude": 139.703473 }
+                }
+              ]
+            }
+        """.trimIndent()
+        val searchHits = GooglePlacesSearch.parseSearchTextJson(searchTextJson, biasLat = null, biasLng = null, fallbackQuery = "渋谷")
+        assertEquals(1, searchHits.size)
+        assertEquals("渋谷ヒカリエ", searchHits[0].label)
+        assertEquals(35.659028, searchHits[0].latitude, 0.0001)
+
+        assertTrue(GooglePlacesSearch.isApiNotEnabledResponse(403, """{"error":{"status":"PERMISSION_DENIED"}}"""))
+        assertTrue(GooglePlacesSearch.isApiNotEnabledResponse(400, "API_KEY_SERVICE_BLOCKED"))
+        assertFalse(GooglePlacesSearch.isApiNotEnabledResponse(429, "RATE_LIMIT_EXCEEDED"))
+        assertFalse(GooglePlacesSearch.isApiNotEnabledResponse(500, "INTERNAL"))
+
+        assertEquals(
+            "東京駅, 東京都千代田区丸の内1-9-1",
+            PlaceSearchEngine.formatPlaceForEventLocation("東京駅", "東京都千代田区丸の内1-9-1")
+        )
+        assertEquals(
+            "東京駅",
+            PlaceSearchEngine.formatPlaceForEventLocation("東京駅", "東京駅")
+        )
+        assertEquals(
+            "日本、〒100-0005 東京都千代田区丸の内東京駅",
+            PlaceSearchEngine.formatPlaceForEventLocation("東京駅", "日本、〒100-0005 東京都千代田区丸の内東京駅")
+        )
+    }
+
+    @Test
     fun `geofence evaluator handles request IDs, enter-exit modes, and cooldowns`() {
         val id = "place-uuid-42"
         val reqId = GeofenceEvaluator.requestIdFor(id)

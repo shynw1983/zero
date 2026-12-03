@@ -19,6 +19,8 @@ export function groupDialog(db,key,id) {
 }
 export function placeDialog(tagId,p={}) {
   return form('place',input('tag',tagId,'hidden')+field(tr('place_label_placeholder'),input('label',p.label,'text','required'))+
+    `<div class="event-loc-row">${field(tr('place_search_btn'),input('placeSearch','','search',`placeholder="${esc(tr('place_search_placeholder'))}"`))}${btn('placesearch',tr('place_search_btn'),{art:'search',only:true})}</div>`+
+    `<div class="place-suggest" data-place-suggest="place" hidden></div>`+
     `<div class="pair">${field(tr('web_latitude'),input('latitude',p.latitude,'number','required min="-90" max="90" step="any"'))}${field(tr('web_longitude'),input('longitude',p.longitude,'number','required min="-180" max="180" step="any"'))}</div>`+
     field(tr('place_radius_label'),input('radius',p.radiusMeters??150,'number','required min="50" max="3000"'))+
     btn('locate',tr('place_use_current_btn'),{art:'pin'})+`<div class="wrap">${submit('action_save')}${p.id?btn('delplace',tr('action_delete'),{id:p.id}):''}</div>`,p.id);
@@ -118,11 +120,15 @@ export function eventDialog(ev, defaultDate, defaultHour = null) {
   const colorSwatches = Object.entries(EVENT_COLORS).map(([k, css]) =>
     `<label class="event-color-opt"><input type="radio" name="colorKey" value="${k}" ${curColor === k ? 'checked' : ''}><span style="--ev-color:${css}"></span></label>`
   ).join('');
-  const locDir = ev?.location?.trim()
-    ? `<a class="action-pill tinted" href="https://maps.google.com/?q=${encodeURIComponent(ev.location.trim())}" target="_blank" rel="noopener">${esc(tr('cal_event_directions'))}</a>` : '';
+  const hasLoc = Boolean(ev?.location?.trim());
+  const dirHref = hasLoc ? `https://maps.google.com/?q=${encodeURIComponent(ev.location.trim())}` : '#';
+  const locDir = `<a class="action-pill tinted" data-event-directions href="${dirHref}" target="_blank" rel="noopener"${hasLoc ? '' : ' hidden'}>${esc(tr('cal_event_directions'))}</a>`;
   return form('event',
+    input('locationLatitude', ev?.locationLatitude ?? '', 'hidden') +
+    input('locationLongitude', ev?.locationLongitude ?? '', 'hidden') +
     field(tr('web_title'), input('title', ev?.title ?? '', 'text', `required autofocus placeholder="${esc(tr('cal_event_title_placeholder'))}"`)) +
-    `<div class="event-loc-row">${field(tr('cal_event_location_label'), input('location', ev?.location ?? '', 'text', `placeholder="${esc(tr('cal_event_location_placeholder'))}"`))}${locDir}</div>` +
+    `<div class="event-loc-row">${field(tr('cal_event_location_label'), input('location', ev?.location ?? '', 'search', `placeholder="${esc(tr('cal_event_location_placeholder'))}" autocomplete="off"`))}${btn('placesearch', tr('place_search_btn'), {art: 'search', only: true})}${locDir}</div>` +
+    `<div class="place-suggest" data-place-suggest="event" hidden></div>` +
     `<label class="checkline"><input type="checkbox" name="allDay" ${ev?.isAllDay ? 'checked' : ''}>${esc(tr('cal_event_all_day'))}</label>` +
     `<div class="pair">${field(tr('cal_event_starts'), input('startDate', sDate, 'date', 'required'))}${field(tr('cal_event_starts'), input('startTime', sTime, 'time'))}</div>` +
     `<div class="pair">${field(tr('cal_event_ends'), input('endDate', eDate, 'date', 'required'))}${field(tr('cal_event_ends'), input('endTime', eTime, 'time'))}</div>` +

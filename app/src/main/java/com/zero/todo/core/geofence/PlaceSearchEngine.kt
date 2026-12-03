@@ -41,6 +41,25 @@ data class PlaceSearchResult(
     val distanceMeters: Int? = null
 )
 
+data class PlaceSuggestion(
+    val label: String,
+    val address: String,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val distanceMeters: Int? = null,
+    val googlePlaceId: String? = null
+)
+
+data class PlaceLookupResponse(
+    val suggestions: List<PlaceSuggestion>,
+    val googlePlacesNotEnabled: Boolean = false
+)
+
+data class PlaceSearchResponse(
+    val results: List<PlaceSearchResult>,
+    val googlePlacesNotEnabled: Boolean = false
+)
+
 object PlaceSearchEngine {
 
     private val COORD_REGEX = Regex("""(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)""")
@@ -198,14 +217,155 @@ object PlaceSearchEngine {
         }
     }
 
+    fun formatPlaceForEventLocation(label: String, address: String): String {
+        val cleanLabel = label.trim()
+        val cleanAddress = address.trim()
+        return when {
+            cleanAddress.isBlank() || cleanAddress.equals(cleanLabel, ignoreCase = true) -> cleanLabel
+            cleanLabel.isBlank() -> cleanAddress
+            cleanAddress.contains(cleanLabel, ignoreCase = true) -> cleanAddress
+            cleanLabel.contains(cleanAddress, ignoreCase = true) -> cleanLabel
+            else -> "$cleanLabel, $cleanAddress"
+        }
+    }
+
+    suspend fun suggestPlaces(
+        context: Context,
+        query: String,
+        biasLat: Double? = null,
+        biasLng: Double? = null,
+        sessionToken: String = ""
+    ): PlaceLookupResponse = withContext(Dispatchers.IO) {
+        val trimmed = query.trim()
+        if (trimmed.length < 2) return@withContext PlaceLookupResponse(emptyList())
+
+        parseCoordinateOrMapUrl(trimmed)?.let { (lat, lng) ->
+            val (label, address) = reverseGeocode(context, lat, lng)
+            val dist = if (biasLat != null && biasLng != null) {
+                haversineDistanceMeters(biasLat, biasLng, lat, lng)
+            } else {
+                null
+            }
+            return@withContext PlaceLookupResponse(
+                suggestions = listOf(
+                    PlaceSuggestion(
+                        label = label,
+                        address = address,
+                        latitude = lat,
+                        longitude = lng,
+                        distanceMeters = dist
+                    )
+                ),
+                googlePlacesNotEnabled = false
+            )
+        }
+
+        val googleOutcome = GooglePlacesSearch.autocomplete(
+            context = context,
+            query = trimmed,
+            biasLat = biasLat,
+            biasLng = biasLng,
+            sessionToken = sessionToken
+        )
+        if (googleOutcome is GooglePlacesOutcome.Success) {
+            return@withContext PlaceLookupResponse(
+                suggestions = googleOutcome.value.take(6),
+                googlePlacesNotEnabled = false
+            )
+        }
+
+        val apiNotEnabled = googleOutcome is GooglePlacesOutcome.ApiNotEnabled
+        val fallbackResults = runCatching {
+            queryNominatim(
+                query = trimmed,
+                biasLat = biasLat,
+                biasLng = biasLng,
+                deltaDeg = if (biasLat != null && biasLng != null) 0.12 else 0.08,
+                bounded = false,
+                limit = 6
+            )
+        }.getOrDefault(emptyList()).ifEmpty {
+            runCatching {
+                querySystemGeocoder(
+                    context = context,
+                    query = trimmed,
+                    biasLat = biasLat,
+                    biasLng = biasLng,
+                    deltaDeg = 0.25,
+                    maxResults = 6
+                )
+            }.getOrDefault(emptyList())
+        }
+        val suggestions = mergeAndSortByDistance(fallbackResults, biasLat, biasLng, maxResults = 6)
+            .map { result ->
+                PlaceSuggestion(
+                    label = result.label,
+                    address = result.address,
+                    latitude = result.latitude,
+                    longitude = result.longitude,
+                    distanceMeters = result.distanceMeters
+                )
+            }
+        PlaceLookupResponse(suggestions = suggestions, googlePlacesNotEnabled = apiNotEnabled)
+    }
+
+    suspend fun resolveSuggestion(
+        context: Context,
+        suggestion: PlaceSuggestion,
+        biasLat: Double? = null,
+        biasLng: Double? = null,
+        sessionToken: String = ""
+    ): PlaceSearchResult? = withContext(Dispatchers.IO) {
+        if (suggestion.latitude != null && suggestion.longitude != null) {
+            return@withContext PlaceSearchResult(
+                label = suggestion.label,
+                address = suggestion.address,
+                latitude = suggestion.latitude,
+                longitude = suggestion.longitude,
+                distanceMeters = suggestion.distanceMeters
+            )
+        }
+
+        val placeId = suggestion.googlePlaceId?.trim()?.takeIf { it.isNotEmpty() }
+        if (placeId != null) {
+            val detailsOutcome = GooglePlacesSearch.fetchPlaceDetails(
+                context = context,
+                placeId = placeId,
+                biasLat = biasLat,
+                biasLng = biasLng,
+                sessionToken = sessionToken
+            )
+            if (detailsOutcome is GooglePlacesOutcome.Success && detailsOutcome.value != null) {
+                val resolved = detailsOutcome.value
+                val finalLabel = resolved.label.ifBlank { suggestion.label }
+                val finalAddress = resolved.address.ifBlank { suggestion.address.ifBlank { finalLabel } }
+                return@withContext resolved.copy(label = finalLabel, address = finalAddress)
+            }
+        }
+
+        val fallbackQuery = listOf(suggestion.label, suggestion.address)
+            .filter { it.isNotBlank() }
+            .distinct()
+            .joinToString(" ")
+        if (fallbackQuery.isEmpty()) return@withContext null
+        searchPlaces(context, fallbackQuery, biasLat, biasLng).firstOrNull()
+    }
+
     suspend fun searchPlaces(
         context: Context,
         query: String,
         biasLat: Double? = null,
         biasLng: Double? = null
-    ): List<PlaceSearchResult> = withContext(Dispatchers.IO) {
+    ): List<PlaceSearchResult> = searchPlacesWithStatus(context, query, biasLat, biasLng).results
+
+    suspend fun searchPlacesWithStatus(
+        context: Context,
+        query: String,
+        biasLat: Double? = null,
+        biasLng: Double? = null
+    ): PlaceSearchResponse = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
-        if (trimmed.isEmpty()) return@withContext emptyList()
+        if (trimmed.isEmpty()) return@withContext PlaceSearchResponse(emptyList())
 
         // 1. Direct coordinates or Maps URL
         parseCoordinateOrMapUrl(trimmed)?.let { (lat, lng) ->
@@ -215,18 +375,31 @@ object PlaceSearchEngine {
             } else {
                 null
             }
-            return@withContext listOf(
-                PlaceSearchResult(
-                    label = label,
-                    address = address,
-                    latitude = lat,
-                    longitude = lng,
-                    distanceMeters = dist
-                )
+            return@withContext PlaceSearchResponse(
+                results = listOf(
+                    PlaceSearchResult(
+                        label = label,
+                        address = address,
+                        latitude = lat,
+                        longitude = lng,
+                        distanceMeters = dist
+                    )
+                ),
+                googlePlacesNotEnabled = false
             )
         }
 
-        // 2. Local bounded Nominatim + system Geocoder combined & sorted strictly nearest-first
+        // 2. Primary: Google Places API (New) textSearch (preserves Google relevance ranking)
+        val googleOutcome = GooglePlacesSearch.searchText(context, trimmed, biasLat, biasLng)
+        if (googleOutcome is GooglePlacesOutcome.Success) {
+            return@withContext PlaceSearchResponse(
+                results = dedupePreservingOrder(googleOutcome.value, biasLat, biasLng, maxResults = 12),
+                googlePlacesNotEnabled = false
+            )
+        }
+        val apiNotEnabled = googleOutcome is GooglePlacesOutcome.ApiNotEnabled
+
+        // 3. Fallback: Bounded Nominatim + system Geocoder combined & sorted strictly nearest-first
         val combined = mutableListOf<PlaceSearchResult>()
         if (biasLat != null && biasLng != null) {
             combined += runCatching {
@@ -251,18 +424,56 @@ object PlaceSearchEngine {
                     querySystemGeocoder(context, trimmed, biasLat, biasLng, deltaDeg = 0.35, maxResults = 10)
                 }.getOrDefault(emptyList())
             }
-            return@withContext mergeAndSortByDistance(combined, biasLat, biasLng, maxResults = 12)
+            return@withContext PlaceSearchResponse(
+                results = mergeAndSortByDistance(combined, biasLat, biasLng, maxResults = 12),
+                googlePlacesNotEnabled = apiNotEnabled
+            )
         }
 
-        // 3. No GPS fix available: unbounded Nominatim then Android system Geocoder fallback
+        // 4. No GPS fix available: unbounded Nominatim then Android system Geocoder fallback
         val nominatim = runCatching {
             queryNominatim(trimmed, null, null, deltaDeg = 0.08, bounded = false, limit = 12)
         }.getOrDefault(emptyList())
-        if (nominatim.isNotEmpty()) return@withContext nominatim
+        if (nominatim.isNotEmpty()) {
+            return@withContext PlaceSearchResponse(results = nominatim, googlePlacesNotEnabled = apiNotEnabled)
+        }
 
-        runCatching {
+        val geocoder = runCatching {
             querySystemGeocoder(context, trimmed, null, null, deltaDeg = 0.15, maxResults = 8)
         }.getOrDefault(emptyList())
+        PlaceSearchResponse(results = geocoder, googlePlacesNotEnabled = apiNotEnabled)
+    }
+
+    private fun dedupePreservingOrder(
+        results: List<PlaceSearchResult>,
+        biasLat: Double?,
+        biasLng: Double?,
+        dedupeMeters: Int = 35,
+        maxResults: Int = 12
+    ): List<PlaceSearchResult> {
+        if (results.isEmpty()) return emptyList()
+        val deduped = mutableListOf<PlaceSearchResult>()
+        for (item in results) {
+            val dist = if (biasLat != null && biasLng != null) {
+                haversineDistanceMeters(biasLat, biasLng, item.latitude, item.longitude)
+            } else {
+                item.distanceMeters
+            }
+            val candidate = item.copy(distanceMeters = dist)
+            val isDuplicate = deduped.any { existing ->
+                haversineDistanceMeters(
+                    existing.latitude,
+                    existing.longitude,
+                    candidate.latitude,
+                    candidate.longitude
+                ) <= dedupeMeters
+            }
+            if (!isDuplicate) {
+                deduped += candidate
+                if (deduped.size >= maxResults) break
+            }
+        }
+        return deduped
     }
 
     fun mergeAndSortByDistance(

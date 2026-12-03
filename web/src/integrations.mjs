@@ -222,3 +222,25 @@ export async function locate({geolocation = globalThis.navigator?.geolocation} =
     {enableHighAccuracy: true, maximumAge: 60_000, timeout: 15_000}
   ))
 }
+
+export async function searchWebPlaces(query, {locale = 'en', limit = 6, ...options} = {}) {
+  const q = cleanText(query)
+  if (!q) return []
+  const url = new URL('https://nominatim.openstreetmap.org/search')
+  url.searchParams.set('format', 'jsonv2')
+  url.searchParams.set('addressdetails', '1')
+  url.searchParams.set('limit', String(limit))
+  url.searchParams.set('accept-language', locale || 'en')
+  url.searchParams.set('q', q)
+  const raw = await request(url, {method: 'GET', headers: {Accept: 'application/json'}}, {...options, timeoutMs: options.timeoutMs ?? 8_000}, r => r.json())
+  if (!Array.isArray(raw)) return []
+  return raw.map(item => {
+    const latitude = Number(item.lat), longitude = Number(item.lon)
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null
+    const address = cleanText(item.display_name)
+    const rawName = cleanText(item.name)
+    const firstPart = address.split(',').map(s => s.trim()).find(Boolean) ?? ''
+    const label = (rawName && !/^\d[\d\-]*$/.test(rawName)) ? rawName : (firstPart || q)
+    return {label, address: address || label, latitude, longitude}
+  }).filter(Boolean)
+}

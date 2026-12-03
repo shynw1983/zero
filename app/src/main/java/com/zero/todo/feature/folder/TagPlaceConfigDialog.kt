@@ -98,12 +98,15 @@ import com.zero.todo.feature.execute.isAtlasAmapSupported
 import com.zero.todo.feature.execute.rememberMainlandBoundary
 import com.zero.todo.core.geofence.PlaceSearchEngine
 import com.zero.todo.core.geofence.PlaceSearchResult
+import com.zero.todo.core.geofence.PlaceSuggestion
 import com.zero.todo.domain.model.PlaceTriggerMode
 import com.zero.todo.domain.model.TagItem
 import com.zero.todo.domain.model.TagPlace
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.UUID
 
 private val RADIUS_PRESETS = listOf(100, 150, 300, 500, 1_000, 2_000, TagPlace.MAX_RADIUS_METERS)
 
@@ -168,9 +171,13 @@ fun TagPlaceConfigDialog(
     var customLabelDraft by remember(tag.id) { mutableStateOf("") }
     var selectedRadius by remember(tag.id) { mutableIntStateOf(150) }
     var isSearching by remember(tag.id) { mutableStateOf(false) }
+    var isResolvingPlace by remember(tag.id) { mutableStateOf(false) }
     var isFetchingCurrent by remember(tag.id) { mutableStateOf(false) }
-    var searchResults by remember(tag.id) { mutableStateOf<List<PlaceSearchResult>>(emptyList()) }
+    var searchResults by remember(tag.id) { mutableStateOf<List<PlaceSuggestion>>(emptyList()) }
     var searchAttemptedEmpty by remember(tag.id) { mutableStateOf(false) }
+    var googlePlacesNotEnabled by remember(tag.id) { mutableStateOf(false) }
+    var suppressNextAutocomplete by remember(tag.id) { mutableStateOf(false) }
+    var autocompleteSessionToken by remember(tag.id) { mutableStateOf(UUID.randomUUID().toString()) }
     var statusNotice by remember(tag.id) { mutableStateOf<String?>(null) }
     var editorTarget by remember(tag.id) { mutableStateOf<PlaceEditorTarget?>(null) }
     var currentPoint by remember { mutableStateOf<LatLng?>(null) }
@@ -274,6 +281,93 @@ fun TagPlaceConfigDialog(
         PlaceSearchEngine.fetchCurrentLocation(context)?.let { (lat, lng) -> LatLng(lat, lng) }
             ?.also { currentPoint = it }
 
+    LaunchedEffect(tag.id) {
+        if (currentPoint == null) {
+            withTimeoutOrNull(2_500L) { locateUser() }
+        }
+    }
+
+    LaunchedEffect(searchQuery, suppressNextAutocomplete) {
+        if (suppressNextAutocomplete) {
+            suppressNextAutocomplete = false
+            return@LaunchedEffect
+        }
+        val q = searchQuery.trim()
+        if (q.length < 2) {
+            searchResults = emptyList()
+            searchAttemptedEmpty = false
+            return@LaunchedEffect
+        }
+        delay(300L)
+        isSearching = true
+        searchAttemptedEmpty = false
+        statusNotice = null
+        try {
+            val user = currentPoint ?: withTimeoutOrNull(1_500L) { locateUser() }
+            val region = boundary ?: AtlasMainlandBoundary.load(context)
+            val direct = PlaceSearchEngine.parseCoordinateOrMapUrl(q)?.let { (lat, lng) -> LatLng(lat, lng) }
+            val useAmap = mapSettings.prefersAmap(
+                user?.let(region::contains) == true || direct?.let(region::contains) == true
+            )
+            when {
+                direct != null -> {
+                    val (label, address) = reverseForMap(direct, user)
+                    searchResults = PlaceSearchEngine.mergeAndSortByDistance(
+                        listOf(PlaceSearchResult(label, address, direct.latitude, direct.longitude)),
+                        user?.latitude,
+                        user?.longitude
+                    ).map { res ->
+                        PlaceSuggestion(
+                            label = res.label,
+                            address = res.address,
+                            latitude = res.latitude,
+                            longitude = res.longitude,
+                            distanceMeters = res.distanceMeters
+                        )
+                    }
+                    googlePlacesNotEnabled = false
+                }
+                useAmap -> {
+                    val engine = searcher(region)
+                    if (engine == null) {
+                        statusNotice = amapSetupMsg
+                        searchResults = emptyList()
+                    } else {
+                        searchResults = engine.search(q, user).map { res ->
+                            PlaceSuggestion(
+                                label = res.label,
+                                address = res.address,
+                                latitude = res.latitude,
+                                longitude = res.longitude,
+                                distanceMeters = res.distanceMeters
+                            )
+                        }
+                    }
+                    googlePlacesNotEnabled = false
+                }
+                else -> {
+                    val lookup = PlaceSearchEngine.suggestPlaces(
+                        context = context,
+                        query = q,
+                        biasLat = user?.latitude,
+                        biasLng = user?.longitude,
+                        sessionToken = autocompleteSessionToken
+                    )
+                    searchResults = lookup.suggestions
+                    googlePlacesNotEnabled = lookup.googlePlacesNotEnabled
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Keep typing fluid on transient lookup failure
+        } catch (_: LinkageError) {
+            // Ignore optional map SDK linkage failure
+        } finally {
+            isSearching = false
+        }
+    }
+
     fun openMapPicker() {
         if (locatingMapPicker) return
         locatingMapPicker = true
@@ -307,23 +401,58 @@ fun TagPlaceConfigDialog(
                 )
                 searchResults = when {
                     direct != null -> {
+                        googlePlacesNotEnabled = false
                         val (label, address) = reverseForMap(direct, user)
                         PlaceSearchEngine.mergeAndSortByDistance(
                             listOf(PlaceSearchResult(label, address, direct.latitude, direct.longitude)),
                             user?.latitude,
                             user?.longitude
-                        )
+                        ).map { res ->
+                            PlaceSuggestion(
+                                label = res.label,
+                                address = res.address,
+                                latitude = res.latitude,
+                                longitude = res.longitude,
+                                distanceMeters = res.distanceMeters
+                            )
+                        }
                     }
                     useAmap -> {
+                        googlePlacesNotEnabled = false
                         val engine = searcher(region)
                         if (engine == null) {
                             statusNotice = amapSetupMsg
                             emptyList()
                         } else {
-                            engine.search(q, user)
+                            engine.search(q, user).map { res ->
+                                PlaceSuggestion(
+                                    label = res.label,
+                                    address = res.address,
+                                    latitude = res.latitude,
+                                    longitude = res.longitude,
+                                    distanceMeters = res.distanceMeters
+                                )
+                            }
                         }
                     }
-                    else -> PlaceSearchEngine.searchPlaces(context, q, user?.latitude, user?.longitude)
+                    else -> {
+                        val response = PlaceSearchEngine.searchPlacesWithStatus(
+                            context,
+                            q,
+                            user?.latitude,
+                            user?.longitude
+                        )
+                        googlePlacesNotEnabled = response.googlePlacesNotEnabled
+                        response.results.map { res ->
+                            PlaceSuggestion(
+                                label = res.label,
+                                address = res.address,
+                                latitude = res.latitude,
+                                longitude = res.longitude,
+                                distanceMeters = res.distanceMeters
+                            )
+                        }
+                    }
                 }
                 searchAttemptedEmpty = searchResults.isEmpty() && statusNotice == null
             } catch (cancelled: CancellationException) {
@@ -336,6 +465,53 @@ fun TagPlaceConfigDialog(
                 searchResults = emptyList()
             } finally {
                 isSearching = false
+            }
+        }
+    }
+
+    fun selectPlaceSuggestion(result: PlaceSuggestion) {
+        if (isResolvingPlace) return
+        isResolvingPlace = true
+        scope.launch {
+            try {
+                val resolved = PlaceSearchEngine.resolveSuggestion(
+                    context = context,
+                    suggestion = result,
+                    biasLat = currentPoint?.latitude,
+                    biasLng = currentPoint?.longitude,
+                    sessionToken = autocompleteSessionToken
+                )
+                autocompleteSessionToken = UUID.randomUUID().toString()
+                if (resolved == null) {
+                    statusNotice = amapFailedMsg
+                    return@launch
+                }
+                val alias = customLabelDraft.trim()
+                if (alias.isNotEmpty()) {
+                    onAddPlace(
+                        tag.id,
+                        alias,
+                        resolved.address,
+                        resolved.latitude,
+                        resolved.longitude,
+                        selectedRadius
+                    )
+                    customLabelDraft = ""
+                    haptics.confirm()
+                } else {
+                    editorTarget = PlaceEditorTarget.PendingNew(
+                        defaultLabel = resolved.label,
+                        address = resolved.address,
+                        latitude = resolved.latitude,
+                        longitude = resolved.longitude,
+                        radiusMeters = selectedRadius
+                    )
+                    haptics.reorderTick()
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } finally {
+                isResolvingPlace = false
             }
         }
     }
@@ -770,54 +946,78 @@ fun TagPlaceConfigDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
+                            Row(
                                 modifier = Modifier
                                     .weight(1f)
+                                    .heightIn(min = 44.dp)
                                     .clip(ZeroSmallShape)
                                     .background(colors.background)
                                     .hairlineBorder(shape = ZeroSmallShape)
-                                    .padding(horizontal = 10.dp, vertical = 10.dp)
+                                    .padding(start = 10.dp, end = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                if (searchQuery.isEmpty()) {
-                                    Text(
-                                        text = stringResource(R.string.place_search_placeholder),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colors.textMuted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                Box(modifier = Modifier.weight(1f).padding(vertical = 10.dp)) {
+                                    if (searchQuery.isEmpty()) {
+                                        Text(
+                                            text = stringResource(R.string.place_search_placeholder),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.textMuted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = searchQuery,
+                                        onValueChange = {
+                                            suppressNextAutocomplete = false
+                                            searchQuery = it
+                                        },
+                                        singleLine = true,
+                                        textStyle = MaterialTheme.typography.bodySmall.copy(color = colors.textPrimary),
+                                        cursorBrush = SolidColor(colors.accent),
+                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                        keyboardActions = KeyboardActions(onSearch = { performSearch() }),
+                                        modifier = Modifier.fillMaxWidth()
                                     )
                                 }
-                                BasicTextField(
-                                    value = searchQuery,
-                                    onValueChange = { searchQuery = it },
-                                    singleLine = true,
-                                    textStyle = MaterialTheme.typography.bodySmall.copy(color = colors.textPrimary),
-                                    cursorBrush = SolidColor(colors.accent),
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                    keyboardActions = KeyboardActions(onSearch = { performSearch() }),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(
+                                        onClick = {
+                                            suppressNextAutocomplete = true
+                                            searchQuery = ""
+                                            searchResults = emptyList()
+                                            searchAttemptedEmpty = false
+                                        },
+                                        modifier = Modifier.size(44.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = stringResource(R.string.cal_event_location_clear),
+                                            tint = colors.textMuted,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
                             }
 
                             Box(
                                 modifier = Modifier
-                                    .heightIn(min = 38.dp)
+                                    .size(44.dp)
                                     .clip(ZeroSmallShape)
                                     .background(if (searchQuery.isNotBlank()) colors.accent else colors.background)
                                     .hairlineBorder(
                                         shape = ZeroSmallShape,
                                         color = if (searchQuery.isNotBlank()) colors.accent else colors.hairlineBorder
                                     )
-                                    .clickable(enabled = searchQuery.isNotBlank() && !isSearching) {
+                                    .clickable(enabled = searchQuery.isNotBlank() && !isSearching && !isResolvingPlace) {
                                         performSearch()
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    },
                                 contentAlignment = Alignment.Center
                             ) {
-                                if (isSearching) {
+                                if (isSearching || isResolvingPlace) {
                                     CircularProgressIndicator(
                                         strokeWidth = 2.dp,
-                                        color = colors.onAccent,
+                                        color = if (searchQuery.isNotBlank()) colors.onAccent else colors.accent,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 } else {
@@ -829,6 +1029,14 @@ fun TagPlaceConfigDialog(
                                     )
                                 }
                             }
+                        }
+
+                        if (googlePlacesNotEnabled) {
+                            Text(
+                                text = stringResource(R.string.place_google_api_fallback_hint),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textSecondary
+                            )
                         }
 
                         statusNotice?.let { notice ->
@@ -863,32 +1071,12 @@ fun TagPlaceConfigDialog(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
                                             .clip(ZeroSmallShape)
                                             .background(colors.background)
                                             .hairlineBorder(shape = ZeroSmallShape)
-                                            .clickable {
-                                                val alias = customLabelDraft.trim()
-                                                if (alias.isNotEmpty()) {
-                                                    onAddPlace(
-                                                        tag.id,
-                                                        alias,
-                                                        result.address,
-                                                        result.latitude,
-                                                        result.longitude,
-                                                        selectedRadius
-                                                    )
-                                                    customLabelDraft = ""
-                                                    haptics.confirm()
-                                                } else {
-                                                    editorTarget = PlaceEditorTarget.PendingNew(
-                                                        defaultLabel = result.label,
-                                                        address = result.address,
-                                                        latitude = result.latitude,
-                                                        longitude = result.longitude,
-                                                        radiusMeters = selectedRadius
-                                                    )
-                                                    haptics.reorderTick()
-                                                }
+                                            .clickable(enabled = !isResolvingPlace) {
+                                                selectPlaceSuggestion(result)
                                             }
                                             .padding(horizontal = 10.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -945,7 +1133,9 @@ fun TagPlaceConfigDialog(
             is PlaceEditorTarget.PendingNew -> target.radiusMeters
             null -> selectedRadius
         }
-        val existing = editingPoint ?: searchResults.firstOrNull()?.let { LatLng(it.latitude, it.longitude) }
+        val existing = editingPoint
+            ?: searchResults.firstOrNull { it.latitude != null && it.longitude != null }
+                ?.let { LatLng(it.latitude!!, it.longitude!!) }
             ?: currentPoint ?: tag.places.firstOrNull()?.let { LatLng(it.latitude, it.longitude) }
         PlaceMapPickerDialog(
             settings = mapSettings,

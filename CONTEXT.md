@@ -35,10 +35,10 @@
   * `data/ai/`（AI 提供方调用）、`data/preferences/`（设置存储）
 * **核心 UI / 页面**：
   * 执行页：`feature/execute/ExecuteHostScreen.kt`（主题切换宿主）、`MonolithThemeView.kt`、`RunwayThemeView.kt`、`AtlasThemeView.kt`（3D 地图主题，含 GroundOverlay 高斯渐变光晕 + 60fps `AtlasSpatialMotionOverlay`）、`AtlasMapStyles.kt`、`AtlasQuestBuilder.kt`
-  * 整理库：`feature/tasklist/`（`TaskListPane`、`QuickInputCapsule`、`AntiMisclickTaskCard`、`UndoCapsule`）、`feature/folder/`（`FolderTreePanel`、`TagPlaceConfigDialog` 地点标签配置）、`feature/taskdetail/TaskDetailPane.kt`、`feature/calendar/`、`feature/matrix/`、`feature/trash/`
+  * 整理库：`feature/tasklist/`（`TaskListPane`、`QuickInputCapsule`、`AntiMisclickTaskCard`、`UndoCapsule`）、`feature/folder/`（`FolderTreePanel`、`TagPlaceConfigDialog` 地点标签配置与 Google Places 实时联想）、`feature/taskdetail/TaskDetailPane.kt`、`feature/calendar/`（`CalendarPane`、`CalendarEventEditorDialog` 含 Google Places 自动补全、`GoogleCalendarIntegration`）、`feature/matrix/`、`feature/trash/`
   * 其他：`feature/triage/TriageDeckOverlay.kt`（30s 清仓）、`feature/ai/AiAssistantDialogs.kt`（AI 智能提取/拆解）、`feature/focus/`、`feature/settings/SettingsOverlay.kt`、`widget/`（桌面小组件）
   * 设计系统：`core/designsystem/`（`ZeroColors.kt` 等）
-  * 地理围栏：`core/geofence/GeofenceSyncController.kt`（`GeofenceEvaluator` + `AndroidGeofenceSyncController`）、`core/geofence/ZeroGeofenceReceiver.kt`
+  * 地理围栏与地点搜索：`core/geofence/GeofenceSyncController.kt`、`core/geofence/GooglePlacesSearch.kt`、`core/geofence/PlaceSearchEngine.kt`、`core/geofence/AmapPlaceSearch.kt`、`core/geofence/ZeroGeofenceReceiver.kt`
   * 本地 NLP 快速输入解析：`core/nlp/`；日期/重复格式化：`core/common/`
 * **配置文件**：
   * `app/build.gradle.kts`（版本号、签名和地图 SDK。Google `MAPS_API_KEY`、可选高德 `AMAP_API_KEY` 由本地配置或环境变量提供）
@@ -47,6 +47,10 @@
 * **测试**：`app/src/test/java/com/zero/todo/`（含 `LocalizationCompletenessTest`、`MainViewModelStateTest`、`core/geofence/PlaceGeofenceTest.kt`）
 
 ## 3. 已完成功能（默认不要改动）
+* [x] **`feat/ui-redesign-base`（Google Places API 搜索与边输边联想 + 系统日历权限恢复引导，Preview 13）**：
+  * **Google Places API (New) 默认搜址 + 无缝兜底**：新增 `GooglePlacesSearch.kt` 读取清单 `com.google.android.geo.API_KEY` 与应用 SHA-1 证书签名头调用 `places:autocomplete` / `places:searchText` / `places/{id}`（保留高德大陆自动切换）；若密钥尚未开启 Places API (New) 返回 403，则自动降级到设备 `Geocoder` + Nominatim 并给出温和单行提示，日后在 Google Cloud 控制台开启后无需重编 APK 即可生效。
+  * **预定与任务地点输入边输边联想**：`CalendarEventEditorDialog` 新增 300ms 防抖输入联想列表、清除与搜索按钮、点选回填名称与 WGS84 坐标以及地图选点反地理编码；`TagPlaceConfigDialog` 同步接入实时联想与 Google Places 文本搜索；Web/iOS PWA 同步支持日程与地点搜索建议。
+  * **系统日历读取权限恢复入口**：针对 Android 15 / ColorOS「仅允许创建日程」导致 `NoCalendars` 的情形，`GoogleCalendarStatus` 说明需开启完整「允许」并提供直达系统应用设置的按钮。
 * [x] **`feat/ui-redesign-base`（日历周起始日设定 + 完整日程增删改与系统日历读写，双端 + Room v10 / 备份 v8 / Supabase SQL）**：
   * **每周起始日设置（周日 / 周一 / 周六）**：`CalendarWeekStart` 持久化至本地偏好，设置 → 外观与语言新增 3 选 1 切换器；同步作用于 Android 日历月/周视图、`ZeroMiniCalendar`、桌面周/月组件及 Web/iOS 月/周视图与周回顾。
   * **ZERO 内置跨端日程（独立于任务并存）**：新增 Room 10 `calendar_events` 表（`MIGRATION_9_10` + `10.json`）、备份 v8、`.ics` 导出（含 `LOCATION`、`DESCRIPTION`、`URL`、`RRULE`、`VALARM`）、本地闹钟/前台提醒（`ACTION_EVENT_REMINDER`），以及云同步迁移 `supabase/migrations/20261204000100_calendar_events_sync.sql`。

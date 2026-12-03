@@ -172,7 +172,7 @@
     <string name="cal_google_permission_denied">在 Android 设置中为 ZERO 开启日历权限，即可在这里查看日程。</string>
     <string name="cal_google_open_settings">打开设置</string>
     <string name="cal_google_loading">正在读取 Google 日历日程…</string>
-    <string name="cal_google_no_calendars">未找到已同步的 Google 日历。请在 Android 设置中开启 Google 账号的日历同步，并在日历应用中将所需日历设为可见。</string>
+    <string name="cal_google_no_calendars">未找到已同步的 Google 日历。请确认已将 ZERO 的日历权限设为完全「允许」（而非仅允许创建日程），并在系统设置中开启 Google 账号的日历同步。</string>
     <string name="cal_google_unavailable">无法读取日程。</string>
     <string name="cal_google_retry">重新读取日历</string>
     <string name="cal_google_untitled">无标题日程</string>
@@ -1056,4 +1056,7 @@
     <string name="cal_event_marker">日程</string>
     <string name="cal_recur_yearly">每年</string>
     <string name="cal_event_reminder_channel_title">日程提醒</string>
+    <string name="place_google_api_fallback_hint">当前密钥尚未启用 Google Places API (New)，已自动切换为标准地图搜索。</string>
+    <string name="cal_event_location_results_hint">点击地点即可填入：</string>
+    <string name="cal_event_location_clear">清除地点</string>
 </resources>
