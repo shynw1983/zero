@@ -343,6 +343,10 @@ export function vault(state,u) {
 }
 export {titleOf};
 
+export function reminderStamp(millis) {
+  return millis==null ? '' : fmtDate(millis,{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+}
+
 export function detailDateValue(date, time, isPlan) {
   if(!date) return tr(isPlan?'plan_unset':'detail_no_due_date');
   return [fmtDate(date+'T12:00',{month:'numeric',day:'numeric',weekday:'short'}),time].filter(Boolean).join(' ');
@@ -373,7 +377,12 @@ export function detail(db,t,u,hideCompleted = true) {
   const folder=db.folders.find(f=>f.id===t.folderId),parent=db.tasks.find(r=>r.id===t.parentTaskId);
   const selectFolder=formLabel(tr('web_folder'),select('folderId',[['',tr('nav_inbox')],...pathsFor(db.folders)],t.folderId));
   const dateButton=(kind,label,value)=>`<button type="button" class="summaryfield" data-edit-date="${kind}" aria-expanded="false"><span>${esc(label)}</span><small>${esc(value)}</small></button>`;
-  const reminder=formLabel(tr('detail_reminder'),select('reminder',[['keep',tr('web_keep_reminder')],['off',tr('reminder_off')],['0',tr('reminder_on_time')],['15',tr('reminder_15m_before')],['60',tr('reminder_1h_before')]],'keep'));
+  const reminderChoices = [['keep',tr('web_keep_reminder')],['off',tr('reminder_off')],
+    ...[[0,'on_time'],[5,'5m_before'],[15,'15m_before'],[60,'1h_before'],[1440,'1d_before'],
+      [10080,'7d_before'],[20160,'14d_before']].map(([minutes,key])=>[minutes,tr('reminder_'+key)])];
+  const reminder=formLabel(tr('detail_reminder'),select('reminder',reminderChoices,'keep')
+    +`<small data-reminder-preview aria-live="polite">${esc(reminderStamp(t.reminderAt))}</small>`);
+
   const estimates=[['',tr('plan_unset')],...Array.from(new Set([5,25,60,120,t.estimatedMinutes].filter(Boolean))).map(n=>[n,tr('web_min',n)])];
   return `<form data-form="detail" data-id="${esc(t.id)}" class="detailform"><header class="detailbar">
   ${btn('closeDetail',tr('cd_back_to_list'),{art:'prev',only:true,cls:'detailback'})}

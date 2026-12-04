@@ -426,15 +426,22 @@ async function scenario(browser, engine, mobile) {
     const deadline = detail.locator('[data-edit-date=deadline]');
     await deadline.click();
     await detail.locator('[name=due]').fill('2031-10-07');
-    await detail.locator('[data-date-editor=deadline] [name=reminder]').selectOption('15');
+    const reminders = detail.locator('[data-date-editor=deadline] [name=reminder]');
+    await reminders.selectOption('15');
+    for (const [offset,day] of [['10080','2031-09-30'],['20160','2031-09-23']]) {
+      await reminders.selectOption(offset);
+      const expected = await page.evaluate(date => new Intl.DateTimeFormat(document.documentElement.lang,
+        {year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(date+'T09:00')), day);
+      assert.equal(await detail.locator('[data-reminder-preview]').textContent(),expected);
+    }
     await detail.locator('[data-edit-date=plan]').click();
-    assert.equal(await detail.locator('[data-reminder-home] [name=reminder]').inputValue(), '15');
+    assert.equal(await detail.locator('[data-reminder-home] [name=reminder]').inputValue(), '20160');
     const order = await detail.evaluate(form => [...form.querySelectorAll('[name=description],[name=firstStep],[name=newCheck],[data-action=child]')]
       .map(el => el.name || el.dataset.action));
     assert.deepEqual(order, ['description', 'firstStep', 'newCheck', 'child']);
     await detail.locator('[name=plannedDate]').fill(plan);
     await submit(detail);
-    await storedTask(page, title, { plannedDate: plan, priority: 2, estimatedMinutes: 25, description: 'Notes from the store' });
+    await storedTask(page, title, { plannedDate: plan, priority: 2, estimatedMinutes: 25, description: 'Notes from the store', reminderAt:Date.parse('2031-09-23T09:00:00+09:00') });
     if (mobile) await control(page, 'closeDetail').click();
 
     const complete = control(page, 'complete', id);

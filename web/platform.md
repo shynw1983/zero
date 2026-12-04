@@ -6,6 +6,10 @@ The production project is `zero2do` on Vercel. It builds the root of `shynw1983/
 
 For every Android feature or fix, port the user-visible behavior and add a cross-platform regression where semantics can drift. The web build reads the four Android string catalogs, release version, backup schema and ATLAS mainland boundary. It also generates its palettes, type scale, hairlines, corner radii and task dimensions from ZeroColors.kt, ZeroTypography.kt and ZeroModifiers.kt. Run `node --test web/tests/*.test.mjs` and `python3 web/build.py` from the repository root. For local browser testing, serve `web/dist` over localhost. Update `web/android-baseline` after reviewing the corresponding Android release. Both Vercel’s build and Android release packaging check this version. The current Compose screens define the layout and interaction for each port. Run web/tests/theme-parity.cjs in Chromium and WebKit for all three execution themes, eight palettes, 599/600 and 839/840 breakpoints, and VAULT selection. With --screenshots DIR, the test can assemble a comparison using the local Compose render report. CI checks Android application changes for a matching web implementation, test or documented platform decision. A Git push deploys implemented code. Feature code written in Kotlin still requires a browser implementation.
 
+## Platform behavior at Android v2.31.1
+
+Task deadline reminders include one, seven and fourteen calendar days in advance. Date-only tasks use the workspace’s all-day reminder time (09:00 by default), and timed tasks use their deadline’s local clock time. The editor shows the actual reminder date and time. The browser delivers reminders while ZERO is open in the foreground with alerts enabled.
+
 ## Platform behavior at Android v2.31.0
 
 Task actions offer **Create next installment** for a title with digits. The preview recognizes year and installment markers across English, Chinese, Japanese and Korean. Users can select numeric fields and confirm the annual count. The browser stores the rule in the local workspace and creates an undated sibling. Opening an existing installment also works for completed tasks.

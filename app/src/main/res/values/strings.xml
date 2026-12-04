@@ -1080,4 +1080,7 @@
     <string name="installment_open">Open existing task</string>
     <string name="installment_create">Create task</string>
     <string name="installment_fraction">Does this fraction mean the installment number and the annual total? Confirm the preview to use it.</string>
+    <string name="reminder_7d_before">7 days before</string>
+    <string name="reminder_14d_before">14 days before</string>
+    <string name="reminder_time_passed">This reminder time has already passed.</string>
 </resources>

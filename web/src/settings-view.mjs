@@ -1,4 +1,4 @@
-import {btn, esc, formLabel, icon, input, lang, tr} from './ui.mjs';
+import {clockTime,btn, esc, formLabel, icon, input, lang, tr} from './ui.mjs';
 
 const pages = {
   account:'cloud_title',
@@ -85,8 +85,9 @@ function interaction(p) {
 }
 
 function placesPage(p) {
+  const clock=formLabel(tr('settings_notif_all_day_title'),input('clock',clockTime(p.allDayReminderMinutes??540),'time','required'));
   return slot('atlas_map_settings',row('mapsettings','',tr(providerKey[p.mapProvider]??providerKey.google),tr('map_settings_scope'),'pin'))+
-    slot('settings_section_notifications',`<p class="pref-hint">${esc(tr('web_foreground'))}</p>${btn('alerts',tr(p.alerts?'web_alert_granted':'web_enable_alerts'),{art:'today'})}`);
+    slot('settings_section_notifications',`<p class="pref-hint">${esc(tr('web_foreground'))}</p>${btn('alerts',tr(p.alerts?'web_alert_granted':'web_enable_alerts'),{art:'today'})}<form class="pref-form" data-form="allDayReminder">${clock}<button type="submit">${esc(tr('action_save'))}</button></form>`);
 }
 
 function aiPage(cfg) {

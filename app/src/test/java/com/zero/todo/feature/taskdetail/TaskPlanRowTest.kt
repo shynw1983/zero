@@ -59,6 +59,30 @@ import java.time.format.FormatStyle
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TaskPlanRowTest {
     @Test
+    @Config(qualifiers = "ja-w250dp-h780dp-mdpi")
+    fun `weekly reminder choices wrap on a narrow Japanese panel and schedule the displayed date`() {
+        val zone = java.time.ZoneId.of("Asia/Tokyo")
+        val date = LocalDate.of(2027, 2, 1)
+        val task = TaskItem(id = "tax", title = "住民税", dueDate = date.atStartOfDay(zone).toInstant().toEpochMilli())
+        var picked: Long? = null
+        withRow(250, 1.5f, false, content = { TaskDeadlineReminder(task, 540, zone) { picked = it } }) { activity, owner ->
+            val buttons = owner.getAllSemanticsNodes(mergingEnabled = true)
+                .filter { it.config.getOrNull(SemanticsActions.OnClick) != null }
+            buttons.forEach {
+                val bounds = it.boundsInRoot
+                assertTrue("Reminder bounds at 250dp: $bounds", bounds.left >= 0 && bounds.right <= 250 &&
+                    bounds.height >= 44 && bounds.width >= 44)
+            }
+            assertTrue(buttons.map { it.boundsInRoot.top }.distinct().size > 1)
+            for ((days, label) in listOf(7L to R.string.reminder_7d_before, 14L to R.string.reminder_14d_before)) {
+                val chip = buttons.single { it.config.getOrNull(SemanticsProperties.Text)?.any { t -> t.text == activity.getString(label) } == true }
+                chip.config[SemanticsActions.OnClick].action!!.invoke()
+                assertEquals(date.minusDays(days).atTime(9, 0).atZone(zone).toInstant().toEpochMilli(), picked)
+            }
+        }
+    }
+
+    @Test
     fun `installment menu remembers the annual count within the same account and series`() {
         val task = TaskItem(id = "term", parentTaskId = "tax", title = "令和8年度第４期")
         val title = InstallmentTitle(task.title)

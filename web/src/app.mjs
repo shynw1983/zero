@@ -1,7 +1,7 @@
 import {createNextInstallment} from './installments.mjs';
 import {installmentSettings,installmentDialog,readInstallment,updateInstallmentDialog} from './installment-dialog.mjs';
 import {tr,esc,btn,icon,formLabel,input,select,lang,language,fmtDate,pathsFor,minute,named,checklist} from './ui.mjs';
-import {dateKey,localDay,newTask,newCalendarEvent,completeTask,nextDue,skipOccurrence,duplicateTaskSubtree,exportIcs,shiftPlannedTime,treeRows,overdue,triageItems,validateBackup,runway,parseRecurrenceRule,serializeRecurrenceRule} from './model.mjs';
+import {taskReminderTrigger,moveTaskReminder,dateKey,localDay,newTask,newCalendarEvent,completeTask,nextDue,skipOccurrence,duplicateTaskSubtree,exportIcs,shiftPlannedTime,treeRows,overdue,triageItems,validateBackup,runway,parseRecurrenceRule,serializeRecurrenceRule} from './model.mjs';
 import {installTaskGestures,moveTask} from './task-gestures.mjs';
 import {installTreeDrag,moveGroup} from './tree.mjs';
 import {mountAtlas} from './maps.mjs';
@@ -17,7 +17,7 @@ import {atlasView,atlasGroups,atlasRoute} from './atlas-view.mjs';
 import {settingsView,settingsTitle} from './settings-view.mjs';
 import {activateUpdate,checkForUpdate} from './web-update.mjs';
 import {defaultQuickPlan,editQuickToken,fitQuickPlans} from './quick-input.mjs';
-import {sidebar,vault,detail,detailDateValue,listTasks,isTaskList,weeklyView} from './views.mjs';
+import {reminderStamp,sidebar,vault,detail,detailDateValue,listTasks,isTaskList,weeklyView} from './views.mjs';
 import {captureDialog,groupDialog,placeDialog,filterDialog,triageDialog,focusDialog,backupPreview,batchDialog,aiDialog,draftsDialog,onboardingDialog,eventDialog,form,submit} from './dialogs.mjs';
 import {webdavTest,webdavPush,webdavPull,aiExtract,aiBreakdown,aiTest,locate,searchWebPlaces} from './integrations.mjs';
 const root=document.querySelector('#root'), modal=document.querySelector('#modal'), toast=document.querySelector('#toast');
@@ -250,12 +250,19 @@ function confirmChange(title,text,action,label='action_apply') {
 }
 const getForm=(e)=>Object.fromEntries(new FormData(e).entries());
 function setDue(t,date,time='') {
-  const old=t.dueDate, previous=t.reminderAt;
+  const old=t.dueDate, oldAllDay=t.isAllDay, previous=t.reminderAt;
   const due=date ? +new Date(date+'T'+(time||'00:00')) : null;
   if(old===due && t.isAllDay===!time) return;
   t.dueDate=due;t.isAllDay=!time;
-  t.reminderAt=due==null||t.reminderDisabled?null:(old!=null&&previous!=null?due-(old-previous):time?due:null);
+  t.reminderAt=due==null||t.reminderDisabled?null:(old!=null&&previous!=null?moveTaskReminder(old,previous,due,oldAllDay,t.isAllDay,state.prefs.allDayReminderMinutes):time?due:null);
   if(t.recurrenceRule && old!==due) t.recurrenceAnchor=due;
+}
+function applyDeadlineFields(t,data) {
+  setDue(t,data.due,data.dueTime);
+  if(data.reminder==='keep')return;
+  t.reminderDisabled=data.reminder==='off';
+  t.reminderAt=t.reminderDisabled || t.dueDate==null ? null :
+    taskReminderTrigger(t.dueDate,t.isAllDay,Number(data.reminder),state.prefs.allDayReminderMinutes);
 }
 function applyDetail(t,db,data,tags) {
   const title=data.title.trim();
@@ -265,11 +272,7 @@ function applyDetail(t,db,data,tags) {
     firstStep:data.firstStep.trim()||null,plannedDate:data.plannedDate||null,plannedStartMinute:data.plannedDate?minute(data.plannedTime):null,
     priority:+data.priority,estimatedMinutes:+data.estimatedMinutes||null});
   if(oldPlan && t.plannedDate>oldPlan) t.deferCount=(t.deferCount??0)+1;
-  setDue(t,data.due,data.dueTime);
-  if(data.reminder!=='keep') {
-    t.reminderDisabled=data.reminder==='off';
-    t.reminderAt=t.reminderDisabled || t.dueDate==null ? null : t.dueDate-Number(data.reminder)*60000;
-  }
+  applyDeadlineFields(t,data);
   if(data.placeTriggerOverride!==undefined)t.placeTriggerOverride=data.placeTriggerOverride||null;
   if(data.customRule?.trim()) {
     const parsedCustom=parseRecurrenceRule(data.customRule);
@@ -1060,6 +1063,14 @@ function splitGroup(value) {const idx=value.indexOf(':');return [value.slice(0,i
 async function submitForm(f,op) {
   const key=f.dataset.form,id=f.dataset.id,data=getForm(f),db=state.backup;
   switch(key) {
+    case 'allDayReminder': {
+      const value=minute(data.clock);
+      if(Number.isInteger(value) && value>=0 && value<1440) {
+        await change(s=>{s.prefs.allDayReminderMinutes=value;});
+        showSettings('places');
+      }
+      break;
+    }
     case 'installment': {
       const task=f.installmentSource, {title}=installmentSettings(task,state.prefs);
       const rule=readInstallment(f,title);
@@ -1337,6 +1348,13 @@ document.addEventListener('change',guarded(async e=>{
     return;
   }
   const detailForm=el.closest('form[data-form=detail]');
+  if(detailForm && ['due','dueTime','reminder'].includes(el.name)){
+    const draft={...bracketState(detailForm.dataset.id)}, data=getForm(detailForm);
+    applyDeadlineFields(draft,data);
+    const past=draft.reminderAt!=null && draft.reminderAt<=Date.now();
+    detailForm.querySelector('[data-reminder-preview]').textContent=
+      [reminderStamp(draft.reminderAt),past?tr('reminder_time_passed'):''].filter(Boolean).join(' · ');
+  }
   if(detailForm && ['plannedDate','plannedTime','due','dueTime'].includes(el.name)){
     const plan=el.name.startsWith('planned'), fields=detailForm.elements;
     detailForm.querySelector(`[data-edit-date="${plan?'plan':'deadline'}"] small`).textContent=

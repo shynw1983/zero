@@ -205,6 +205,36 @@ function shift(stamp,days) {
   d.setDate(d.getDate()+days);
   return +d;
 }
+const dayReminderLeads = new Set([1, 7, 14]);
+
+export function taskReminderTrigger(due, allDay, minutesBefore, allDayMinutes = 540) {
+  const d = new Date(due);
+  const days = minutesBefore / 1440;
+  const clock = allDay ? [Math.floor(allDayMinutes / 60), allDayMinutes % 60, 0, 0]
+    : [d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds()];
+  if (dayReminderLeads.has(days)) {
+    return +new Date(d.getFullYear(), d.getMonth(), d.getDate() - days, ...clock);
+  }
+  if (allDay) d.setHours(...clock);
+  return +d - minutesBefore * 60000;
+}
+
+export function moveTaskReminder(oldDue, reminder, newDue, oldAllDay, newAllDay, allDayMinutes = 540) {
+  const days = (Date.parse(dateKey(oldDue)) - Date.parse(dateKey(reminder))) / 86400000;
+  if (dayReminderLeads.has(days)) {
+    if (oldAllDay && newAllDay) {
+      const d = new Date(newDue), alarm = new Date(reminder);
+      return +new Date(d.getFullYear(), d.getMonth(), d.getDate() - days,
+        alarm.getHours(), alarm.getMinutes(), alarm.getSeconds(), alarm.getMilliseconds());
+    }
+    const lead = days * 1440;
+    if (taskReminderTrigger(oldDue, oldAllDay, lead, allDayMinutes) === reminder) {
+      return taskReminderTrigger(newDue, newAllDay, lead, allDayMinutes);
+    }
+  }
+  return newDue - (oldDue - reminder);
+}
+
 export function parseRecurrenceRule(raw) {
   const cleaned = String(raw ?? '').trim().replace(/^RRULE:/i, '');
   if (!cleaned) return null;
@@ -309,7 +339,7 @@ export function completeTask(db,id,now=Date.now()) {
   for(const old of treeRows(db.tasks,id).filter(row=>!row.isDeleted)) {
     const root=t===old, due=root ? next : shift(old.dueDate,days);
     const copy=newTask(old.title,{...old,id:root?occurrenceId:crypto.randomUUID(),parentTaskId:root ? old.parentTaskId : links.get(old.parentTaskId),
-      dueDate:due,reminderAt:old.reminderAt!=null && old.dueDate!=null && due!=null ? due-(old.dueDate-old.reminderAt) : shift(old.reminderAt,days),
+      dueDate:due,reminderAt:old.reminderAt!=null && old.dueDate!=null && due!=null ? moveTaskReminder(old.dueDate,old.reminderAt,due,old.isAllDay,old.isAllDay) : shift(old.reminderAt,days),
       recurrenceAnchor:root ? nextSeriesAnchor : shift(old.recurrenceAnchor,days) ?? due,firstStepCompleted:false,
       plannedDate:null,plannedStartMinute:null,projectStartMonth:null,deferCount:0,isCompleted:false,completedAt:null,createdAt:+now,updatedAt:+now});
     links.set(old.id,copy.id);

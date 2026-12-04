@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  completeTask, dateKey, duplicateTaskSubtree, emptyBackup, expandCalendarEventsForRange, exportIcs, newCalendarEvent, newTask, overdue, rollingEstimationBias, runway, shiftPlannedTime, skipOccurrence, taskCardLocations, validateBackup, weeklyCalibration,
+  taskReminderTrigger, moveTaskReminder, completeTask, dateKey, duplicateTaskSubtree, emptyBackup, expandCalendarEventsForRange, exportIcs, newCalendarEvent, newTask, overdue, rollingEstimationBias, runway, shiftPlannedTime, skipOccurrence, taskCardLocations, validateBackup, weeklyCalibration,
 } from '../src/model.mjs'
 
 // Construct local calendar times so the same examples work in Tokyo, UTC and DST zones.
@@ -17,6 +17,19 @@ test('a timed deadline becomes overdue during the local day', () => {
   assert.equal(overdue(task('earlier', { dueDate: now - 1, isAllDay: false }), now), true)
   assert.equal(overdue(task('on time', { dueDate: now, isAllDay: false }), now), false)
   assert.equal(overdue(task('finished', { dueDate: at(28), isCompleted: true }), now), false)
+})
+
+test('week and fortnight reminders preserve local clocks on creation and reschedule', () => {
+  const local = stamp => +new Date(stamp)
+  const due = local('2027-03-16T00:00')
+  const early = taskReminderTrigger(due, true, 14 * 1440, 510)
+  assert.equal(early, local('2027-03-02T08:30'))
+  assert.equal(moveTaskReminder(due, early, local('2027-03-30T00:00'), true, true), local('2027-03-16T08:30'))
+  const timed = local('2027-11-09T16:45')
+  const week = taskReminderTrigger(timed, false, 7 * 1440)
+  assert.equal(week, local('2027-11-02T16:45'))
+  assert.equal(moveTaskReminder(timed, week, local('2027-11-16T14:00'), false, false), local('2027-11-09T14:00'))
+  assert.equal(taskReminderTrigger(timed, false, 5), timed - 300000)
 })
 
 test('NOW counts actionable leaves, distinguishing planned minutes from carryover', () => {

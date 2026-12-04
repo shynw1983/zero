@@ -1080,4 +1080,7 @@
     <string name="installment_open">打开已有任务</string>
     <string name="installment_create">创建任务</string>
     <string name="installment_fraction">请确认斜线前是期号、斜线后是每年总期数，再按预览创建。</string>
+    <string name="reminder_7d_before">7 天前</string>
+    <string name="reminder_14d_before">14 天前</string>
+    <string name="reminder_time_passed">这个提醒时间已经过去。</string>
 </resources>

@@ -1,6 +1,7 @@
 package com.zero.todo.feature.taskdetail
 
 import com.zero.todo.core.common.InstallmentRule
+import com.zero.todo.core.common.TaskReminderTiming
 import com.zero.todo.core.common.InstallmentTitle
 import android.Manifest
 import android.os.Build
@@ -33,6 +34,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -136,6 +138,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.YearMonth
+import java.time.format.FormatStyle
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 
@@ -1734,12 +1737,14 @@ private fun QuickChip(
     label: String,
     selected: Boolean = false,
     useTabular: Boolean = false,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val colors = ZeroTheme.colors
     val tabular = ZeroTheme.tabularTypography
     Box(
-        modifier = Modifier
+        contentAlignment = Alignment.Center,
+        modifier = modifier
             .clip(ZeroSmallShape)
             .background(if (selected) colors.accentSubtle else colors.background)
             .hairlineBorder(
@@ -1757,8 +1762,16 @@ private fun QuickChip(
     }
 }
 
+private val deadlineReminderPresets = listOf(
+    R.string.reminder_on_time to 0, R.string.reminder_5m_before to 5,
+    R.string.reminder_15m_before to 15, R.string.reminder_1h_before to 60,
+    R.string.reminder_1d_before to 1440, R.string.reminder_7d_before to 7 * 1440,
+    R.string.reminder_14d_before to 14 * 1440
+)
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TaskDeadlineReminder(
+internal fun TaskDeadlineReminder(
     task: TaskItem,
     defaultAllDayReminderMinutes: Int,
     zoneId: ZoneId,
@@ -1774,76 +1787,43 @@ private fun TaskDeadlineReminder(
             (defaultAllDayReminderMinutes % 60).coerceIn(0, 59)
         )
         val baseDate = Instant.ofEpochMilli(task.dueDate).atZone(zoneId).toLocalDate()
-        val baseTrigger = if (task.isAllDay) {
-            LocalDateTime.of(baseDate, defaultReminderTime).atZone(zoneId).toInstant().toEpochMilli()
-        } else {
-            task.dueDate
+        val locale = LocalConfiguration.current.locales[0]
+        val presetTimes = deadlineReminderPresets.map { (label, minutes) ->
+            label to TaskReminderTiming.trigger(task.dueDate, task.isAllDay, minutes, defaultAllDayReminderMinutes, zoneId)
         }
-        val activeOffset = task.reminderAt?.let { baseTrigger - it }
         val reminderTimeText = task.reminderAt?.let { millis ->
-            Instant.ofEpochMilli(millis)
-                .atZone(zoneId)
-                .toLocalDateTime()
-                .format(DateTimeFormatter.ofPattern("MM/dd HH:mm"))
+            DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withLocale(locale)
+                .format(Instant.ofEpochMilli(millis).atZone(zoneId))
         }
-        val presetOffsets = listOf(0L, 5L * 60_000L, 15L * 60_000L, 60L * 60_000L, 24L * 60L * 60_000L)
-        val isCustomSelected = task.reminderAt != null && activeOffset !in presetOffsets
+        val isCustomSelected = task.reminderAt != null && presetTimes.none { it.second == task.reminderAt }
+        val touchTarget = Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp)
 
         TaskDetailSection(stringResource(R.string.detail_reminder), trailing = {
             if (reminderTimeText != null) {
                 Text(reminderTimeText, style = tabular.dateCompact, color = colors.accent)
             }
         }) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 QuickChip(
                     label = stringResource(R.string.reminder_off),
-                    selected = task.reminderAt == null
+                    selected = task.reminderAt == null,
+                    modifier = touchTarget
                 ) {
                     haptics.reorderTick()
                     onSetReminder(null)
                 }
-                QuickChip(
-                    label = stringResource(R.string.reminder_on_time),
-                    selected = activeOffset == 0L
-                ) {
-                    haptics.reorderTick()
-                    onSetReminder(baseTrigger)
-                }
-                QuickChip(
-                    label = stringResource(R.string.reminder_5m_before),
-                    selected = activeOffset == 5L * 60_000L
-                ) {
-                    haptics.reorderTick()
-                    onSetReminder(baseTrigger - 5L * 60_000L)
-                }
-                QuickChip(
-                    label = stringResource(R.string.reminder_15m_before),
-                    selected = activeOffset == 15L * 60_000L
-                ) {
-                    haptics.reorderTick()
-                    onSetReminder(baseTrigger - 15L * 60_000L)
-                }
-                QuickChip(
-                    label = stringResource(R.string.reminder_1h_before),
-                    selected = activeOffset == 60L * 60_000L
-                ) {
-                    haptics.reorderTick()
-                    onSetReminder(baseTrigger - 60L * 60_000L)
-                }
-                QuickChip(
-                    label = stringResource(R.string.reminder_1d_before),
-                    selected = activeOffset == 24L * 60L * 60_000L
-                ) {
-                    haptics.reorderTick()
-                    onSetReminder(baseTrigger - 24L * 60L * 60_000L)
+                presetTimes.forEach { (label, trigger) ->
+                    QuickChip(stringResource(label), selected = task.reminderAt == trigger, modifier = touchTarget) {
+                        haptics.reorderTick()
+                        onSetReminder(trigger)
+                    }
                 }
                 val customLabel = if (isCustomSelected) {
-                    Instant.ofEpochMilli(task.reminderAt)
+                    Instant.ofEpochMilli(requireNotNull(task.reminderAt))
                         .atZone(zoneId)
                         .toLocalTime()
                         .format(DateTimeFormatter.ofPattern("HH:mm"))
@@ -1853,7 +1833,8 @@ private fun TaskDeadlineReminder(
                 QuickChip(
                     label = customLabel,
                     selected = isCustomSelected,
-                    useTabular = isCustomSelected
+                    useTabular = isCustomSelected,
+                    modifier = touchTarget
                 ) {
                     val initTime = task.reminderAt?.let {
                         Instant.ofEpochMilli(it).atZone(zoneId).toLocalTime()

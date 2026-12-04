@@ -1,5 +1,6 @@
 package com.zero.todo.feature.main
 
+import com.zero.todo.core.common.TaskReminderTiming
 import com.zero.todo.core.common.InstallmentRule
 import com.zero.todo.domain.model.applyTaskSort
 import androidx.lifecycle.SavedStateHandle
@@ -1950,8 +1951,8 @@ class MainViewModel @Inject constructor(
                 val updatedReminder = when {
                     dueDateMillis == null || current.reminderDisabled -> null
                     current.reminderAt != null && current.dueDate != null -> {
-                        val offset = current.dueDate - current.reminderAt
-                        dueDateMillis - offset
+                        TaskReminderTiming.moved(current.dueDate, current.reminderAt, dueDateMillis,
+                            current.isAllDay, isAllDay, userPreferencesRepository.preferences.value.notifications.defaultAllDayReminderMinutes)
                     }
                     !isAllDay && current.reminderAt == null -> dueDateMillis
                     else -> current.reminderAt
@@ -1976,7 +1977,7 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch {
             taskRepository.updateTask(task.id) {
                 it.copy(reminderAt = reminderAtMillis, reminderDisabled = reminderAtMillis == null)
-            }?.let(::syncTaskReminder)
+            }?.let { reviewRescheduledReminders(listOf(it)) }
         }
     }
 

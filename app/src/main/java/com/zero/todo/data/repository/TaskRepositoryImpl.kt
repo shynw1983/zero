@@ -1,6 +1,7 @@
 package com.zero.todo.data.repository
 
 import androidx.room.withTransaction
+import com.zero.todo.core.common.TaskReminderTiming
 import com.zero.todo.core.common.InstallmentRule
 import com.zero.todo.core.common.InstallmentTitle
 import com.zero.todo.core.common.FractionalIndex
@@ -290,7 +291,8 @@ class TaskRepositoryImpl @Inject constructor(
                 val due = if (root) nextDueMillis else shiftDate(source.dueDate)
                 val reminder = when {
                     source.reminderAt == null -> null
-                    source.dueDate != null && due != null -> due - (source.dueDate - source.reminderAt)
+                    source.dueDate != null && due != null -> TaskReminderTiming.moved(
+                        source.dueDate, source.reminderAt, due, source.isAllDay, source.isAllDay, zone = zone)
                     else -> shiftDate(source.reminderAt)
                 }
                 val copy = createTask(
@@ -582,8 +584,8 @@ class TaskRepositoryImpl @Inject constructor(
                     LocalDateTime.of(targetDate, existingTime).atZone(zoneId).toInstant().toEpochMilli()
                 }
                 val newReminder = if (entity.reminderAt != null && entity.dueDate != null) {
-                    val offset = entity.dueDate - entity.reminderAt
-                    newDueMillis - offset
+                    TaskReminderTiming.moved(entity.dueDate, entity.reminderAt, newDueMillis,
+                        entity.isAllDay, entity.isAllDay, zone = zoneId)
                 } else {
                     entity.reminderAt
                 }

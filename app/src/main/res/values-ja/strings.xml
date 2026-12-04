@@ -1080,4 +1080,7 @@
     <string name="installment_open">既存のタスクを開く</string>
     <string name="installment_create">タスクを作成</string>
     <string name="installment_fraction">スラッシュの前が今回の番号、後が年間の回数であることを確認してください。</string>
+    <string name="reminder_7d_before">7日前</string>
+    <string name="reminder_14d_before">14日前</string>
+    <string name="reminder_time_passed">この通知時刻はすでに過ぎています。</string>
 </resources>

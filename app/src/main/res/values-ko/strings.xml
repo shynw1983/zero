@@ -1080,4 +1080,7 @@
     <string name="installment_open">기존 할 일 열기</string>
     <string name="installment_create">할 일 만들기</string>
     <string name="installment_fraction">빗금 앞 숫자가 회차이고 뒤 숫자가 연간 횟수인지 확인하세요.</string>
+    <string name="reminder_7d_before">7일 전</string>
+    <string name="reminder_14d_before">14일 전</string>
+    <string name="reminder_time_passed">이 알림 시간은 이미 지났습니다.</string>
 </resources>
