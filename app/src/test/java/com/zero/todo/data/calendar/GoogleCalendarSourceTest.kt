@@ -12,6 +12,10 @@ import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
 import android.provider.CalendarContract.Instances
 import android.provider.CalendarContract.Reminders
+import androidx.room.Room
+import com.zero.todo.data.local.ZeroDatabase
+import com.zero.todo.data.repository.CalendarEventRepositoryImpl
+import com.zero.todo.domain.model.CalendarEvent
 import androidx.test.core.app.ApplicationProvider
 import com.zero.todo.domain.model.CalendarEventDraft
 import kotlinx.coroutines.channels.Channel
@@ -127,8 +131,69 @@ class GoogleCalendarSourceTest {
         assertEquals("PT60M", updated.getAsString(Events.DURATION))
         assertNull(updated.getAsLong(Events.DTEND))
 
+        val shortMeeting = recurringDraft.copy(endMillis = recurringDraft.startMillis + 5 * 60_000L)
+        source.updateEvent(77L, 4L, shortMeeting, zone).getOrThrow()
+        assertEquals("PT5M", provider.lastUpdatedEvent?.getAsString(Events.DURATION))
+
         source.deleteEvent(77L).getOrThrow()
         assertEquals(77L, provider.lastDeletedEventId)
+    }
+
+    @Test
+    fun `move keeps the source on failure and reuses a provider row after an interrupted transfer`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, ZeroDatabase::class.java).build()
+        try {
+            val repo = CalendarEventRepositoryImpl(db)
+            val provider = TestCalendarProvider()
+            ShadowContentResolver.registerProviderInternal(CalendarContract.AUTHORITY, provider)
+            val source = GoogleCalendarSource(resolver)
+            val start = date.atStartOfDay(zone).toInstant().toEpochMilli()
+            val end = date.plusDays(2).atStartOfDay(zone).toInstant().toEpochMilli()
+            val event = repo.saveEvent(CalendarEvent("source-id", "Workshop", start, end, isAllDay = true))
+            val draft = CalendarEventDraft(
+                title = "Edited workshop", startMillis = start, endMillis = end, isAllDay = true,
+                recurrenceRule = "FREQ=WEEKLY;COUNT=3", reminderMinutesBefore = 10080,
+                location = "Hall", locationLatitude = 35.0, locationLongitude = 139.0,
+                notes = "Bring notes", url = "https://example.test/"
+            )
+            val denied = runCatching {
+                repo.moveToDevice(event) { source.transferEvent(event.id, 9L, draft, zone) }
+            }
+            assertTrue(denied.isFailure)
+            assertEquals(event, repo.getEventById(event.id))
+            assertEquals(0, provider.inserts)
+
+            // Simulate a provider commit followed by rollback of the local transaction.
+            val interrupted = runCatching {
+                repo.moveToDevice(event) {
+                    source.transferEvent(event.id, 4L, draft, zone)
+                    error("Interrupted before local commit")
+                }
+            }
+            assertTrue(interrupted.isFailure)
+            assertEquals(event, repo.getEventById(event.id))
+            assertEquals(1, provider.inserts)
+            assertEquals(77L, provider.lastInsertedReminder?.getAsLong(Reminders.EVENT_ID))
+            assertEquals(10080, provider.lastInsertedReminder?.getAsInteger(Reminders.MINUTES))
+            repo.moveToDevice(event) { source.transferEvent(event.id, 4L, draft, zone) }
+            assertTrue(checkNotNull(repo.getEventById(event.id)).isDeleted)
+            assertEquals(1, provider.inserts)
+            val saved = checkNotNull(provider.lastUpdatedEvent)
+            assertEquals(4L, saved.getAsLong(Events.CALENDAR_ID))
+            assertEquals("Edited workshop", saved.getAsString(Events.TITLE))
+            assertEquals("Hall", saved.getAsString(Events.EVENT_LOCATION))
+            assertTrue(saved.getAsString(Events.DESCRIPTION).contains("Bring notes"))
+            assertTrue(saved.getAsString(Events.DESCRIPTION).contains("35.0,139.0"))
+            assertTrue(saved.getAsString(Events.DESCRIPTION).contains("https://example.test/"))
+            assertEquals("FREQ=WEEKLY;COUNT=3", saved.getAsString(Events.RRULE))
+            assertEquals("P2D", saved.getAsString(Events.DURATION))
+            var wroteAgain = false
+            assertTrue(runCatching { repo.moveToDevice(event) { wroteAgain = true } }.isFailure)
+            assertFalse(wroteAgain)
+        } finally {
+            db.close()
+        }
     }
 
     @Test
@@ -150,6 +215,7 @@ class GoogleCalendarSourceTest {
 
     private class TestCalendarProvider : ContentProvider() {
         @Volatile var rows = emptyList<Array<Any?>>()
+        var inserts = 0
         var queryStart = 0L
         var queryEnd = 0L
         var lastInsertedEvent: ContentValues? = null
@@ -166,7 +232,7 @@ class GoogleCalendarSourceTest {
             selectionArgs: Array<out String>?,
             sortOrder: String?
         ): Cursor {
-            val cols = requireNotNull(projection)
+            val cols = projection ?: arrayOf(Events._ID)
             return MatrixCursor(cols).apply {
                 when {
                     uri == Calendars.CONTENT_URI -> {
@@ -183,6 +249,12 @@ class GoogleCalendarSourceTest {
                                 else -> null
                             }
                         }.toTypedArray())
+                    }
+                    uri == Events.CONTENT_URI -> {
+                        val stored = lastInsertedEvent
+                        if (stored != null && selectionArgs?.lastOrNull() == stored.getAsString(Events.CUSTOM_APP_URI)) {
+                            addRow(cols.map { if (it == Events._ID) 77L else stored.getAsLong(it) }.toTypedArray())
+                        }
                     }
                     uri == Reminders.CONTENT_URI -> Unit
                     else -> {
@@ -201,6 +273,7 @@ class GoogleCalendarSourceTest {
         override fun insert(uri: Uri, values: ContentValues?): Uri {
             return when (uri) {
                 Events.CONTENT_URI -> {
+                    inserts++
                     lastInsertedEvent = values
                     ContentUris.withAppendedId(Events.CONTENT_URI, 77L)
                 }

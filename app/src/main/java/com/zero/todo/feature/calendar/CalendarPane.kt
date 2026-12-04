@@ -148,6 +148,7 @@ fun CalendarPane(
     mapSettings: AtlasMapSettings = AtlasMapSettings(),
     onSaveMapSettings: (AtlasMapSettings) -> Unit = {},
     onSaveCalendarEvent: (CalendarEvent) -> Unit = {},
+    onMoveCalendarEvent: suspend (CalendarEvent, suspend () -> Unit) -> Result<Unit> = { _, _ -> Result.failure(IllegalStateException("Calendar move unavailable")) },
     onDeleteCalendarEvent: (CalendarEvent) -> Unit = {},
     allActiveTasks: List<TaskItem>,
     folderNameById: Map<String, String>,
@@ -219,6 +220,7 @@ fun CalendarPane(
             googleCalendar = googleCalendar,
             onSaveMapSettings = onSaveMapSettings,
             onSaveZeroEvent = onSaveCalendarEvent,
+            onMoveCalendarEvent = onMoveCalendarEvent,
             onDeleteZeroEvent = onDeleteCalendarEvent,
             onDismiss = { editorTarget = null }
         )

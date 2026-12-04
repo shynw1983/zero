@@ -1,6 +1,7 @@
 package com.zero.todo.data.repository
 
-import com.zero.todo.data.local.dao.CalendarEventDao
+import androidx.room.withTransaction
+import com.zero.todo.data.local.ZeroDatabase
 import com.zero.todo.domain.model.CalendarEvent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -10,8 +11,10 @@ import javax.inject.Singleton
 
 @Singleton
 class CalendarEventRepositoryImpl @Inject constructor(
-    private val calendarEventDao: CalendarEventDao
+    private val database: ZeroDatabase
 ) : CalendarEventRepository {
+
+    private val calendarEventDao = database.calendarEventDao()
 
     override fun observeActiveEvents(): Flow<List<CalendarEvent>> =
         calendarEventDao.observeActiveEvents().map { list -> list.map { it.toDomain() } }
@@ -43,6 +46,15 @@ class CalendarEventRepositoryImpl @Inject constructor(
         val existing = calendarEventDao.getEventById(id)?.toDomain() ?: return null
         calendarEventDao.softDeleteEvent(id, System.currentTimeMillis())
         return existing
+    }
+
+    override suspend fun moveToDevice(event: CalendarEvent, writeDestination: suspend () -> Unit) {
+        database.withTransaction {
+            val current = getEventById(event.id)
+            check(current == event && !event.isDeleted) { "Calendar event changed while editing" }
+            writeDestination()
+            calendarEventDao.softDeleteEvent(event.id, maxOf(System.currentTimeMillis(), event.updatedAt + 1))
+        }
     }
 
     override suspend fun restoreEvent(event: CalendarEvent) {

@@ -1093,4 +1093,12 @@
     <string name="checklist_quantity">Quantity</string>
     <string name="checklist_quantity_hint">e.g. 2.5 kg</string>
     <string name="installment_reminder_pending">Reminder saved. Set a due date to schedule it.</string>
+    <string name="cal_event_move">Move</string>
+    <string name="cal_event_calendar_account">%1$s (%2$s)</string>
+    <string name="cal_event_move_hint">Moving transfers the entire event, including repeats and its reminder, to the selected calendar.</string>
+    <string name="cal_event_no_writable">No writable calendars are visible on this device.</string>
+    <string name="cal_event_edit_in_calendar">Edit saved event in calendar app</string>
+    <string name="cal_event_no_editor">No calendar app could open this event.</string>
+    <string name="cal_event_export_ics">Export this event (.ics)</string>
+    <string name="cal_event_export_hint">Import the file into the destination calendar. After checking the import, you can delete the original in ZERO.</string>
 </resources>

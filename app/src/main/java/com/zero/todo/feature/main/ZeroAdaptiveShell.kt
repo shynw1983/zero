@@ -315,6 +315,7 @@ data class ZeroShellCallbacks(
     val onAccountSwitch: () -> Unit = {},
     val onSetCalendarWeekStart: (CalendarWeekStart) -> Unit = {},
     val onSaveCalendarEvent: (CalendarEvent) -> Unit = {},
+    val onMoveCalendarEvent: suspend (CalendarEvent, suspend () -> Unit) -> Result<Unit> = { _, _ -> Result.failure(IllegalStateException("Calendar move unavailable")) },
     val onDeleteCalendarEvent: (CalendarEvent) -> Unit = {}
 )
 
@@ -1192,6 +1193,7 @@ private fun CenterWorkspacePane(
                 mapSettings = uiState.atlasMapSettings,
                 onSaveMapSettings = callbacks.onSetAtlasMapSettings,
                 onSaveCalendarEvent = callbacks.onSaveCalendarEvent,
+                onMoveCalendarEvent = callbacks.onMoveCalendarEvent,
                 onDeleteCalendarEvent = callbacks.onDeleteCalendarEvent,
                 allActiveTasks = uiState.allActiveTasks,
                 folderNameById = uiState.folderNameById,

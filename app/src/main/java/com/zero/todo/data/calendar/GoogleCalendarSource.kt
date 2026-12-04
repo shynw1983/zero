@@ -1,10 +1,12 @@
 package com.zero.todo.data.calendar
 
+import android.content.ContentProviderOperation
 import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.ContentValues
 import android.database.ContentObserver
 import android.database.Cursor
+import android.net.Uri
 import android.provider.CalendarContract
 import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
@@ -346,6 +348,47 @@ internal class GoogleCalendarSource(private val resolver: ContentResolver) {
         }.getOrDefault(emptyMap())
     }
 
+    // The marker lets a retry find a committed provider row if the app stopped before Room committed.
+    suspend fun transferEvent(zeroId: String, calendarId: Long, draft: CalendarEventDraft, zone: ZoneId) {
+        withContext(Dispatchers.IO) {
+            check(listWritableCalendars().any { it.id == calendarId }) { "Calendar is no longer writable" }
+            val marker = Uri.Builder().scheme("zero").authority("calendar-event").appendPath(zeroId).build().toString()
+            val match = "${Events.CUSTOM_APP_PACKAGE} = ? AND ${Events.CUSTOM_APP_URI} = ? AND ${Events.DELETED} = 0"
+            val args = arrayOf("com.zero.todo", marker)
+            val existingId = checkNotNull(resolver.query(Events.CONTENT_URI, arrayOf(Events._ID, Events.CALENDAR_ID), match, args, null)).use {
+                if (it.moveToFirst()) {
+                    check(it.getLong(1) == calendarId) { "Transfer already started to another calendar" }
+                    it.getLong(0)
+                } else null
+            }
+            val values = buildEventContentValues(calendarId, draft, zone).apply {
+                put(Events.CUSTOM_APP_PACKAGE, args[0])
+                put(Events.CUSTOM_APP_URI, marker)
+            }
+            val operations = arrayListOf<ContentProviderOperation>()
+            if (existingId == null) {
+                operations += ContentProviderOperation.newAssertQuery(Events.CONTENT_URI)
+                    .withSelection(match, args).withExpectedCount(0).build()
+                operations += ContentProviderOperation.newInsert(Events.CONTENT_URI).withValues(values).build()
+            } else {
+                val uri = ContentUris.withAppendedId(Events.CONTENT_URI, existingId)
+                operations += ContentProviderOperation.newUpdate(uri).withSelection(match, args)
+                    .withValues(values).withExpectedCount(1).build()
+                operations += ContentProviderOperation.newDelete(Reminders.CONTENT_URI)
+                    .withSelection("${Reminders.EVENT_ID} = ?", arrayOf(existingId.toString())).build()
+            }
+            draft.reminderMinutesBefore?.let { minutes ->
+                val reminder = ContentProviderOperation.newInsert(Reminders.CONTENT_URI)
+                    .withValue(Reminders.MINUTES, minutes.coerceAtLeast(0))
+                    .withValue(Reminders.METHOD, Reminders.METHOD_ALERT)
+                if (existingId == null) reminder.withValueBackReference(Reminders.EVENT_ID, 1)
+                else reminder.withValue(Reminders.EVENT_ID, existingId)
+                operations += reminder.build()
+            }
+            resolver.applyBatch(CalendarContract.AUTHORITY, operations)
+        }
+    }
+
     suspend fun insertEvent(
         calendarId: Long,
         draft: CalendarEventDraft,
@@ -412,6 +455,10 @@ internal class GoogleCalendarSource(private val resolver: ContentResolver) {
 
         val description = buildString {
             append(draft.notes.trim())
+            if (draft.locationLatitude != null && draft.locationLongitude != null) {
+                if (isNotEmpty()) append("\n\n")
+                append("https://maps.google.com/?q=${draft.locationLatitude},${draft.locationLongitude}")
+            }
             val url = draft.url.trim()
             if (url.isNotBlank()) {
                 if (isNotEmpty()) append("\n\n")
@@ -429,11 +476,11 @@ internal class GoogleCalendarSource(private val resolver: ContentResolver) {
             put(Events.EVENT_TIMEZONE, timezone)
             put(Events.HAS_ALARM, if (draft.reminderMinutesBefore != null) 1 else 0)
             if (cleanRrule != null) {
-                val durationMinutes = ((dtEnd - dtStart) / 60_000L).coerceAtLeast(if (draft.isAllDay) 1440L else 15L)
-                val durationStr = if (draft.isAllDay && durationMinutes % 1440L == 0L) {
-                    "P${(durationMinutes / 1440L).coerceAtLeast(1L)}D"
-                } else {
-                    "PT${durationMinutes}M"
+                val seconds = (dtEnd - dtStart) / 1000L
+                val durationStr = when {
+                    draft.isAllDay -> "P${(seconds / 86400L).coerceAtLeast(1L)}D"
+                    seconds % 60L == 0L -> "PT${seconds / 60L}M"
+                    else -> "PT${seconds}S"
                 }
                 put(Events.RRULE, cleanRrule)
                 put(Events.DURATION, durationStr)

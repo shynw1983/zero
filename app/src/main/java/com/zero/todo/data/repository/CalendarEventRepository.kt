@@ -8,5 +8,6 @@ interface CalendarEventRepository {
     suspend fun getEventById(id: String): CalendarEvent?
     suspend fun saveEvent(event: CalendarEvent): CalendarEvent
     suspend fun deleteEvent(id: String): CalendarEvent?
+    suspend fun moveToDevice(event: CalendarEvent, writeDestination: suspend () -> Unit)
     suspend fun restoreEvent(event: CalendarEvent)
 }

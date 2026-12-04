@@ -1093,4 +1093,12 @@
     <string name="checklist_quantity">数量</string>
     <string name="checklist_quantity_hint">例：2.5 kg</string>
     <string name="installment_reminder_pending">通知設定を保存しました。期限を設定すると有効になります。</string>
+    <string name="cal_event_move">移動</string>
+    <string name="cal_event_calendar_account">%1$s（%2$s）</string>
+    <string name="cal_event_move_hint">繰り返しと通知を含む予定全体を、選択したカレンダーに移動します。</string>
+    <string name="cal_event_no_writable">この端末に表示中の書き込み可能なカレンダーがありません。</string>
+    <string name="cal_event_edit_in_calendar">保存済みの予定をカレンダーアプリで編集</string>
+    <string name="cal_event_no_editor">この予定を開けるカレンダーアプリがありません。</string>
+    <string name="cal_event_export_ics">この予定を書き出す（.ics）</string>
+    <string name="cal_event_export_hint">ファイルを移動先のカレンダーに読み込みます。読み込みを確認したら、ZERO の元の予定を削除できます。</string>
 </resources>

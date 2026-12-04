@@ -639,17 +639,24 @@ export function exportIcs(tasks, now = Date.now(), calendarEvents = []) {
       const sk = dateKey(s);
       const ek = (e > s && e.getHours()===0 && e.getMinutes()===0) ? dateKey(e) : icsNextDate(dateKey(e));
       lines.push(`DTSTART;VALUE=DATE:${icsLocalDate(sk)}`,`DTEND;VALUE=DATE:${ek.replace(/-/g,'')}`);
-    } else {
+    } else if(ev.recurrenceRule) {
+      const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
       lines.push(
-        `DTSTART:${icsLocalDateTime(dateKey(s), s.getHours()*60+s.getMinutes())}`,
-        `DTEND:${icsLocalDateTime(dateKey(e), e.getHours()*60+e.getMinutes())}`
+        `DTSTART;TZID=${zone}:${icsLocalDateTime(dateKey(s), s.getHours()*60+s.getMinutes())}`,
+        `DTEND;TZID=${zone}:${icsLocalDateTime(dateKey(e), e.getHours()*60+e.getMinutes())}`
       );
+    } else {
+      lines.push(`DTSTART:${icsStampUtc(ev.startMillis)}`,`DTEND:${icsStampUtc(e.getTime())}`);
     }
     lines.push(`SUMMARY:${escapeIcsText(ev.title)}`);
     if(ev.location?.trim()) lines.push(`LOCATION:${escapeIcsText(ev.location)}`);
+    if(Number.isFinite(ev.locationLatitude) && Number.isFinite(ev.locationLongitude)) {
+      lines.push(`GEO:${ev.locationLatitude};${ev.locationLongitude}`);
+    }
     if(ev.notes?.trim()) lines.push(`DESCRIPTION:${escapeIcsText(ev.notes)}`);
-    if(ev.url?.trim()) lines.push(`URL:${ev.url.trim()}`);
-    if(ev.recurrenceRule?.trim()) lines.push(`RRULE:${ev.recurrenceRule.trim().replace(/^RRULE:/i,'')}`);
+    if(ev.url?.trim()) lines.push(`URL:${ev.url.trim().replace(/[\r\n]/g,'')}`);
+    const rule=ev.recurrenceRule?.trim().replace(/^RRULE:/i,'').split(';').filter(part=>!/^X-ZERO-/i.test(part)).join(';');
+    if(rule) lines.push(`RRULE:${rule}`);
     if(ev.reminderMinutesBefore!=null) {
       lines.push('BEGIN:VALARM','ACTION:DISPLAY',`DESCRIPTION:${escapeIcsText(ev.title)}`,`TRIGGER:-PT${Math.max(0,ev.reminderMinutesBefore)}M`,'END:VALARM');
     }

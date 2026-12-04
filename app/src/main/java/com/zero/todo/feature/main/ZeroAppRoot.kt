@@ -277,6 +277,7 @@ fun ZeroAppRoot(
             onSelectCalendarViewMode = viewModel::selectCalendarViewMode,
             onSetCalendarWeekStart = viewModel::setCalendarWeekStart,
             onSaveCalendarEvent = viewModel::saveCalendarEvent,
+            onMoveCalendarEvent = viewModel::moveCalendarEvent,
             onDeleteCalendarEvent = viewModel::deleteCalendarEvent,
             onSelectTask = viewModel::selectTask,
             onToggleIncludeSubfolders = viewModel::toggleIncludeSubfolders,

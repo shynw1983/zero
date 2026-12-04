@@ -84,6 +84,7 @@ internal data class GoogleCalendarConnection(
     val onRequestWritePermission: () -> Unit,
     val onRetry: () -> Unit,
     val onSaveSystemEvent: suspend (existingEventId: Long?, calendarId: Long, draft: CalendarEventDraft) -> Result<Unit>,
+    val onTransferEvent: suspend (String, Long, CalendarEventDraft) -> Unit,
     val onDeleteSystemEvent: suspend (eventId: Long) -> Result<Unit>
 ) {
     val events: List<GoogleCalendarEvent> get() = (day as? GoogleCalendarDay.Ready)?.events.orEmpty()
@@ -118,7 +119,7 @@ internal fun rememberGoogleCalendarConnection(
         val writeOk = results[Manifest.permission.WRITE_CALENDAR] ?: context.canWriteCalendar()
         permissionGranted = readOk
         writeGranted = writeOk
-        permissionDenied = !readOk
+        permissionDenied = !readOk || !writeOk
         if (readOk || writeOk) retryCount++
     }
 
@@ -129,7 +130,7 @@ internal fun rememberGoogleCalendarConnection(
             if (permissionGranted != canRead || writeGranted != canWrite) {
                 permissionGranted = canRead
                 writeGranted = canWrite
-                if (canRead) permissionDenied = false
+                if (canRead && canWrite) permissionDenied = false
             }
             if (canRead) {
                 if (canWrite) {
@@ -167,7 +168,7 @@ internal fun rememberGoogleCalendarConnection(
         day = if (permissionGranted) day else GoogleCalendarDay.PermissionRequired,
         monthEventsByDate = if (permissionGranted) rangeEvents else emptyMap(),
         permissionDenied = permissionDenied,
-        canWriteCalendar = writeGranted,
+        canWriteCalendar = permissionGranted && writeGranted,
         writableCalendars = if (permissionGranted && writeGranted) writableCalendars else emptyList(),
         onConnect = {
             if (permissionDenied) {
@@ -178,7 +179,7 @@ internal fun rememberGoogleCalendarConnection(
         },
         onOpenSettings = ::openAppSettings,
         onRequestWritePermission = {
-            launcher.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
+            if (permissionDenied) openAppSettings() else launcher.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
         },
         onRetry = { retryCount++ },
         onSaveSystemEvent = { existingEventId, calendarId, draft ->
@@ -190,6 +191,7 @@ internal fun rememberGoogleCalendarConnection(
             if (result.isSuccess) retryCount++
             result
         },
+        onTransferEvent = { zeroId, calendarId, draft -> source.transferEvent(zeroId, calendarId, draft, zone) },
         onDeleteSystemEvent = { eventId ->
             val result = source.deleteEvent(eventId)
             if (result.isSuccess) retryCount++

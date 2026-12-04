@@ -1123,6 +1123,17 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    suspend fun moveCalendarEvent(event: CalendarEvent, writeDestination: suspend () -> Unit): Result<Unit> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+            runCatching {
+                calendarEventRepository.moveToDevice(event, writeDestination)
+            }.onSuccess {
+                runCatching { reminderScheduler.cancelEventReminder(event.id) }.onFailure {
+                    android.util.Log.w("ZERO", "Could not clear the moved event reminder", it)
+                }
+            }
+        }
+
     fun deleteCalendarEvent(event: CalendarEvent) {
         viewModelScope.launch {
             val previous = calendarEventRepository.deleteEvent(event.id) ?: return@launch

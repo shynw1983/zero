@@ -81,7 +81,7 @@ class SubtaskInheritanceTest {
             widgetRefresher = object : WidgetRefresher { override suspend fun refreshAll() = Unit },
             getFolderTreeUseCase = GetFolderTreeUseCase(folderRepository, taskRepository),
             appIconSwitcher = object : AppIconSwitcher { override fun syncAccentIcon(accent: ZeroAccent) = Unit },
-            calendarEventRepository = com.zero.todo.data.repository.CalendarEventRepositoryImpl(database.calendarEventDao())
+            calendarEventRepository = com.zero.todo.data.repository.CalendarEventRepositoryImpl(database)
         )
     }
 

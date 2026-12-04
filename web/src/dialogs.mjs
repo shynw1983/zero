@@ -116,6 +116,12 @@ export function eventDialog(ev, defaultDate, defaultHour = null) {
     ['1440', tr('cal_event_alert_day')]
   ];
   const alertVal = ev ? (ev.reminderMinutesBefore == null ? 'none' : String(ev.reminderMinutesBefore)) : '15';
+  if (ev?.recurrenceRule && !repeatChoices.some(([v]) => v === ev.recurrenceRule)) {
+    repeatChoices.push([ev.recurrenceRule, ev.recurrenceRule]);
+  }
+  if (!alertChoices.some(([v]) => v === alertVal)) {
+    alertChoices.push([alertVal, tr('cal_event_alert_minutes', ev.reminderMinutesBefore)]);
+  }
   const curColor = ev?.colorKey ?? 'ACCENT';
   const colorSwatches = Object.entries(EVENT_COLORS).map(([k, css]) =>
     `<label class="event-color-opt"><input type="radio" name="colorKey" value="${k}" ${curColor === k ? 'checked' : ''}><span style="--ev-color:${css}"></span></label>`
@@ -136,7 +142,8 @@ export function eventDialog(ev, defaultDate, defaultHour = null) {
     `<div class="field"><span>${esc(tr('cal_event_color'))}</span><div class="event-colors">${colorSwatches}</div></div>` +
     field(tr('cal_event_url_label'), input('url', ev?.url ?? '', 'url', `placeholder="${esc(tr('cal_event_url_placeholder'))}"`)) +
     field(tr('cal_event_notes_label'), textArea('notes', ev?.notes ?? '', `placeholder="${esc(tr('cal_event_notes_placeholder'))}"`)) +
-    `<div class="wrap">${submit('action_save')}${ev ? btn('delevent', tr('cal_event_delete'), {id: ev.id, cls: 'danger'}) : ''}</div>`,
+    `<div class="wrap">${submit('action_save')}${ev ? `<button type="submit" value="eventics">${esc(tr('cal_event_export_ics'))}</button>${btn('delevent', tr('cal_event_delete'), {id: ev.id, cls: 'danger'})}` : ''}</div>` +
+    (ev ? `<p class="muted">${esc(tr('cal_event_export_hint'))}</p>` : ''),
     ev?.id ?? ''
   );
 }

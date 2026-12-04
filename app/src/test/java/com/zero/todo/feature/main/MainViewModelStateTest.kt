@@ -159,7 +159,7 @@ class MainViewModelStateTest {
             widgetRefresher = NoOpWidgetRefresher,
             getFolderTreeUseCase = getFolderTreeUseCase,
             appIconSwitcher = iconSwitcher,
-            calendarEventRepository = com.zero.todo.data.repository.CalendarEventRepositoryImpl(database.calendarEventDao())
+            calendarEventRepository = com.zero.todo.data.repository.CalendarEventRepositoryImpl(database)
         ).also { viewModelJobs += it.viewModelScope.coroutineContext.job }
 
     @Test

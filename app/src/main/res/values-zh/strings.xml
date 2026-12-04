@@ -1093,4 +1093,12 @@
     <string name="checklist_quantity">数量</string>
     <string name="checklist_quantity_hint">如 2.5 kg</string>
     <string name="installment_reminder_pending">提醒设置已保存，填入截止日期后生效。</string>
+    <string name="cal_event_move">移动</string>
+    <string name="cal_event_calendar_account">%1$s（%2$s）</string>
+    <string name="cal_event_move_hint">移动后，整条日程及其重复规则和提醒将归入所选日历。</string>
+    <string name="cal_event_no_writable">设备上没有可见且可写的日历。</string>
+    <string name="cal_event_edit_in_calendar">在系统日历中编辑已保存的日程</string>
+    <string name="cal_event_no_editor">没有日历应用可以打开此日程。</string>
+    <string name="cal_event_export_ics">导出此日程（.ics）</string>
+    <string name="cal_event_export_hint">将文件导入目标日历。确认导入成功后，可删除 ZERO 中的原日程。</string>
 </resources>

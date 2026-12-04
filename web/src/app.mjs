@@ -1299,13 +1299,18 @@ async function submitForm(f,op) {
       const latRaw=data.locationLatitude, lngRaw=data.locationLongitude;
       const latNum=latRaw!=='' && latRaw!=null && Number.isFinite(Number(latRaw)) ? Number(latRaw) : null;
       const lngNum=lngRaw!=='' && lngRaw!=null && Number.isFinite(Number(lngRaw)) ? Number(lngRaw) : null;
+      const fields={title,startMillis,endMillis,isAllDay,location:(data.location??'').trim(),
+        locationLatitude:latNum,locationLongitude:lngNum,
+        notes:(data.notes??'').trim(),url:(data.url??'').trim(),colorKey:data.colorKey||'ACCENT',
+        recurrenceRule:data.recurrenceRule||null,reminderMinutesBefore:Number.isFinite(reminder)?reminder:null,
+        updatedAt:Date.now(),isDeleted:false};
+      if(op==='eventics' && id){
+        const event=db.calendarEvents.find(row=>row.id===id && !row.isDeleted);
+        if(event)download('ZERO-'+sDate+'.ics',exportIcs([],Date.now(),[{...event,...fields}]),'text/calendar;charset=utf-8');
+        break;
+      }
       await change(s=>{
-        const now=Date.now(), existing=id?s.backup.calendarEvents.find(r=>r.id===id):null;
-        const fields={title,startMillis,endMillis,isAllDay,location:(data.location??'').trim(),
-          locationLatitude:latNum,locationLongitude:lngNum,
-          notes:(data.notes??'').trim(),url:(data.url??'').trim(),colorKey:data.colorKey||'ACCENT',
-          recurrenceRule:data.recurrenceRule||null,reminderMinutesBefore:Number.isFinite(reminder)?reminder:null,
-          updatedAt:now,isDeleted:false};
+        const existing=id?s.backup.calendarEvents.find(r=>r.id===id):null;
         if(existing)Object.assign(existing,fields);
         else s.backup.calendarEvents.push(newCalendarEvent(title,fields));
       });
