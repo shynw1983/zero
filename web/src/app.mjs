@@ -1,3 +1,4 @@
+import {appendChecklistRows,checklistLabel,checklistQuantity,editChecklistRow,freshChecklist,uncheckedText} from './checklist.mjs';
 import {createNextInstallment} from './installments.mjs';
 import {installmentSettings,installmentDialog,readInstallment,updateInstallmentDialog} from './installment-dialog.mjs';
 import {tr,esc,btn,icon,formLabel,input,select,lang,language,fmtDate,pathsFor,minute,named,checklist} from './ui.mjs';
@@ -198,6 +199,7 @@ function dialog(key,title,html,id='') {
   tickTimer();
 }
 function dismissDialog() {
+  if(modalKey.startsWith('checklist') && checkOrigin){returnToChecklist();return;}
   const returned=modalKey==='confirm'?cancelConfirmation:null;
   if(modalKey==='settings'&&modalId){showSettings();return;}
   closeModal();cancelConfirmation=null;returned?.();
@@ -268,7 +270,10 @@ function applyDetail(t,db,data,tags) {
   const title=data.title.trim();
   if(!title) throw Error('web_conflict');
   const oldPlan=t.plannedDate;
-  Object.assign(t,{title,description:data.description,firstStepCompleted:t.firstStep===data.firstStep.trim()&&t.firstStepCompleted,
+  // Browser textareas normalize line breaks, even when only a different field changed.
+  const previousNote=t.description??'';
+  const description=previousNote.replace(/\r\n|\r/g,'\n')===data.description?previousNote:data.description;
+  Object.assign(t,{title,description,firstStepCompleted:t.firstStep===data.firstStep.trim()&&t.firstStepCompleted,
     firstStep:data.firstStep.trim()||null,plannedDate:data.plannedDate||null,plannedStartMinute:data.plannedDate?minute(data.plannedTime):null,
     priority:+data.priority,estimatedMinutes:+data.estimatedMinutes||null});
   if(oldPlan && t.plannedDate>oldPlan) t.deferCount=(t.deferCount??0)+1;
@@ -287,7 +292,7 @@ function applyDetail(t,db,data,tags) {
   }
   if(t.recurrenceRule!==(data.recurrenceRule||null)) {t.recurrenceRule=data.recurrenceRule||null;t.recurrenceAnchor=t.recurrenceRule?t.dueDate:null;}
   if(data.projectStartMonth!==undefined) t.projectStartMonth=data.projectStartMonth||null;
-  if(data.newCheck.trim()) t.description+=(t.description?'\n':'')+'- [ ] '+data.newCheck.trim();
+  if(data.newCheck.trim()) t.description=appendChecklistRows(t.description??'',data.newCheck);
   const newParent=data.parentTaskId||null, parent=db.tasks.find(row=>row.id===newParent);
   const folder=(parent?.folderId??(parent?null:data.folderId||null));
   if(t.folderId!==folder || t.parentTaskId!==newParent) {
@@ -624,6 +629,48 @@ function schedulePlaceSuggest(f, query, explicit=false) {
   if(explicit) run();
   else placeSuggestTimer=setTimeout(run, 320);
 }
+let checkOrigin;
+function startChecklistAction(id, el) {
+  const row=el.closest('.checkrow')?.dataset;
+  checkOrigin={id,scroll:el.closest('.detailbody')?.scrollTop??0,wasModal:modalKey==='task',
+    row:row?{index:Number(row.line),label:row.label,done:row.done==='true'}:null};
+}
+function returnToChecklist(id=checkOrigin.id) {
+  const {wasModal,scroll}=checkOrigin;
+  checkOrigin=null;
+  if(!wasModal)closeModal();
+  openTask(id);
+  const body=(modal.open?modal:root).querySelector('.detailbody');
+  if(body)body.scrollTop=scroll;
+}
+function checklistEditor(mode) {
+  const {id,row}=checkOrigin, task=state.backup.tasks.find(t=>t.id===id);
+  const isQuantity=mode==='quantity', reuse=mode==='reuse';
+  const key=reuse?'checklist_reuse':isQuantity?'checklist_quantity':'detail_edit_checklist_item';
+  const initial=reuse?task.title+tr('task_copy_suffix'):isQuantity?checklistLabel(row.label).quantity??'':row.label;
+  const attrs=isQuantity?'autofocus placeholder="'+esc(tr('checklist_quantity_hint'))+'"':'autofocus required';
+  dialog('checklistEdit',tr(key),form('checklistEdit',
+    formLabel(tr(reuse?'web_title':key),input('value',initial,'text',attrs))+submit('action_save'),id),id);
+  modal.querySelector('form').dataset.mode=mode;
+}
+async function copyUnchecked(id) {
+  const text=uncheckedText(checklist(state.backup.tasks.find(t=>t.id===id).description));
+  if(!text)return;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const field=document.createElement('textarea');
+    field.value=text;
+    modal.querySelector('.dialogbody').append(field);
+    field.focus();field.select();
+    if(!document.execCommand('copy')){
+      field.readOnly=true;
+      field.setAttribute('aria-label',tr('checklist_copy_open'));
+      return;
+    }
+  }
+  returnToChecklist();message(tr('checklist_copied'));
+}
 async function action(key,id,el) {
   const db=state.backup;
   switch(key) {
@@ -781,6 +828,37 @@ async function action(key,id,el) {
     case 'quickplan':u.quickPlan=(u.quickPlan??defaultQuickPlan(u))===id?'':id;render();root.querySelector('form[data-form=quick] [name=title]')?.focus();break;
     case 'expandgroup':{const [type,gid]=splitGroup(id);await change(s=>{const group=s.backup[type==='folder'?'folders':'tags'].find(r=>r.id===gid);group.isExpanded=group.isExpanded===false;group.updatedAt=Date.now();});break;}
     case 'task':if(['review','rowoptions'].includes(modalKey))closeModal();openTask(id);break;
+    case 'checkmenu': {
+      startChecklistAction(id,el);
+      const items=checklist(db.tasks.find(t=>t.id===id).description);
+      const choices=[];
+      if(items.some(c=>!c.done))choices.push(['checkcopy','checklist_copy_open',id]);
+      choices.push(['checkhide',u.hideChecked===id?'checklist_show_all':'checklist_hide_done',id],['checkreuse','checklist_reuse',id]);
+      dialog('checklistMenu',tr('checklist_actions'),menu(choices),id);
+      break;}
+    case 'checkrowmenu': {
+      startChecklistAction(id,el);
+      const items=checklist(db.tasks.find(t=>t.id===id).description),row=checkOrigin.row;
+      const pos=items.findIndex(c=>c.index===row.index && c.label===row.label && c.done===row.done);
+      if(pos<0)throw Error('web_conflict');
+      const choices=[['checkquantity','checklist_quantity',id]];
+      if(u.hideChecked!==id && pos>0)choices.push(['checkup','web_move_up',id]);
+      if(u.hideChecked!==id && pos<items.length-1)choices.push(['checkdown','web_move_down',id]);
+      choices.push(['checkrename','detail_edit_checklist_item',id],['checkremove','detail_remove_checklist_item',id]);
+      dialog('checklistRow',tr('detail_checklist_item_actions'),menu(choices),id);
+      break;}
+    case 'checkcopy':await copyUnchecked(id);break;
+    case 'checkhide':u.hideChecked=u.hideChecked===id?null:id;returnToChecklist();break;
+    case 'checkreuse':checklistEditor('reuse');break;
+    case 'checkquantity':
+      if(el.closest('.checkrow'))startChecklistAction(id,el);
+      checklistEditor('quantity');break;
+    case 'checkrename':checklistEditor('rename');break;
+    case 'checkup':
+    case 'checkdown':
+    case 'checkremove':
+      await updateTask(id,t=>{t.description=editChecklistRow(t.description,checkOrigin.row,key.slice(5));},{paint:false});
+      returnToChecklist();break;
     case 'addcheck':{
       const scroll=el.closest('.detailbody').scrollTop;
       openTask(id);
@@ -1063,6 +1141,30 @@ function splitGroup(value) {const idx=value.indexOf(':');return [value.slice(0,i
 async function submitForm(f,op) {
   const key=f.dataset.form,id=f.dataset.id,data=getForm(f),db=state.backup;
   switch(key) {
+    case 'checklistEdit': {
+      const mode=f.dataset.mode,value=data.value.trim();
+      if(mode==='reuse'){
+        if(!value)return;
+        let created;
+        await change(s=>{
+          const source=s.backup.tasks.find(t=>t.id===id && !t.isDeleted);
+          if(!source)throw Error('web_conflict');
+          created=newTask(value,{parentTaskId:source.parentTaskId,folderId:source.folderId,description:freshChecklist(checklist(source.description))});
+          s.backup.tasks.push(created);
+        },{paint:false});
+        returnToChecklist(created.id);
+      } else {
+        const qty=mode==='quantity'?checklistQuantity(value):null;
+        if(mode==='quantity' && value && !qty){
+          f.elements.value.setCustomValidity(tr('checklist_quantity_hint'));f.reportValidity();return;
+        }
+        if(mode==='rename' && !value)return;
+        const row=checkOrigin.row,name=checklistLabel(row.label).name;
+        const label=mode==='rename'?value:qty?name+' *'+qty:name;
+        await updateTask(id,t=>{t.description=editChecklistRow(t.description,row,'rename',label);},{paint:false});
+        returnToChecklist();
+      }
+      break;}
     case 'allDayReminder': {
       const value=minute(data.clock);
       if(Number.isInteger(value) && value>=0 && value<1440) {
@@ -1306,6 +1408,9 @@ async function savePendingDetail(){
     if(!pending.reportValidity())return false;
     const data=getForm(pending),tags=new FormData(pending).getAll('tagId');
     await updateTask(pending.dataset.id,(t,b)=>applyDetail(t,b,data,tags),{paint:false});
+    pending.elements.description.value=state.backup.tasks.find(t=>t.id===pending.dataset.id).description??'';
+    pending.elements.newCheck.value='';
+    pending.querySelector('[data-action=addcheck]').disabled=true;
     delete pending.dataset.dirty;
   }
   return true;
@@ -1399,14 +1504,16 @@ document.addEventListener('change',guarded(async e=>{
       if(modal.open)openTask(tid);
     } catch {message(tr('detail_attachment_error'));} finally {el.value='';}
   } else if(el.matches('[data-check]')){
-    const f=el.closest('form'),notes=f.elements.description,lines=notes.value.split('\n'),index=+el.dataset.check;
-    const item=checklist(notes.value).find(c=>c.index===index);
-    if(!item){el.checked=!el.checked;return;}
-    lines[index]=lines[index].replace(/^(\s*[-*+]\s+\[)[ xX](\])/,(_,a,b)=>a+(el.checked?'x':' ')+b);
-    notes.value=lines.join('\n');
+    const f=el.closest('form'), stored=el.closest('.checkrow').dataset;
+    const scroll=f.querySelector('.detailbody').scrollTop;
+    const row={index:Number(el.dataset.check),label:stored.label,done:stored.done==='true'};
     const data=getForm(f),tags=new FormData(f).getAll('tagId');
-    await updateTask(el.dataset.id,(t,db)=>applyDetail(t,db,data,tags),{paint:false});
-    if(!modal.open)render();else openTask(el.dataset.id);
+    await updateTask(el.dataset.id,(t,db)=>{
+      applyDetail(t,db,data,tags);
+      t.description=editChecklistRow(t.description,row,'toggle');
+    },{paint:false});
+    openTask(el.dataset.id);
+    (modal.open?modal:root).querySelector('.detailbody').scrollTop=scroll;
   }
 }));
 document.addEventListener('input',e=>{
@@ -1425,7 +1532,11 @@ document.addEventListener('input',e=>{
     if(quick.dataset.filled!==filled){quick.dataset.filled=filled;fitQuickPlans(quick.querySelector('.quick-plans'));}
   }
   const edit=e.target.closest('form[data-form=detail]');if(edit)edit.dataset.dirty='true';
-  if(edit && e.target.name==='newCheck') edit.querySelector('[data-action=addcheck]').disabled=!e.target.value.trim();
+  if(e.target.closest('form[data-form=checklistEdit]'))e.target.setCustomValidity('');
+  if(edit && e.target.name==='newCheck'){
+    e.target.rows=Math.min(4,e.target.value.split('\n').length);
+    edit.querySelector('[data-action=addcheck]').disabled=!e.target.value.trim();
+  }
   const evForm=e.target.closest('form[data-form=event]');
   if(evForm && e.target.name==='location'){
     if(evForm.elements.locationLatitude) evForm.elements.locationLatitude.value='';
@@ -1483,7 +1594,7 @@ root.addEventListener('dragend',()=>{
   for(const slot of root.querySelectorAll('[data-drop-active]')) delete slot.dataset.dropActive;
 });
 document.addEventListener('keydown',e=>{
-  if(e.key==='Enter' && !e.isComposing && e.target.matches('form[data-form=detail] [name=newCheck]')){
+  if(e.key==='Enter' && !e.shiftKey && !e.isComposing && e.target.matches('form[data-form=detail] [name=newCheck]')){
     e.preventDefault();
     e.target.form.querySelector('[data-action=addcheck]').click();
     return;

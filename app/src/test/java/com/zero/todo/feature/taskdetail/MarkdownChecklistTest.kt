@@ -7,6 +7,31 @@ import org.junit.Test
 
 class MarkdownChecklistTest {
     @Test
+    fun `quantities accept local units and leave dimensions intact`() {
+        for ((text, name, amount) in listOf(
+            Triple("牛すじ *2.5kg", "牛すじ", "2.5 kg"), Triple("牛バラ ＊３パック", "牛バラ", "3 パック"),
+            Triple("Model 12 *2", "Model 12", "2"), Triple("Milk*2L", "Milk", "2 L"), Triple("양말 × ３켤레", "양말", "3 켤레"),
+            Triple("保鲜袋 30×40cm *2盒", "保鲜袋 30×40cm", "2 盒")
+        )) {
+            val expected = ChecklistLabel(name, amount)
+            assertEquals(expected, checklistLabel(text))
+            assertEquals(expected, checklistLabel(expected.plainText()))
+        }
+        listOf("袋 30×40cm", "袋 30 × 40cm", "USB 3.0", "https://example.org/p*2", "Milk *many").forEach {
+            assertEquals(ChecklistLabel(it), checklistLabel(it))
+        }
+    }
+
+    @Test
+    fun `batch entry and reordering preserve notes and code examples`() {
+        val note = "Intro\r\n+ [X] Milk *2L\r\nParagraph\r\n~~~md\r\n- [ ] Example"
+        val added = appendChecklistRows(note, "牛すじ *2kg\n\n- [x] 양말 *3켤레")
+        assertEquals(listOf("Milk *2L", "牛すじ *2kg", "양말 *3켤레"), markdownChecklistItems(added).map { it.text })
+        assertEquals(added.replace("+ [X] Milk *2L", "- [ ] 牛すじ *2kg").replace("Paragraph\r\n- [ ] 牛すじ *2kg", "Paragraph\r\n+ [X] Milk *2L"), moveChecklistRow(added, 3, -1))
+        assertEquals(added, moveChecklistRow(added, 1, -1))
+    }
+
+    @Test
     fun `only the selected checklist marker changes`() {
         val notes = "# Packing\r\n- [ ] Passport\r\n  - [X] Charger\r\n- Socks"
         val checked = "# Packing\r\n- [x] Passport\r\n  - [X] Charger\r\n- Socks"

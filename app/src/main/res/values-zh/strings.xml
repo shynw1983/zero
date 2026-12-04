@@ -1083,4 +1083,13 @@
     <string name="reminder_7d_before">7 天前</string>
     <string name="reminder_14d_before">14 天前</string>
     <string name="reminder_time_passed">这个提醒时间已经过去。</string>
+    <string name="checklist_actions">清单选项</string>
+    <string name="checklist_copy_open">复制未勾选项</string>
+    <string name="checklist_copied">已复制未勾选项</string>
+    <string name="checklist_show_all">显示已勾选项</string>
+    <string name="checklist_hide_done">隐藏已勾选项</string>
+    <string name="checklist_reuse">复用清单</string>
+    <string name="checklist_input_hint">添加项目，如 牛肉 *2kg</string>
+    <string name="checklist_quantity">数量</string>
+    <string name="checklist_quantity_hint">如 2.5 kg</string>
 </resources>

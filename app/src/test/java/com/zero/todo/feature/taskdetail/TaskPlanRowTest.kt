@@ -157,13 +157,13 @@ class TaskPlanRowTest {
 
     @Test
     fun `task checklist responds to touch targets while notes are being edited`() {
-        val original = "訪問先の情報\n- [ ] 日程を確認する"
+        val original = "仕入先の情報\n- [ ] 牛すじ *2.5kg"
         var saved = original
         withRow(320, 1f, darkTheme = false, content = {
             TaskChecklistSection(
                 taskId = "task",
                 items = markdownChecklistItems(original),
-                onAdd = { saved = appendMarkdownChecklistItem(saved, it) },
+                onAdd = { saved = appendChecklistRows(saved, it) },
                 onToggle = { saved = toggleMarkdownChecklistItem(saved, it) },
                 onRename = { _, _ -> },
                 onRemove = {},
@@ -175,10 +175,15 @@ class TaskPlanRowTest {
             assertTrue(checkbox.boundsInRoot.width >= 48f && checkbox.boundsInRoot.height >= 48f)
             assertEquals(ToggleableState.Off, checkbox.config.getOrNull(SemanticsProperties.ToggleableState))
             assertTrue(checkbox.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true)
+            val amount = nodes.single { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "2.5 kg" } == true
+            }
+            assertTrue(amount.config.getOrNull(SemanticsActions.OnClick) != null)
+            assertTrue(amount.boundsInRoot.width >= 44f && amount.boundsInRoot.height >= 44f)
             val input = nodes.single { it.config.getOrNull(SemanticsActions.SetText) != null }
-            assertTrue(input.config.getOrNull(SemanticsActions.SetText)?.action?.invoke(AnnotatedString("地図を保存する")) == true)
+            assertTrue(input.config.getOrNull(SemanticsActions.SetText)?.action?.invoke(AnnotatedString("牛バラ ＊３パック\n豚バラ ×500g")) == true)
             assertTrue(input.config.getOrNull(SemanticsActions.OnImeAction)?.action?.invoke() == true)
-            assertEquals("訪問先の情報\n- [x] 日程を確認する\n- [ ] 地図を保存する", saved)
+            assertEquals("仕入先の情報\n- [x] 牛すじ *2.5kg\n- [ ] 牛バラ ＊３パック\n- [ ] 豚バラ ×500g", saved)
         }
     }
 

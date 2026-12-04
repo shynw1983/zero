@@ -66,6 +66,21 @@ class TaskAndTagRepositoryTest {
         assertNull(taskRepository.nextInstallment(source, rule))
     }
 
+    @Test
+    fun `reuse creates an unscheduled sibling and keeps the source checklist`() = runBlocking {
+        val parent = taskRepository.createTask("発注")
+        val note = "memo\n- [x] 米 *3袋"
+        val task = taskRepository.createTask("今日", parentTaskId = parent.id, dueDate = 12345, description = note)
+        val next = requireNotNull(taskRepository.reuseChecklist(task.id, "明日", "- [ ] 米 *3袋"))
+        assertEquals(parent.id, next.parentTaskId)
+        assertNull(next.dueDate)
+        assertFalse(next.isCompleted)
+        assertEquals("- [ ] 米 *3袋", next.description)
+        assertEquals(note, taskRepository.getTaskById(task.id)?.description)
+        taskRepository.softDeleteTask(task.id)
+        assertNull(taskRepository.reuseChecklist(task.id, "別の日", "- [ ] 米 *3袋"))
+    }
+
     @After
     fun tearDown() {
         database.close()

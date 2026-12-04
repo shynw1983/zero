@@ -1083,4 +1083,13 @@
     <string name="reminder_7d_before">7 days before</string>
     <string name="reminder_14d_before">14 days before</string>
     <string name="reminder_time_passed">This reminder time has already passed.</string>
+    <string name="checklist_actions">Checklist options</string>
+    <string name="checklist_copy_open">Copy unchecked items</string>
+    <string name="checklist_copied">Unchecked items copied</string>
+    <string name="checklist_show_all">Show completed items</string>
+    <string name="checklist_hide_done">Hide completed items</string>
+    <string name="checklist_reuse">Reuse checklist</string>
+    <string name="checklist_input_hint">Add an item, e.g. Milk *2L</string>
+    <string name="checklist_quantity">Quantity</string>
+    <string name="checklist_quantity_hint">e.g. 2.5 kg</string>
 </resources>

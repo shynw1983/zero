@@ -1,3 +1,4 @@
+import {checklistLabel} from './checklist.mjs';
 import {tr,esc,icon,btn,formLabel,input,select,textArea,fmtDate,clockTime,minute,priority,named,pathsFor,checklist,lang} from './ui.mjs';
 import {dateKey,localDay,overdue,triageItems,treeRows,treeRowsFrom,taskCardLocations,weeklyCalibration,parseRecurrenceRule,serializeRecurrenceRule,expandCalendarEventsForRange,EVENT_COLORS} from './model.mjs';
 import {quickCapsule} from './quick-input.mjs';
@@ -412,9 +413,13 @@ export function detail(db,t,u,hideCompleted = true) {
   </section>
   <section class="contentblock"><div class="stepheading"><label for="step-${esc(t.id)}">${tr('now_first_step_label')}</label>${btn('breakdown',tr('detail_ai_breakdown_btn'),{id:t.id})}</div>${input('firstStep',t.firstStep,'text',`id="step-${esc(t.id)}"`)}</section>
   <section class="contentblock">
-    <h3>${tr('detail_checklist_title')} <small>${checks.filter(c=>c.done).length} / ${checks.length}</small></h3>
-    ${checks.length?`<div class="detailchecks">${checks.map(c=>`<label class="checkline"><input type="checkbox" data-check="${c.index}" data-id="${esc(t.id)}" ${c.done?'checked':''}><span>${esc(c.label)}</span></label>`).join('')}</div>`:''}
-    <div class="detailadd">${input('newCheck','','text',`aria-label="${esc(tr('detail_add_checklist_item'))}" placeholder="${esc(tr('detail_add_checklist_item'))}"`)}
+    <h3 class="checkheading"><span>${tr('detail_checklist_title')}</span><small>${checks.filter(c=>c.done).length} / ${checks.length}</small>${checks.length?btn('checkmenu',tr('checklist_actions'),{art:'more',only:true,id:t.id}):''}</h3>
+    ${checks.some(c=>!c.done||u.hideChecked!==t.id)?`<div class="detailchecks">${checks.filter(c=>!c.done||u.hideChecked!==t.id).map(c=>{
+      const label=checklistLabel(c.label);
+      return `<div class="checkrow" data-line="${c.index}" data-label="${esc(c.label)}" data-done="${c.done}"><label class="checkline"><input type="checkbox" data-check="${c.index}" data-id="${esc(t.id)}" ${c.done?'checked':''}><span>${esc(label.name)}</span></label>
+        ${label.quantity?btn('checkquantity',label.quantity,{id:t.id,cls:'checkamount'}):''}${btn('checkrowmenu',tr('detail_checklist_item_actions'),{id:t.id,art:'more',only:true})}</div>`;
+    }).join('')}</div>`:''}
+    <div class="detailadd">${textArea('newCheck','','rows="1" enterkeyhint="done" aria-label="'+esc(tr('detail_add_checklist_item'))+'" placeholder="'+esc(tr('checklist_input_hint'))+'"')}
       ${btn('addcheck',tr('detail_add_checklist_item'),{art:'plus',only:true,id:t.id,attr:'disabled'})}</div>
   </section>
   <section class="contentblock project-subtasks" data-hide-completed="${canReveal && !revealed}"><h3>${tr('detail_subtasks')} <small>${completedCount} / ${subs.length}</small></h3>

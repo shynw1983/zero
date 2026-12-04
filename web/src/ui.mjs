@@ -67,12 +67,4 @@ export function pathsFor(rows) {
     return [r.id,parts.join(' / ')];
   });
 }
-export function checklist(text) {
-  let fence=null;
-  return (text??'').split('\n').flatMap((line,index)=>{
-    const delim=line.trimStart().match(/^(\x60{3,}|~{3,})/);
-    if(delim) {if(!fence) fence=delim[1]; else if(delim[1].startsWith(fence)) fence=null; return [];}
-    const hit=!fence && line.match(/^(\s*[-*+]\s+\[)([ xX])(\]\s+)(.*)$/);
-    return hit ? [{index,done:hit[2]!==' ',label:hit[4]}] : [];
-  });
-}
+export {checklist} from './checklist.mjs';

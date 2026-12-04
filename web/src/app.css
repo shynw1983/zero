@@ -248,9 +248,16 @@ button.primary {color:var(--on-accent);background:var(--accent);border-color:var
 .noteblock textarea,.contentblock>input,.detailbody .propertybody .field :is(input,select) {min-height:48px;padding:10px 12px}
 .detailchecks {border-radius:var(--card-radius);background:var(--surface);border:var(--hairline) solid var(--line);overflow:hidden}
 .detailchecks .checkline {min-height:48px;padding-inline:12px}
-.detailchecks .checkline+.checkline {border-top:var(--hairline) solid var(--line)}
+.checkrow+.checkrow {border-top:var(--hairline) solid var(--line)}
 .detailadd,.childadd {display:flex;align-items:center;min-height:48px;border:var(--hairline) solid var(--line);border-radius:var(--small-radius);background:var(--surface)}
-.detailadd input {flex:1;width:0;min-height:46px;border:0;background:transparent;padding-inline:12px}
+.detailadd textarea {flex:1;width:0;min-height:46px;max-height:8em;border:0;background:transparent;padding:11px 12px;resize:none;line-height:24px}
+.checkheading {display:flex;align-items:center;gap:6px}
+.checkheading span:first-child {flex:1}
+.checkheading .iconbtn,.checkrow .iconbtn {width:44px;min-height:44px;border:0;background:transparent}
+.checkrow {display:flex;align-items:center}
+.checkrow .checkline {flex:1;min-width:0;overflow-wrap:anywhere}
+.checkrow .checkline:has(:checked) span {text-decoration:line-through;color:var(--muted)}
+.checkrow .checkamount {max-width:38%;min-width:44px;min-height:44px;padding:4px 8px;border:0;background:transparent;color:var(--accent);font:var(--type-dateCompact);overflow-wrap:anywhere}
 .detailadd .iconbtn {width:48px;min-height:46px}
 .childadd {flex-direction:row-reverse;justify-content:space-between;padding-inline:12px 15px;color:var(--secondary)}
 .detail-save {display:none}

@@ -315,6 +315,7 @@ fun ZeroAppRoot(
             onUpdateTaskPlaceTriggerOverride = viewModel::updateTaskPlaceTriggerOverride,
             onDeleteTask = viewModel::deleteTask,
             installmentAccount = installmentAccount,
+            onReuseChecklist = viewModel::reuseChecklist,
             onNextInstallment = viewModel::nextInstallment,
             onDuplicateTask = { task ->
                 viewModel.duplicateTask(task, localizedContext.getString(R.string.task_copy_suffix))

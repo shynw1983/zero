@@ -1083,4 +1083,13 @@
     <string name="reminder_7d_before">7일 전</string>
     <string name="reminder_14d_before">14일 전</string>
     <string name="reminder_time_passed">이 알림 시간은 이미 지났습니다.</string>
+    <string name="checklist_actions">체크리스트 옵션</string>
+    <string name="checklist_copy_open">미완료 항목 복사</string>
+    <string name="checklist_copied">미완료 항목을 복사했어요</string>
+    <string name="checklist_show_all">완료 항목 표시</string>
+    <string name="checklist_hide_done">완료 항목 숨기기</string>
+    <string name="checklist_reuse">체크리스트 재사용</string>
+    <string name="checklist_input_hint">항목 추가 (예: 우유 *2L)</string>
+    <string name="checklist_quantity">수량</string>
+    <string name="checklist_quantity_hint">예: 2.5 kg</string>
 </resources>

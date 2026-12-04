@@ -146,6 +146,12 @@ class TaskRepositoryImpl @Inject constructor(
             rootCopy?.let { taskDao.getTaskWithTags(it.id)?.toDomain() ?: it }
         }
 
+    override suspend fun reuseChecklist(sourceId: String, title: String, checklist: String): TaskItem? =
+        database.withTransaction {
+            val source = taskDao.getTaskById(sourceId) ?: return@withTransaction null
+            createTask(title = title, folderId = source.folderId, parentTaskId = source.parentTaskId, description = checklist)
+        }
+
     override suspend fun nextInstallment(source: TaskItem, rule: InstallmentRule): TaskItem? =
         database.withTransaction {
             val current = taskDao.getTaskById(source.id) ?: return@withTransaction null

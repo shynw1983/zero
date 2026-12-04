@@ -58,11 +58,64 @@ internal fun markdownChecklistItems(markdown: String): List<MarkdownChecklistIte
         line.checklist?.let { MarkdownChecklistItem(index, it.groupValues[2], it.groupValues[1] != " ") }
     }
 
+internal data class ChecklistLabel(val name: String, val quantity: String? = null) {
+    fun plainText(): String {
+        if (quantity == null) return name
+        // Keep models ending in a number distinguishable from dimensions when pasted again.
+        val separator = if (name.lastOrNull()?.isDigit() == true) "*" else "×"
+        return "$name $separator $quantity"
+    }
+}
+
+private val quantityValue = Regex("""([0-9０-９]+(?:[.．][0-9０-９]+)?)[ \t　]*([\p{L}\p{M}ℓ%％]*)""")
+internal fun checklistQuantity(input: String): String? {
+    val parts = quantityValue.matchEntire(input.trim()) ?: return null
+    val amount = java.text.Normalizer.normalize(parts.groupValues[1], java.text.Normalizer.Form.NFKC)
+    return listOf(amount, parts.groupValues[2]).filter { it.isNotEmpty() }.joinToString(" ")
+}
+
+internal fun checklistLabel(text: String): ChecklistLabel {
+    val marker = text.lastIndexOfAny(charArrayOf('*', '＊', '×'))
+    if (marker < 1) return ChecklistLabel(text)
+    val prefix = text.substring(0, marker)
+    val name = prefix.trimEnd()
+    if (name.isEmpty()) return ChecklistLabel(text)
+    val lastWord = name.takeLastWhile { !it.isWhitespace() }
+    if (name == prefix && (name.last().isDigit() || name.last() in "*＊×" || "://" in lastWord)) return ChecklistLabel(text)
+    if (text[marker] == '×' && lastWord.all { it.isDigit() }) return ChecklistLabel(text)
+    val amount = checklistQuantity(text.substring(marker + 1)) ?: return ChecklistLabel(text)
+    return ChecklistLabel(name, amount)
+}
+
+internal fun appendChecklistRows(markdown: String, input: String): String {
+    val labels = input.lineSequence().map { line ->
+        val text = line.trim()
+        checklistMarker.matchEntire(text)?.groupValues?.get(2) ?: text
+    }.filter { it.isNotBlank() }.toList()
+    return appendChecklistLabels(markdown, labels)
+}
+
+internal fun moveChecklistRow(markdown: String, index: Int, step: Int): String {
+    val lines = markdownNoteLines(markdown)
+    val rows = lines.filter { it.checklist != null }
+    val current = lines.getOrNull(index) ?: return markdown
+    val position = rows.indexOfFirst { it.start == current.start }
+    if (position < 0 || step !in listOf(-1, 1)) return markdown
+    val other = rows.getOrNull(position + step) ?: return markdown
+    val (first, last) = if (current.start < other.start) current to other else other to current
+    return markdown.replaceRange(last.start, last.start + last.text.length, first.text)
+        .replaceRange(first.start, first.start + first.text.length, last.text)
+}
+
 internal fun appendMarkdownChecklistItem(markdown: String, input: String): String {
     val label = inlineChecklistLabel(input)
-    if (label.isEmpty()) return markdown
+    return appendChecklistLabels(markdown, listOf(label).filter { it.isNotEmpty() })
+}
+
+private fun appendChecklistLabels(markdown: String, labels: List<String>): String {
+    if (labels.isEmpty()) return markdown
     val newline = lineBreak.find(markdown)?.value ?: "\n"
-    val item = "- [ ] $label"
+    val item = labels.joinToString(newline) { "- [ ] $it" }
     if (markdown.isEmpty()) return item
 
     val lines = markdownNoteLines(markdown)

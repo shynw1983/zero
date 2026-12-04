@@ -2090,6 +2090,15 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    fun reuseChecklist(source: TaskItem, name: String, checklist: String) {
+        if (name.isBlank() || checklist.isBlank()) return
+        viewModelScope.launch {
+            val created = taskRepository.reuseChecklist(source.id, name.trim(), checklist) ?: return@launch
+            selectTask(created.id)
+            widgetRefresher.refreshTasks()
+        }
+    }
+
     fun nextInstallment(task: TaskItem, rule: InstallmentRule) {
         viewModelScope.launch {
             taskRepository.nextInstallment(task, rule)?.let {

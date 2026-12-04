@@ -3,13 +3,13 @@
 > **给 AI 的强制指令**：
 > 1. **禁止全盘扫描项目**。先阅读本文件，仅根据下方列出的“当前涉及文件”按需读取代码。
 > 2. 忽略 `build/`、`app/build/`、`.gradle/`、`.kotlin/`、`.codex-attachments/` 等构建、缓存与附件目录。
-> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.31.1）。
+> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.32.0）。
 
 ---
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.31.1`（`versionCode = 101`，Room **10**，备份 **v8**）。
+* **当前发布版本**：`v2.32.0`（`versionCode = 102`，Room **10**，备份 **v8**）。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -36,6 +36,7 @@
 * **核心 UI / 页面**：
   * 执行页：`feature/execute/ExecuteHostScreen.kt`（主题切换宿主）、`MonolithThemeView.kt`、`RunwayThemeView.kt`、`AtlasThemeView.kt`（3D 地图主题，含 GroundOverlay 高斯渐变光晕 + 60fps `AtlasSpatialMotionOverlay`）、`AtlasMapStyles.kt`、`AtlasQuestBuilder.kt`
   * 整理库：`feature/tasklist/`（`TaskListPane`、`QuickInputCapsule`、`AntiMisclickTaskCard`、`UndoCapsule`）、`feature/folder/`（`FolderTreePanel`、`TagPlaceConfigDialog` 地点标签配置与 Google Places 实时联想）、`feature/taskdetail/TaskDetailPane.kt`、`feature/calendar/`（`CalendarPane`、`CalendarEventEditorDialog` 含 Google Places 自动补全、`GoogleCalendarIntegration`）、`feature/matrix/`、`feature/trash/`
+  * 清单：`feature/taskdetail/TaskChecklistSection.kt`、`TaskMarkdown.kt`、`web/src/checklist.mjs`（数量、批量添加、调整顺序、复制和复用）。
   * 其他：`feature/triage/TriageDeckOverlay.kt`（30s 清仓）、`feature/ai/AiAssistantDialogs.kt`（AI 智能提取/拆解）、`feature/focus/`、`feature/settings/SettingsOverlay.kt`、`widget/`（桌面小组件）
   * 设计系统：`core/designsystem/`（`ZeroColors.kt` 等）
   * 地理围栏与地点搜索：`core/geofence/GeofenceSyncController.kt`、`core/geofence/GooglePlacesSearch.kt`、`core/geofence/PlaceSearchEngine.kt`、`core/geofence/AmapPlaceSearch.kt`、`core/geofence/ZeroGeofenceReceiver.kt`
@@ -47,6 +48,7 @@
 * **测试**：`app/src/test/java/com/zero/todo/`（含 `LocalizationCompletenessTest`、`MainViewModelStateTest`、`core/geofence/PlaceGeofenceTest.kt`）
 
 ## 3. 已完成功能（默认不要改动）
+* [x] **v2.32.0 任务清单**。末尾用 `*2.5kg`、`＊３パック` 或 `×500g` 快速输入数量，点数量可修改。两端支持多行录入、调整顺序、隐藏已完成、复制未勾选项，以及把整份清单复用为同级新任务。
 * [x] **v2.31.1 任务截止提醒**。可选提前 7 天或 14 天。仅日期任务使用全天提醒时间（默认 09:00），定时任务保留截止钟点。Android 选项在窄栏换行，网页显示预计通知时间，改期按当地日历移动长提前量。
 * [x] **v2.31.0 本地新建下一期**。任务详情可按中英日韩或混写标题续号，预览、选择年度和期号并按系列记住每年期数。跨年保留数字格式，在原层级创建空日期任务或打开已存在的同一期。
 * [x] **网页版强制更新（Android 基线 v2.30.3）**。设置首页可主动检查并应用线上网页版本。账号同步遇到无法读取的数据格式时也提供更新入口。更新保留登录和本机待同步任务，断网后可重试。
@@ -145,6 +147,8 @@
 * [x] **v2.25.0 公开注册与站内邀请**：打开 Android、Web 或 iOS PWA 即可用邮箱验证码登录或注册。新用户选择唯一昵称，旧账号补填一次。任务详情支持以昵称或邮箱查找用户，显示名字后发送邀请；受邀人查看邀请人昵称并在 ZERO 内接受。
 
 ## 4. 当前进度与待解决问题
+
+**2026-12-05（v2.32.0，发注与日常清单）**。桌面 Chromium 和 iPhone 尺寸 WebKit 已验证日语多行录入、数量增改清除、勾选、隐藏、排序、复制文本、复用及刷新后读回原单。Android 267 项通过，1 项本地 Supabase 集成测试跳过。Web 42 项规则测试通过。系统剪贴板向第三方应用的交互仍待实机复核。
 
 **2026-12-05（v2.31.1，任务提前通知）**。Android 264 项通过，1 项本地 Supabase 集成测试跳过。Compose 已在日语 250dp、150% 字号下验证「7日前」「14日前」换行与可点击范围。Web 40 项规则测试在东京与纽约时区均通过，桌面 Chromium 与 iPhone 尺寸 WebKit 已验证具体提醒时间、改截止日期、定时任务、关闭提醒和自定义全天钟点。
 
@@ -313,6 +317,8 @@
   * 发布门户：**不要**在 `/Users/wushengyin/Desktop/VC/release-portal`（iCloud 桌面）里执行 git push/fetch，必须 clone 到 `/tmp/app-hub-push` 修改 `data/apps.json` 后推送并删除临时目录。
 
 ## 6. 下一步计划（新对话直接从这里开始）
+
+在日语折叠屏用实际发注单复核软键盘粘贴多行，以及系统剪贴板与供应商聊天之间的交互。
 
 在日语折叠屏复核「通知」换行及系统通知授权。以 2027-02-01 的仅日期任务切换「7日前」「14日前」，核对默认上午 9 点分别落在 1 月 25 日及 1 月 18 日。
 

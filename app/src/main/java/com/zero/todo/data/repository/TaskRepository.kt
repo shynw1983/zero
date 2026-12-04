@@ -37,6 +37,8 @@ interface TaskRepository {
     suspend fun deleteAttachment(taskId: String)
     suspend fun duplicateTaskSubtree(taskId: String, copySuffix: String): TaskItem?
 
+    suspend fun reuseChecklist(sourceId: String, title: String, checklist: String): TaskItem?
+
     suspend fun nextInstallment(source: TaskItem, rule: InstallmentRule): TaskItem?
 
     suspend fun getTaskById(taskId: String): TaskItem?

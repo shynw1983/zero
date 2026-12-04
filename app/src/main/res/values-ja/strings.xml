@@ -1083,4 +1083,13 @@
     <string name="reminder_7d_before">7日前</string>
     <string name="reminder_14d_before">14日前</string>
     <string name="reminder_time_passed">この通知時刻はすでに過ぎています。</string>
+    <string name="checklist_actions">チェックリストの操作</string>
+    <string name="checklist_copy_open">未チェックの項目をコピー</string>
+    <string name="checklist_copied">未チェックの項目をコピーしました</string>
+    <string name="checklist_show_all">チェック済みの項目を表示</string>
+    <string name="checklist_hide_done">チェック済みの項目を隠す</string>
+    <string name="checklist_reuse">チェックリストを再利用</string>
+    <string name="checklist_input_hint">項目を追加（例：牛すじ *2kg）</string>
+    <string name="checklist_quantity">数量</string>
+    <string name="checklist_quantity_hint">例：2.5 kg</string>
 </resources>
