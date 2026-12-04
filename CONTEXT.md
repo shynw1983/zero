@@ -3,13 +3,13 @@
 > **给 AI 的强制指令**：
 > 1. **禁止全盘扫描项目**。先阅读本文件，仅根据下方列出的“当前涉及文件”按需读取代码。
 > 2. 忽略 `build/`、`app/build/`、`.gradle/`、`.kotlin/`、`.codex-attachments/` 等构建、缓存与附件目录。
-> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.29.0）。
+> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.30.0）。
 
 ---
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.29.0`（`versionCode = 95`，分支 `feat/ui-redesign-base` 当前为 Room **10**，备份 **v8**）。
+* **当前发布版本**：`v2.30.0`（`versionCode = 96`，Room **10**，备份 **v8**）。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -47,25 +47,10 @@
 * **测试**：`app/src/test/java/com/zero/todo/`（含 `LocalizationCompletenessTest`、`MainViewModelStateTest`、`core/geofence/PlaceGeofenceTest.kt`）
 
 ## 3. 已完成功能（默认不要改动）
-* [x] **`feat/ui-redesign-base`（日历连续切月/周修复与 Google Places 计费精简，Preview 14）**：
-  * 修复 Kotlin 2.0 强跳过下 `CalendarPane` 传入 `::stepPeriod` 局部函数引用导致月/周/日箭头仅能切换一次的卡死缺陷，改用显式 lambda 并新增 `CalendarNavigationTest` Compose 回归。
-  * `GooglePlacesSearch.fetchPlaceDetails` FieldMask 精简为 `id,formattedAddress,location`（保持 **Essentials** 免费额度 10,000 次/月），清除地点输入时同步隐藏未启用提示。
-* [x] **`feat/ui-redesign-base`（Google Places API 搜索与边输边联想 + 系统日历权限恢复引导，Preview 13）**：
-  * **Google Places API (New) 默认搜址 + 无缝兜底**：新增 `GooglePlacesSearch.kt` 读取清单 `com.google.android.geo.API_KEY` 与应用 SHA-1 证书签名头调用 `places:autocomplete` / `places:searchText` / `places/{id}`（保留高德大陆自动切换）；若密钥尚未开启 Places API (New) 返回 403，则自动降级到设备 `Geocoder` + Nominatim 并给出温和单行提示，日后在 Google Cloud 控制台开启后无需重编 APK 即可生效。
-  * **预定与任务地点输入边输边联想**：`CalendarEventEditorDialog` 新增 300ms 防抖输入联想列表、清除与搜索按钮、点选回填名称与 WGS84 坐标以及地图选点反地理编码；`TagPlaceConfigDialog` 同步接入实时联想与 Google Places 文本搜索；Web/iOS PWA 同步支持日程与地点搜索建议。
-  * **系统日历读取权限恢复入口**：针对 Android 15 / ColorOS「仅允许创建日程」导致 `NoCalendars` 的情形，`GoogleCalendarStatus` 说明需开启完整「允许」并提供直达系统应用设置的按钮。
-* [x] **`feat/ui-redesign-base`（日历周起始日设定 + 完整日程增删改与系统日历读写，双端 + Room v10 / 备份 v8 / Supabase SQL）**：
-  * **每周起始日设置（周日 / 周一 / 周六）**：`CalendarWeekStart` 持久化至本地偏好，设置 → 外观与语言新增 3 选 1 切换器；同步作用于 Android 日历月/周视图、`ZeroMiniCalendar`、桌面周/月组件及 Web/iOS 月/周视图与周回顾。
-  * **ZERO 内置跨端日程（独立于任务并存）**：新增 Room 10 `calendar_events` 表（`MIGRATION_9_10` + `10.json`）、备份 v8、`.ics` 导出（含 `LOCATION`、`DESCRIPTION`、`URL`、`RRULE`、`VALARM`）、本地闹钟/前台提醒（`ACTION_EVENT_REMINDER`），以及云同步迁移 `supabase/migrations/20261204000100_calendar_events_sync.sql`。
-  * **iOS / Android 级日程编辑器与地点导航**：支持新建/编辑/删除日程，包含标题、地点文本与地图选点（复用 `PlaceMapPickerDialog`）及一键导航（`MapNavigation`）、全天/时段起止时间、快捷时长、重复（含每年）、多档提醒、6 色平静色板、URL 链接、备注；日视图时段支持「新建日程 / 排程已有任务」二选一，月/周/日视图统一展示日程与任务。
-  * **Android 系统/Google 日历双向读写**：`AndroidManifest.xml` 新增 `WRITE_CALENDAR`，`GoogleCalendarSource` 支持读取全部可见日历（含月视图范围）、区分读写权限并支持 `CalendarContract` 增删改（全天 UTC 零点与循环 `RRULE + DURATION` 规范处理）。
-* [x] **`feat/ui-redesign-base`（基于 v2.29.0 的 UI Preview 1–11，零数据库/备份/云同步结构变更）**：
-  * **Stitch `Base` 开放画布改版（双端同步）**：Today 编辑感页眉与双色能量微尺、`0.5.dp` 开放画布分割线、同心优先级圆点、分组留白 Settings 与 30s 清仓卡片景深层次。
-  * **底部快速输入胶囊打磨**：`CircleShape` (`52dp`) 同心圆角对齐与 `44dp` 圆形收发键、inline 顺滑展开 `+` 托盘（相机/相册/AI 提取，不失焦不顶键盘）、`🎤` 单击听写 / 长按 AI 语音、输入时直出 `✨ AI 拆解` 胶囊、修正 4 语「仅本目录 / 直下のみ / 이 폴더만 / This folder」目录范围标签。
-  * **苹果日历式月视图纵向周拆行抽屉**：日历固定行排不随列表滚动，点击日期在所属周行下方就地展开当天日程/任务（可内部滚动 + 自动显隐底部向下滚动提示），全月格内展示迷你日程条，统一 `月 | 週 | 日` 切条并固定 `今` 按钮槽位。
-  * **`ZeroActionPill` 统一可点击控件样式**：新增 `ZeroActionPill`（`Tinted` / `Subtle`，`44dp+` 触控区、细线描边 + `14dp` 图标），系统替换 NOW/VAULT/ATLAS/清仓/任务详情/日历/四象限 7 处易误判的裸文本按钮。
-  * **循环任务全套体验升级**：任务卡片元数据行新增柔和 `12dp` 循环图标；任务详情支持 **按原定日程（固定）** vs **按完成日期（间隔）** 两段切换（`X-ZERO-FROM=COMPLETION` 零库表升级）；新增标准 **每月最后一天**（`BYMONTHDAY=-1`）预设；修复 Android 改截止日同步 `recurrenceAnchor`。
-  * **ATLAS 日夜模式重启持久化**：Android `SharedPreferences`（`atlas_map_dark`）与 Web（`state.prefs.atlasDark`）独立持久保存 ATLAS 日夜状态，未手动切换前仍默认跟随全局主题。
+* [x] **v2.30.0 开放画布改版 × 苹果式分周日历与独立日程 × Google Places 搜索（`main` 全端正式发布）**：
+  * **日历全面升级**：新增「每周起始日」（周日 / 周一 / 周六）全局设置，作用于双端月/周/日视图、`ZeroMiniCalendar` 与桌面小组件；苹果日历式月视图纵向分周抽屉（格内日程条 + 内部滚动）；ZERO 独立跨端日程（Room 10 `calendar_events` 表、`MIGRATION_9_10`、`10.json`、备份 v8、`.ics` 与闹钟提醒，以及 Supabase 迁移 `20261204000100_calendar_events_sync.sql`）；Android 系统/Google 日历双向读写与「仅创建日程」权限恢复直达设置；修复强跳过下连续切月/切周卡死。
+  * **Google Places API (New) 搜址与边输边联想**：新增 `GooglePlacesSearch.kt`（自动附带 Android 包名与 SHA-1 证书头，`places/{id}` 精简至 Essentials 免费档），预定日程（`CalendarEventEditorDialog`）与任务地点标签（`TagPlaceConfigDialog`）全面接入 Google Places 300ms 实时联想、文本搜索与地图反地理编码（大陆保留高德自动切换，未启用或离线时无缝降级本地/Nominatim；Web/iOS PWA 同步支持 Nominatim 实时建议）。
+  * **Stitch `Base` 开放画布、`ZeroActionPill` 与循环任务完善**：Today 编辑感页眉与微尺、圆形快录与 inline `+` 托盘、`ZeroActionPill` 触控规范、循环按完成日间隔计算与「每月最后一天」、ATLAS 日夜状态持久化。
 * [x] **v2.29.0 实时同步 × 反拖延闭环 × 上手引导（双端 + Supabase SQL）**：
   * **零成本实时云同步与字段级 LWW 自动合并**：新增 `supabase/migrations/20261202010000_realtime_signals_and_lww_merge.sql`（`public.zero_sync_signals` RLS + Realtime、`zero_private.bump` 触发信号、基于 `updatedAt` 的字段级 LWW `merge_record`）；Android（`SupabaseRealtimeClient.kt`，零第三方库）与 Web（`cloud-realtime.mjs`、`vercel.json` `wss:` CSP）实现仅前台建立 Realtime WebSocket 订阅（切换后台自动断开，降频轮询兜底），账号状态栏显示「实时在线」。
   * **反拖延 × 时间感现实校准闭环**：`WeeklyFocusCalibration` / `rollingEstimationBias` 计算近 30 天（`>= 2` 校准任务、`>= 15m` 实际用时、`|bias| >= 15%`）时间偏差倍率，在 Runway 容量栏实时显示修正后的现实总用时与超预算预警；当任务顺延 `deferCount >= 3` 时，在 Monolith / Runway 执行卡与 30 秒清仓卡显示温和微步提示并直达 AI 拆解或第一微步编辑。
@@ -304,7 +289,7 @@
 * 在用户实际使用的厂商桌面连续翻日、翻周、切换列表与日历，再完成和撤销任务。重点观察桌面是否跟着刷新，以及原内容是否短暂变白。Android 11 Launcher3 的新旧版本对照见第 4 节。
 * 在折叠屏「今日」左栏调出分体键盘，核对输入行、日期换行与保存。用两台设备复核共享图标的小字号辨识度、父子任务分别分享、已有成员与待接受邀请，以及接受、撤回、移除和离线后重连的可见性。
 
-每项功能或修复做完并验证后，在同一轮发布到现有 APK 下载渠道和网页版。所有功能完工、首次上架应用商店前，与用户统一审查各开关和操作入口的一致性、便利性和效率。入口评估记录：详情右上角文本「完了 / Done」已在 v2.26.0 从顶栏移除，保留列表勾选，并在详情 `···` 更多菜单首项提供明确的完成/恢复操作。后续功能路线图：**`feat/ui-redesign-base` 已完成 Preview 1–11（`v2.29.0-ui-preview.11`）**，P0、P1、P2 Phase A 与 v2.29.0 均已就绪，Google Labs 官方 Stitch 技能与 `stitch` MCP 也已就绪。后续若继续 UI 微调直接在 `feat/ui-redesign-base` 迭代即可；确认封板后合并回 `main` 并按第 4 项流程发布正式版（通用 + arm64 APK、GitHub Release、App Labs `data/apps.json` 与 Vercel Web 部署），之后可视需要推进 Android `CalendarContract` 原生双向日历同步与折叠屏真机验收。
+每项功能或修复做完并验证后，在同一轮发布到现有 APK 下载渠道和网页版。所有功能完工、首次上架应用商店前，与用户统一审查各开关和操作入口的一致性、便利性和效率。入口评估记录：详情右上角文本「完了 / Done」已在 v2.26.0 从顶栏移除，保留列表勾选，并在详情 `···` 更多菜单首项提供明确的完成/恢复操作。后续功能路线图：**`feat/ui-redesign-base`（Preview 1–14）已合并回 `main` 并正式发布 `v2.30.0`**（含开放画布改版、苹果式分周日历、周起始日设定、ZERO 独立跨端日程与 Android 系统日历双向读写、Google Places API (New) 搜址与实时联想）；后续请在真机完成 Google Places 联想、系统日历双向写入与折叠屏 UI 的最终验收，再视需要推进应用商店上架前总览审查。
 
 0. 后续界面按当前 Android Compose 原样移植，对照 NOW、VAULT 及弹层；同步实现 Web / iOS 行为、增加回归并刷新 `web/android-baseline`。运行两端测试，推送后核对 Web 生产域名。Web 单独修复沿用 Android 基线版本。
 1. 优先复核截图中的 ATLAS 场景。在日语折叠屏外屏选两个都有截止日期的地点，一个有一项任务，另一个有两项。来回切换，检查选择器与完成按钮上下对齐。点标题应打开详情，点箭头应只翻页，长按完成应作用于当前显示的任务。
