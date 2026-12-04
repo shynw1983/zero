@@ -382,7 +382,7 @@ export function detail(db,t,u,hideCompleted = true) {
     ...[[0,'on_time'],[5,'5m_before'],[15,'15m_before'],[60,'1h_before'],[1440,'1d_before'],
       [10080,'7d_before'],[20160,'14d_before']].map(([minutes,key])=>[minutes,tr('reminder_'+key)])];
   const reminder=formLabel(tr('detail_reminder'),select('reminder',reminderChoices,'keep')
-    +`<small data-reminder-preview aria-live="polite">${esc(reminderStamp(t.reminderAt))}</small>`);
+    +`<small data-reminder-preview aria-live="polite">${esc(reminderStamp(t.reminderAt) || (t.dueDate==null && t.installmentReminderRule && !t.reminderDisabled ? tr('installment_reminder_pending') : ''))}</small>`);
 
   const estimates=[['',tr('plan_unset')],...Array.from(new Set([5,25,60,120,t.estimatedMinutes].filter(Boolean))).map(n=>[n,tr('web_min',n)])];
   return `<form data-form="detail" data-id="${esc(t.id)}" class="detailform"><header class="detailbar">

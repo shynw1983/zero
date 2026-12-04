@@ -41,7 +41,8 @@ data class TaskItem(
     val plannedDate: String? = null,
     val plannedStartMinute: Int? = null,
     val deferCount: Int = 0,
-    val projectStartMonth: YearMonth? = null
+    val projectStartMonth: YearMonth? = null,
+    val installmentReminderRule: String? = null
 ) {
     val rootProjectStartMonth: YearMonth?
         get() = projectStartMonth.takeIf { parentTaskId == null }

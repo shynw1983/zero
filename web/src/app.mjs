@@ -2,7 +2,7 @@ import {appendChecklistRows,checklistLabel,checklistQuantity,editChecklistRow,fr
 import {createNextInstallment} from './installments.mjs';
 import {installmentSettings,installmentDialog,readInstallment,updateInstallmentDialog} from './installment-dialog.mjs';
 import {tr,esc,btn,icon,formLabel,input,select,lang,language,fmtDate,pathsFor,minute,named,checklist} from './ui.mjs';
-import {taskReminderTrigger,moveTaskReminder,dateKey,localDay,newTask,newCalendarEvent,completeTask,nextDue,skipOccurrence,duplicateTaskSubtree,exportIcs,shiftPlannedTime,treeRows,overdue,triageItems,validateBackup,runway,parseRecurrenceRule,serializeRecurrenceRule} from './model.mjs';
+import {resolveInstallmentReminder,taskReminderTrigger,moveTaskReminder,dateKey,localDay,newTask,newCalendarEvent,completeTask,nextDue,skipOccurrence,duplicateTaskSubtree,exportIcs,shiftPlannedTime,treeRows,overdue,triageItems,validateBackup,runway,parseRecurrenceRule,serializeRecurrenceRule} from './model.mjs';
 import {installTaskGestures,moveTask} from './task-gestures.mjs';
 import {installTreeDrag,moveGroup} from './tree.mjs';
 import {mountAtlas} from './maps.mjs';
@@ -256,13 +256,19 @@ function setDue(t,date,time='') {
   const due=date ? +new Date(date+'T'+(time||'00:00')) : null;
   if(old===due && t.isAllDay===!time) return;
   t.dueDate=due;t.isAllDay=!time;
-  t.reminderAt=due==null||t.reminderDisabled?null:(old!=null&&previous!=null?moveTaskReminder(old,previous,due,oldAllDay,t.isAllDay,state.prefs.allDayReminderMinutes):time?due:null);
+  const inherited=resolveInstallmentReminder(t.installmentReminderRule,due,t.isAllDay);
+  t.reminderAt=due==null||t.reminderDisabled?null:inherited??
+    (old!=null&&previous!=null?moveTaskReminder(old,previous,due,oldAllDay,t.isAllDay,state.prefs.allDayReminderMinutes):time?due:null);
   if(t.recurrenceRule && old!==due) t.recurrenceAnchor=due;
 }
 function applyDeadlineFields(t,data) {
   setDue(t,data.due,data.dueTime);
   if(data.reminder==='keep')return;
   t.reminderDisabled=data.reminder==='off';
+  delete t.installmentReminderRule;
+  if(t.dueDate==null && !t.reminderDisabled) {
+    t.installmentReminderRule=['preset',Number(data.reminder),state.prefs.allDayReminderMinutes??540].join(':');
+  }
   t.reminderAt=t.reminderDisabled || t.dueDate==null ? null :
     taskReminderTrigger(t.dueDate,t.isAllDay,Number(data.reminder),state.prefs.allDayReminderMinutes);
 }
@@ -1458,7 +1464,7 @@ document.addEventListener('change',guarded(async e=>{
     applyDeadlineFields(draft,data);
     const past=draft.reminderAt!=null && draft.reminderAt<=Date.now();
     detailForm.querySelector('[data-reminder-preview]').textContent=
-      [reminderStamp(draft.reminderAt),past?tr('reminder_time_passed'):''].filter(Boolean).join(' · ');
+      [reminderStamp(draft.reminderAt) || (draft.dueDate==null && draft.installmentReminderRule ? tr('installment_reminder_pending') : ''),past?tr('reminder_time_passed'):''].filter(Boolean).join(' · ');
   }
   if(detailForm && ['plannedDate','plannedTime','due','dueTime'].includes(el.name)){
     const plan=el.name.startsWith('planned'), fields=detailForm.elements;

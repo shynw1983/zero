@@ -81,6 +81,34 @@ class TaskAndTagRepositoryTest {
         assertNull(taskRepository.reuseChecklist(task.id, "別の日", "- [ ] 米 *3袋"))
     }
 
+    @Test
+    fun `undated installments inherit the saved reminder and currently attached tags only once`() = runBlocking {
+        val due = LocalDate.of(2027, 2, 1)
+        fun midnight(date: LocalDate) = ZeroDateFormatter.startOfDayMillis(date)
+        val alarm = due.minusWeeks(2).atTime(8, 30).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val source = taskRepository.createTask("2026年度第4期", dueDate = midnight(due), reminderAt = alarm,
+            priority = TaskPriority.HIGH, estimatedMinutes = 25, firstStep = "打开账单")
+        val tag = tagRepository.createTag("納税")
+        tagRepository.attachTagToTask(source.id, tag.id)
+        val rule = com.zero.todo.core.common.InstallmentRule(0, 1, 4)
+        val next = requireNotNull(taskRepository.nextInstallment(source, rule, 510))
+        assertEquals(listOf(tag.id), next.tags.map { it.id })
+        assertEquals("打开账单", next.firstStep)
+        assertEquals(TaskPriority.HIGH, next.priority)
+        assertEquals(25, next.estimatedMinutes)
+        assertNull(next.dueDate)
+        assertNull(next.reminderAt)
+        assertEquals("preset:20160:510", next.installmentReminderRule)
+        val following = requireNotNull(taskRepository.nextInstallment(next, rule))
+        assertEquals(next.installmentReminderRule, following.installmentReminderRule)
+        val actual = LocalDate.of(2027, 6, 30)
+        taskRepository.rescheduleTasksToDate(listOf(next.id), actual)
+        val expected = actual.minusWeeks(2).atTime(8, 30).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        assertEquals(expected, taskRepository.getTaskById(next.id)?.reminderAt)
+        tagRepository.detachTagFromTask(next.id, tag.id)
+        assertTrue(requireNotNull(taskRepository.nextInstallment(source, rule)).tags.isEmpty())
+    }
+
     @After
     fun tearDown() {
         database.close()

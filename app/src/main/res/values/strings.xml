@@ -1092,4 +1092,5 @@
     <string name="checklist_input_hint">Add an item, e.g. Milk *2L</string>
     <string name="checklist_quantity">Quantity</string>
     <string name="checklist_quantity_hint">e.g. 2.5 kg</string>
+    <string name="installment_reminder_pending">Reminder saved. Set a due date to schedule it.</string>
 </resources>

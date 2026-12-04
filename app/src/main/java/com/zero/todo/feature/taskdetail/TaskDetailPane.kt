@@ -1785,6 +1785,11 @@ internal fun TaskDeadlineReminder(
     val tabular = ZeroTheme.tabularTypography
     val haptics = rememberZeroHaptics()
     val context = LocalContext.current
+    if (task.dueDate == null && task.installmentReminderRule != null && !task.reminderDisabled) {
+        TaskDetailSection(stringResource(R.string.detail_reminder)) {
+            Text(stringResource(R.string.installment_reminder_pending), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
     if (task.dueDate != null) {
         val defaultReminderTime = LocalTime.of(
             (defaultAllDayReminderMinutes / 60).coerceIn(0, 23),

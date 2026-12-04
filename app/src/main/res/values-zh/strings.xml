@@ -1092,4 +1092,5 @@
     <string name="checklist_input_hint">添加项目，如 牛肉 *2kg</string>
     <string name="checklist_quantity">数量</string>
     <string name="checklist_quantity_hint">如 2.5 kg</string>
+    <string name="installment_reminder_pending">提醒设置已保存，填入截止日期后生效。</string>
 </resources>

@@ -137,9 +137,9 @@ test('backups preserve attachments, WGS84 places, focus history and hidden proje
 
 test('incomplete, foreign and future backups are rejected', () => {
   const backup = emptyBackup()
-  assert.equal(backup.schemaVersion, 8)
+  assert.equal(backup.schemaVersion, 9)
   for (const broken of [
-    { ...backup, schemaVersion: 9 }, { ...backup, app: 'Different app' },
+    { ...backup, schemaVersion: 10 }, { ...backup, app: 'Different app' },
     { ...backup, tasks: {} }, { ...backup, tasks: [null] }, { ...backup, tasks: [{ title: 'Missing ID' }] },
     { ...backup, tagPlaces: null },
   ]) assert.throws(() => validateBackup(broken))

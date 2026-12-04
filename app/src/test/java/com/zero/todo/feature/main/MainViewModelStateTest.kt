@@ -832,6 +832,28 @@ class MainViewModelStateTest {
     }
 
     @Test
+    fun `assigning the first installment deadline activates its reminder until explicitly disabled`() = runBlocking {
+        val task = taskRepository.createTask("FY27 Q1", installmentReminderRule = "preset:10080:510")
+        val vm = newViewModel()
+        val date = LocalDate.now().plusMonths(2)
+        val due = ZeroDateFormatter.startOfDayMillis(date)
+        vm.updateTaskDueDate(task, due, true)
+        val scheduled = withTimeout(5_000L) {
+            taskRepository.observeTaskWithTags(task.id).filterNotNull().first { it.dueDate == due }
+        }
+        assertEquals(date.minusWeeks(1).atTime(8, 30).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(), scheduled.reminderAt)
+        vm.updateTaskReminder(scheduled, null)
+        withTimeout(5_000L) {
+            taskRepository.observeTaskWithTags(task.id).filterNotNull().first { it.reminderDisabled && it.installmentReminderRule == null }
+        }
+        val later = ZeroDateFormatter.startOfDayMillis(date.plusDays(2))
+        vm.updateTaskDueDate(task, later, false)
+        assertEquals(null, withTimeout(5_000L) {
+            taskRepository.observeTaskWithTags(task.id).filterNotNull().first { it.dueDate == later }
+        }.reminderAt)
+    }
+
+    @Test
     fun `editing a timed deadline preserves an explicitly disabled reminder`() = runBlocking {
         val today = LocalDate.now()
         val due = ZeroDateFormatter.startOfDayMillis(today.plusDays(1)) + 40_000L

@@ -35,3 +35,43 @@ test('an ambiguous fraction stays a preview until confirmed and respects its den
   assert.equal(title.preview({...title.suggest(),total:6}),null);
   assert.equal(title.preview({...title.suggest(),year:1}),null);
 });
+
+test('an undated installment keeps its tags and pending reminder through backup and another installment', async () => {
+  const {validateBackup,resolveInstallmentReminder} = await import('../src/model.mjs');
+  const state={backup:emptyBackup(),prefs:{allDayReminderMinutes:510}};
+  const source=newTask('FY26 Q4',{priority:2,estimatedMinutes:25,firstStep:'Open bill',placeTriggerOverride:'EXIT',
+    dueDate:+new Date(2027,1,1),reminderAt:+new Date(2027,0,18,8,30),isCompleted:true});
+  state.backup.tasks.push(source);
+  state.backup.tags.push({id:'tax',name:'Tax'},{id:'old',name:'Old',isDeleted:true});
+  state.backup.taskTagCrossRefs.push({taskId:source.id,tagId:'tax'},{taskId:source.id,tagId:'old'});
+  const rule={year:0,period:1,total:4};
+  const next=createNextInstallment(state,source,rule);
+  assert.deepEqual([next.priority,next.estimatedMinutes,next.firstStep,next.placeTriggerOverride],[2,25,'Open bill','EXIT']);
+  assert.deepEqual([next.dueDate,next.reminderAt,next.isCompleted],[null,null,false]);
+  assert.equal(next.installmentReminderRule,'preset:20160:510');
+  assert.deepEqual(state.backup.taskTagCrossRefs.filter(r=>r.taskId===next.id).map(r=>r.tagId),['tax']);
+  state.backup=validateBackup(JSON.parse(JSON.stringify(state.backup)));
+  const following=createNextInstallment(state,next,rule);
+  assert.equal(following.installmentReminderRule,next.installmentReminderRule);
+  assert.equal(resolveInstallmentReminder(following.installmentReminderRule,+new Date(2027,2,18),true),+new Date(2027,2,4,8,30));
+  const restored=state.backup.tasks.find(t=>t.id===next.id);
+  restored.reminderDisabled=true;delete restored.installmentReminderRule;
+  state.backup.taskTagCrossRefs=state.backup.taskTagCrossRefs.filter(r=>r.taskId!==restored.id);
+  assert.equal(createNextInstallment(state,source,rule).reminderDisabled,true);
+  assert.equal(state.backup.taskTagCrossRefs.some(r=>r.taskId===restored.id),false);
+});
+
+test('custom clocks and timed presets follow the new deadline across clock changes',async()=>{
+  const {inheritedReminderRule,resolveInstallmentReminder}=await import('../src/model.mjs');
+  const task={dueDate:+new Date(2027,2,16,16,30),reminderAt:+new Date(2027,2,9,16,30),isAllDay:false};
+  const preset=inheritedReminderRule(task);
+  assert.equal(resolveInstallmentReminder(preset,+new Date(2027,10,9),true),+new Date(2027,10,2,16,30));
+  assert.equal(resolveInstallmentReminder(preset,+new Date(2027,10,9,13),false),+new Date(2027,10,2,13));
+  const custom=inheritedReminderRule({...task,reminderAt:+new Date(2027,2,14,8,20)});
+  assert.equal(resolveInstallmentReminder(custom,+new Date(2027,10,9,12),false),+new Date(2027,10,7,8,20));
+  const state={backup:emptyBackup(),prefs:{}}, source=newTask('FY26 Q4',{dueDate:task.dueDate,reminderDisabled:true});
+  state.backup.tasks.push(source);
+  const off=createNextInstallment(state,source,{year:0,period:1,total:4});
+  assert.equal(off.reminderDisabled,true);
+  assert.equal(off.installmentReminderRule,null);
+});

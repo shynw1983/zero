@@ -1,4 +1,4 @@
-import {newTask} from './model.mjs';
+import {inheritedReminderRule,newTask} from './model.mjs';
 
 const comparable = value => value.normalize('NFKC').trim().toLowerCase();
 const yearPrefix = /(?:\bFY\.?|令和|平成|昭和)\s*$/i;
@@ -96,8 +96,15 @@ export function createNextInstallment(state,source,rule) {
   settings[scope]=[...others,{...rule,template:title.template(rule)}];
   const existing=findInstallment(tasks,current,preview.next,rule);
   if (existing) return existing;
+  const disabled = current.reminderDisabled || (current.dueDate != null && current.reminderAt == null);
   const task=newTask(preview.next,{folderId:current.folderId,parentTaskId:current.parentTaskId,
+    priority:current.priority,firstStep:current.firstStep,estimatedMinutes:current.estimatedMinutes,
+    placeTriggerOverride:current.placeTriggerOverride,reminderDisabled:disabled,
+    installmentReminderRule:disabled ? null : inheritedReminderRule(current,state.prefs.allDayReminderMinutes),
     sortOrder:tasks.reduce((max,t)=>Math.max(max,t.sortOrder??0),0)+1});
   tasks.push(task);
+  const tags = new Set(state.backup.tags.filter(tag=>!tag.isDeleted).map(tag=>tag.id));
+  const links = state.backup.taskTagCrossRefs.filter(link=>link.taskId===current.id && tags.has(link.tagId));
+  state.backup.taskTagCrossRefs.push(...links.map(link=>({taskId:task.id,tagId:link.tagId})));
   return task;
 }

@@ -577,6 +577,7 @@ class ZeroBackupManager @Inject constructor(
         put("updatedAt", updatedAt)
         put("isDeleted", isDeleted)
         put("placeTriggerOverride", placeTriggerOverride ?: JSONObject.NULL)
+        if (installmentReminderRule != null) put("installmentReminderRule", installmentReminderRule)
         put("reminderDisabled", reminderDisabled)
         put("recurrenceAnchor", recurrenceAnchor ?: JSONObject.NULL)
         put("plannedDate", plannedDate ?: JSONObject.NULL)
@@ -606,6 +607,7 @@ class ZeroBackupManager @Inject constructor(
         updatedAt = optLong("updatedAt", System.currentTimeMillis()),
         isDeleted = optBoolean("isDeleted", false),
         placeTriggerOverride = optNullableString("placeTriggerOverride"),
+        installmentReminderRule = optNullableString("installmentReminderRule"),
         reminderDisabled = optBoolean(
             "reminderDisabled",
             optNullableLong("dueDate") != null && !optBoolean("isAllDay", true) &&
@@ -766,6 +768,6 @@ class ZeroBackupManager @Inject constructor(
         if (isNull(key) || !has(key)) null else optDouble(key).takeIf { it.isFinite() }
 
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 8
+        const val CURRENT_SCHEMA_VERSION = 9
     }
 }

@@ -1,5 +1,6 @@
 package com.zero.todo.feature.main
 
+import com.zero.todo.core.common.InstallmentReminder
 import com.zero.todo.core.common.TaskReminderTiming
 import com.zero.todo.core.common.InstallmentRule
 import com.zero.todo.domain.model.applyTaskSort
@@ -1821,7 +1822,7 @@ class MainViewModel @Inject constructor(
                     if (it.reminderAt == request.previousTime && !it.reminderDisabled &&
                         !it.isCompleted && !it.isDeleted
                     ) {
-                        it.copy(reminderAt = time)
+                        it.copy(reminderAt = time, installmentReminderRule = null)
                     } else {
                         it
                     }
@@ -1948,8 +1949,10 @@ class MainViewModel @Inject constructor(
     fun updateTaskDueDate(task: TaskItem, dueDateMillis: Long?, isAllDay: Boolean) {
         viewModelScope.launch {
             taskRepository.updateTask(task.id) { current ->
+                val inherited = dueDateMillis?.let { InstallmentReminder.resolve(current.installmentReminderRule, it, isAllDay) }
                 val updatedReminder = when {
                     dueDateMillis == null || current.reminderDisabled -> null
+                    inherited != null -> inherited
                     current.reminderAt != null && current.dueDate != null -> {
                         TaskReminderTiming.moved(current.dueDate, current.reminderAt, dueDateMillis,
                             current.isAllDay, isAllDay, userPreferencesRepository.preferences.value.notifications.defaultAllDayReminderMinutes)
@@ -1976,7 +1979,7 @@ class MainViewModel @Inject constructor(
     fun updateTaskReminder(task: TaskItem, reminderAtMillis: Long?) {
         viewModelScope.launch {
             taskRepository.updateTask(task.id) {
-                it.copy(reminderAt = reminderAtMillis, reminderDisabled = reminderAtMillis == null)
+                it.copy(reminderAt = reminderAtMillis, reminderDisabled = reminderAtMillis == null, installmentReminderRule = null)
             }?.let { reviewRescheduledReminders(listOf(it)) }
         }
     }
@@ -2101,7 +2104,7 @@ class MainViewModel @Inject constructor(
 
     fun nextInstallment(task: TaskItem, rule: InstallmentRule) {
         viewModelScope.launch {
-            taskRepository.nextInstallment(task, rule)?.let {
+            taskRepository.nextInstallment(task, rule, userPreferencesRepository.preferences.value.notifications.defaultAllDayReminderMinutes)?.let {
                 selectTask(it.id)
                 widgetRefresher.refreshTasks()
             }

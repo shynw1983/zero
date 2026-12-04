@@ -248,7 +248,7 @@ class ZeroBackupManagerTest {
         taskRepository.setProjectStartMonth(planned.id, YearMonth.of(2028, 4))
 
         val backup = backupManager.exportJson()
-        assertEquals(8, JSONObject(backup).getInt("schemaVersion"))
+        assertEquals(ZeroBackupManager.CURRENT_SCHEMA_VERSION, JSONObject(backup).getInt("schemaVersion"))
         backupManager.importJson(backup)
         val child = checkNotNull(taskRepository.getTaskById(planned.id))
         assertEquals(start, child.projectStartMonth)
@@ -265,12 +265,12 @@ class ZeroBackupManagerTest {
         val task = taskRepository.createTask("Legacy task")
         val currentBackup = backupManager.exportJson()
 
-        for (version in listOf(1, 2, 6)) {
+        for (version in listOf(1, 2, 6, 8)) {
             val legacyBackup = JSONObject(currentBackup).apply {
                 put("schemaVersion", version)
                 remove("tagPlaces")
                 getJSONArray("tasks").getJSONObject(0).remove("placeTriggerOverride")
-                if (version == 6) put("tagPlaces", JSONArray())
+                if (version >= 6) put("tagPlaces", JSONArray())
                 getJSONArray("tasks").getJSONObject(0).remove("projectStartMonth")
             }.toString()
             assertEquals(1, backupManager.importJson(legacyBackup).tasksCount)

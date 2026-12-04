@@ -1092,4 +1092,5 @@
     <string name="checklist_input_hint">項目を追加（例：牛すじ *2kg）</string>
     <string name="checklist_quantity">数量</string>
     <string name="checklist_quantity_hint">例：2.5 kg</string>
+    <string name="installment_reminder_pending">通知設定を保存しました。期限を設定すると有効になります。</string>
 </resources>

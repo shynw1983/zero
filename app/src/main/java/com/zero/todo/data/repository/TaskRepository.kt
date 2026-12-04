@@ -39,7 +39,7 @@ interface TaskRepository {
 
     suspend fun reuseChecklist(sourceId: String, title: String, checklist: String): TaskItem?
 
-    suspend fun nextInstallment(source: TaskItem, rule: InstallmentRule): TaskItem?
+    suspend fun nextInstallment(source: TaskItem, rule: InstallmentRule, allDayMinutes: Int = 540): TaskItem?
 
     suspend fun getTaskById(taskId: String): TaskItem?
     suspend fun getDescendantSubtasksSnapshot(rootTaskId: String): List<TaskItem>
@@ -61,7 +61,8 @@ interface TaskRepository {
         reminderDisabled: Boolean = false,
         recurrenceAnchor: Long? = dueDate,
         plannedDate: LocalDate? = null,
-        id: String = java.util.UUID.randomUUID().toString()
+        id: String = java.util.UUID.randomUUID().toString(),
+        installmentReminderRule: String? = null
     ): TaskItem
 
     suspend fun updateTask(taskId: String, edit: (TaskItem) -> TaskItem): TaskItem?

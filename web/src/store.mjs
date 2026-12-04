@@ -1,4 +1,4 @@
-import {emptyBackup,repairLegacySubtaskFolders} from './model.mjs';
+import {SCHEMA,emptyBackup,repairLegacySubtaskFolders} from './model.mjs';
 const defaults = () => ({backup:emptyBackup(),prefs:{language:'system',theme:'dark',accent:'slate',execution:'monolith',capacity:240,weekStart:'monday'},timer:null,revision:0});
 function workspaceState(stored) {
   const state = stored ?? defaults();
@@ -6,6 +6,7 @@ function workspaceState(stored) {
     if (!Object.hasOwn(state.backup, 'calendarEvents')) state.backup.calendarEvents = [];
     state.backup.schemaVersion = 8;
   }
+  if (state.backup.schemaVersion === 8) state.backup.schemaVersion = SCHEMA;
   return state;
 }
 const connect = () => new Promise((resolve,reject)=>{

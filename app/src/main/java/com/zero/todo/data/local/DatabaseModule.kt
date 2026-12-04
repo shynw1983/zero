@@ -35,7 +35,8 @@ object DatabaseModule {
                 ZeroDatabase.MIGRATION_6_7,
                 ZeroDatabase.MIGRATION_7_8,
                 ZeroDatabase.MIGRATION_8_9,
-                ZeroDatabase.MIGRATION_9_10
+                ZeroDatabase.MIGRATION_9_10,
+                ZeroDatabase.MIGRATION_10_11
             )
             .build()
 

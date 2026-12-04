@@ -398,7 +398,7 @@ class PlaceGeofenceTest {
 
         // Verify incomplete task query respects tag tree & excludes completed tasks
         val subTag = tagRepository.createTag("买零食", parentId = convTag.id)
-        val todoTask = taskRepository.createTask("取快递 & 寄信")
+        val todoTask = taskRepository.createTask("取快递 & 寄信", installmentReminderRule = "clock:2:510")
         tagRepository.attachTagToTask(todoTask.id, convTag.id)
         val subTagTask = taskRepository.createTask("买咖啡")
         tagRepository.attachTagToTask(subTagTask.id, subTag.id)
@@ -416,6 +416,7 @@ class PlaceGeofenceTest {
         assertEquals(4, parsedRoot.getJSONArray("tagPlaces").length())
 
         backupManager.importJson(json, replaceExisting = true)
+        assertEquals("clock:2:510", taskRepository.getTaskById(todoTask.id)?.installmentReminderRule)
         val restoredTags = tagRepository.observeActiveTags().first()
         val restoredConv = restoredTags.first { it.id == convTag.id }
         val restoredHome = restoredTags.first { it.id == homeTag.id }

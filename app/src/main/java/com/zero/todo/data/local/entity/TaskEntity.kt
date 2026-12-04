@@ -51,5 +51,6 @@ data class TaskEntity(
     val plannedDate: String? = null,
     val plannedStartMinute: Int? = null,
     @ColumnInfo(defaultValue = "0") val deferCount: Int = 0,
-    val projectStartMonth: String? = null
+    val projectStartMonth: String? = null,
+    val installmentReminderRule: String? = null
 )

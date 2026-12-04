@@ -1,4 +1,4 @@
-export const SCHEMA = 8;
+export const SCHEMA = 9;
 export function dateKey(input = Date.now()) {
   const d = new Date(input);
   return [d.getFullYear(), d.getMonth()+1, d.getDate()].map((n,i)=>i ? String(n).padStart(2,'0') : n).join('-');
@@ -76,7 +76,7 @@ export function validateBackup(input) {
     }
   }
   for (const task of db.tasks) {
-    for(const key of ['description','folderId','parentTaskId','firstStep','recurrenceRule','plannedDate','projectStartMonth','placeTriggerOverride']){
+    for(const key of ['description','folderId','parentTaskId','firstStep','recurrenceRule','plannedDate','projectStartMonth','placeTriggerOverride','installmentReminderRule']){
       if(task[key]!=null && typeof task[key]!=='string')reject();
     }
     for(const key of ['dueDate','reminderAt','completedAt','estimatedMinutes','plannedStartMinute','recurrenceAnchor','sortOrder','deferCount']){
@@ -219,6 +219,34 @@ export function taskReminderTrigger(due, allDay, minutesBefore, allDayMinutes = 
   return +d - minutesBefore * 60000;
 }
 
+const installmentLeads = [0, 5, 15, 60, 1440, 10080, 20160];
+
+export function inheritedReminderRule(task, allDayMinutes = 540) {
+  const {dueDate, reminderAt, isAllDay, installmentReminderRule} = task;
+  if (reminderAt == null) return dueDate == null ? installmentReminderRule ?? null : null;
+  const alarm = new Date(reminderAt), alarmMinute = alarm.getHours() * 60 + alarm.getMinutes();
+  if (dueDate == null) return 'clock:0:' + alarmMinute;
+  if (resolveInstallmentReminder(installmentReminderRule, dueDate, isAllDay) === reminderAt) return installmentReminderRule;
+  const due = new Date(dueDate), clock = isAllDay ? allDayMinutes : due.getHours() * 60 + due.getMinutes();
+  const lead = installmentLeads.find(minutes => taskReminderTrigger(dueDate, isAllDay, minutes, clock) === reminderAt);
+  if (lead != null) return ['preset', lead, clock].join(':');
+  const days = (Date.parse(dateKey(dueDate)) - Date.parse(dateKey(reminderAt))) / 86400000;
+  return ['clock', days, alarmMinute].join(':');
+}
+
+export function resolveInstallmentReminder(rule, due, allDay) {
+  if (typeof rule !== 'string' || due == null) return null;
+  const match = /^(preset|clock):(-?[0-9]+):([0-9]+)$/.exec(rule);
+  if (!match) return null;
+  const value = Number(match[2]), clock = Number(match[3]);
+  if (!Number.isSafeInteger(value) || clock > 1439) return null;
+  if (match[1] === 'preset') return installmentLeads.includes(value) ? taskReminderTrigger(due, allDay, value, clock) : null;
+  const date = new Date(due);
+  date.setDate(date.getDate() - value);
+  date.setHours(Math.floor(clock / 60), clock % 60, 0, 0);
+  return Number.isFinite(+date) ? +date : null;
+}
+
 export function moveTaskReminder(oldDue, reminder, newDue, oldAllDay, newAllDay, allDayMinutes = 540) {
   const days = (Date.parse(dateKey(oldDue)) - Date.parse(dateKey(reminder))) / 86400000;
   if (dayReminderLeads.has(days)) {
@@ -338,8 +366,9 @@ export function completeTask(db,id,now=Date.now()) {
   if(db.tasks.some(row=>row.id===occurrenceId))return;
   for(const old of treeRows(db.tasks,id).filter(row=>!row.isDeleted)) {
     const root=t===old, due=root ? next : shift(old.dueDate,days);
+    const reminder=resolveInstallmentReminder(old.installmentReminderRule,due,old.isAllDay);
     const copy=newTask(old.title,{...old,id:root?occurrenceId:crypto.randomUUID(),parentTaskId:root ? old.parentTaskId : links.get(old.parentTaskId),
-      dueDate:due,reminderAt:old.reminderAt!=null && old.dueDate!=null && due!=null ? moveTaskReminder(old.dueDate,old.reminderAt,due,old.isAllDay,old.isAllDay) : shift(old.reminderAt,days),
+      dueDate:due,reminderAt:old.reminderDisabled ? null : reminder ?? (old.reminderAt!=null && old.dueDate!=null && due!=null ? moveTaskReminder(old.dueDate,old.reminderAt,due,old.isAllDay,old.isAllDay) : shift(old.reminderAt,days)),
       recurrenceAnchor:root ? nextSeriesAnchor : shift(old.recurrenceAnchor,days) ?? due,firstStepCompleted:false,
       plannedDate:null,plannedStartMinute:null,projectStartMonth:null,deferCount:0,isCompleted:false,completedAt:null,createdAt:+now,updatedAt:+now});
     links.set(old.id,copy.id);
@@ -362,7 +391,7 @@ export function skipOccurrence(db,id,now=Date.now()) {
   const days=(Date.parse(dateKey(next))-Date.parse(dateKey(from)))/86400000;
   for(const t of treeRows(db.tasks,id).filter(t=>!t.isDeleted)) {
     t.dueDate=t===root?next:shift(t.dueDate,days);
-    t.reminderAt=shift(t.reminderAt,days);t.recurrenceAnchor=t===root?nextSeriesAnchor:shift(t.recurrenceAnchor,days);
+    t.reminderAt=t.reminderDisabled ? null : resolveInstallmentReminder(t.installmentReminderRule,t.dueDate,t.isAllDay) ?? shift(t.reminderAt,days);t.recurrenceAnchor=t===root?nextSeriesAnchor:shift(t.recurrenceAnchor,days);
     if(t===root)t.deferCount=(t.deferCount??0)+1;
     Object.assign(t,{isCompleted:false,completedAt:null,firstStepCompleted:false,updatedAt:now});
   }
@@ -388,6 +417,7 @@ export function duplicateTaskSubtree(db,id,copySuffix=' (Copy)',now=Date.now()) 
       plannedDate:null,
       plannedStartMinute:null,
       recurrenceAnchor:null,
+      installmentReminderRule:null,
       projectStartMonth:null,
       deferCount:0,
       firstStepCompleted:false,

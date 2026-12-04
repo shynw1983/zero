@@ -2,6 +2,7 @@ package com.zero.todo.data.repository
 
 import androidx.room.withTransaction
 import com.zero.todo.core.common.TaskReminderTiming
+import com.zero.todo.core.common.InstallmentReminder
 import com.zero.todo.core.common.InstallmentRule
 import com.zero.todo.core.common.InstallmentTitle
 import com.zero.todo.core.common.FractionalIndex
@@ -152,9 +153,9 @@ class TaskRepositoryImpl @Inject constructor(
             createTask(title = title, folderId = source.folderId, parentTaskId = source.parentTaskId, description = checklist)
         }
 
-    override suspend fun nextInstallment(source: TaskItem, rule: InstallmentRule): TaskItem? =
+    override suspend fun nextInstallment(source: TaskItem, rule: InstallmentRule, allDayMinutes: Int): TaskItem? =
         database.withTransaction {
-            val current = taskDao.getTaskById(source.id) ?: return@withTransaction null
+            val current = getTaskById(source.id) ?: return@withTransaction null
             if (current.title != source.title || current.parentTaskId != source.parentTaskId || current.folderId != source.folderId) {
                 return@withTransaction null
             }
@@ -162,8 +163,16 @@ class TaskRepositoryImpl @Inject constructor(
             val target = InstallmentTitle(title).comparableOccurrence(rule)
             val existing = taskDao.getSiblingTasks(current.folderId, current.parentTaskId)
                 .firstOrNull { InstallmentTitle(it.title).comparableOccurrence(rule) == target }
-            if (existing != null) getTaskById(existing.id)
-            else createTask(title, folderId = current.folderId, parentTaskId = current.parentTaskId)
+            if (existing != null) return@withTransaction getTaskById(existing.id)
+            val disabled = current.reminderDisabled || (current.dueDate != null && current.reminderAt == null)
+            val reminder = if (disabled) null else InstallmentReminder.inherit(current.dueDate, current.reminderAt,
+                current.isAllDay, current.installmentReminderRule, allDayMinutes)
+            val next = createTask(title, folderId = current.folderId, parentTaskId = current.parentTaskId,
+                priority = current.priority, firstStep = current.firstStep, estimatedMinutes = current.estimatedMinutes,
+                placeTriggerOverride = current.placeTriggerOverride, reminderDisabled = disabled, installmentReminderRule = reminder)
+            val tagDao = database.tagDao()
+            current.tags.forEach { tag -> tagDao.attachTagToTask(TaskTagCrossRef(next.id, tag.id)) }
+            getTaskById(next.id)
         }
 
     override suspend fun createTask(
@@ -182,7 +191,8 @@ class TaskRepositoryImpl @Inject constructor(
         reminderDisabled: Boolean,
         recurrenceAnchor: Long?,
         plannedDate: LocalDate?,
-        id: String
+        id: String,
+        installmentReminderRule: String?
     ): TaskItem {
         val trimmedTitle = title.trim()
         require(trimmedTitle.isNotEmpty()) { "Task title must not be blank" }
@@ -226,6 +236,7 @@ class TaskRepositoryImpl @Inject constructor(
                 isDeleted = false,
                 placeTriggerOverride = placeTriggerOverride?.storageValue,
                 reminderDisabled = reminderDisabled,
+                installmentReminderRule = installmentReminderRule,
                 recurrenceAnchor = recurrenceAnchor.takeIf { recurrenceRule != null },
                 plannedDate = plannedDate?.toString()
             )
@@ -295,7 +306,10 @@ class TaskRepositoryImpl @Inject constructor(
             sources.map { source ->
                 val root = source.id == taskId
                 val due = if (root) nextDueMillis else shiftDate(source.dueDate)
+                val inherited = due?.let { InstallmentReminder.resolve(source.installmentReminderRule, it, source.isAllDay, zone) }
                 val reminder = when {
+                    source.reminderDisabled -> null
+                    inherited != null -> inherited
                     source.reminderAt == null -> null
                     source.dueDate != null && due != null -> TaskReminderTiming.moved(
                         source.dueDate, source.reminderAt, due, source.isAllDay, source.isAllDay, zone = zone)
@@ -316,6 +330,7 @@ class TaskRepositoryImpl @Inject constructor(
                     estimatedMinutes = source.estimatedMinutes,
                     placeTriggerOverride = source.placeTriggerOverride,
                     reminderDisabled = source.reminderDisabled,
+                    installmentReminderRule = source.installmentReminderRule,
                     recurrenceAnchor = if (root) nextSeriesAnchor else source.recurrenceAnchor?.let(::shiftDate) ?: due
                 )
                 source.tags.forEach { tag -> tagDao.attachTagToTask(TaskTagCrossRef(copy.id, tag.id)) }
@@ -385,9 +400,11 @@ class TaskRepositoryImpl @Inject constructor(
             val before = listOf(task) + getDescendantSubtasksSnapshot(taskId)
             val now = System.currentTimeMillis()
             val after = before.map { current ->
+                val due = if (current.id == taskId) nextDue else shift(current.dueDate)
+                val inherited = due?.let { InstallmentReminder.resolve(current.installmentReminderRule, it, current.isAllDay, zone) }
                 current.copy(
-                    dueDate = if (current.id == taskId) nextDue else shift(current.dueDate),
-                    reminderAt = shift(current.reminderAt),
+                    dueDate = due,
+                    reminderAt = if (current.reminderDisabled) null else inherited ?: shift(current.reminderAt),
                     recurrenceAnchor = if (current.id == taskId) nextSeriesAnchor else current.recurrenceAnchor?.let(::shift),
                     deferCount = if (current.id == taskId) current.deferCount + 1 else current.deferCount,
                     isCompleted = false,
@@ -589,7 +606,8 @@ class TaskRepositoryImpl @Inject constructor(
                     val existingTime = Instant.ofEpochMilli(entity.dueDate).atZone(zoneId).toLocalTime()
                     LocalDateTime.of(targetDate, existingTime).atZone(zoneId).toInstant().toEpochMilli()
                 }
-                val newReminder = if (entity.reminderAt != null && entity.dueDate != null) {
+                val inherited = InstallmentReminder.resolve(entity.installmentReminderRule, newDueMillis, entity.isAllDay, zoneId)
+                val newReminder = if (entity.reminderDisabled) null else if (inherited != null) inherited else if (entity.reminderAt != null && entity.dueDate != null) {
                     TaskReminderTiming.moved(entity.dueDate, entity.reminderAt, newDueMillis,
                         entity.isAllDay, entity.isAllDay, zone = zoneId)
                 } else {

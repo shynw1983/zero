@@ -30,7 +30,7 @@ import com.zero.todo.data.local.entity.TaskTagCrossRef
         FocusSessionEntity::class,
         CalendarEventEntity::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = true
 )
 abstract class ZeroDatabase : RoomDatabase() {
@@ -123,6 +123,12 @@ abstract class ZeroDatabase : RoomDatabase() {
         val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE tasks ADD COLUMN projectStartMonth TEXT")
+            }
+        }
+
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tasks ADD COLUMN installmentReminderRule TEXT")
             }
         }
 
