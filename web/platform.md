@@ -6,6 +6,10 @@ The production project is `zero2do` on Vercel. It builds the root of `shynw1983/
 
 For every Android feature or fix, port the user-visible behavior and add a cross-platform regression where semantics can drift. The web build reads the four Android string catalogs, release version, backup schema and ATLAS mainland boundary. It also generates its palettes, type scale, hairlines, corner radii and task dimensions from ZeroColors.kt, ZeroTypography.kt and ZeroModifiers.kt. Run `node --test web/tests/*.test.mjs` and `python3 web/build.py` from the repository root. For local browser testing, serve `web/dist` over localhost. Update `web/android-baseline` after reviewing the corresponding Android release. Both Vercel’s build and Android release packaging check this version. The current Compose screens define the layout and interaction for each port. Run web/tests/theme-parity.cjs in Chromium and WebKit for all three execution themes, eight palettes, 599/600 and 839/840 breakpoints, and VAULT selection. With --screenshots DIR, the test can assemble a comparison using the local Compose render report. CI checks Android application changes for a matching web implementation, test or documented platform decision. A Git push deploys implemented code. Feature code written in Kotlin still requires a browser implementation.
 
+## Platform behavior at Android v2.30.2
+
+The quick-capture shortcuts share the available pane width. They measure the current language and text size, reduce spacing, then use icons for Calendar, Continuous and AI Breakdown when necessary. Today and Tomorrow retain their captions. On very narrow panes the shortcuts wrap and retain their 44px minimum targets.
+
 ## Platform behavior at Android v2.25.12
 
 The project mark on VAULT cards uses three small circular endpoints and a fine fork within the existing 13px icon slot, matching the Android vector at 13dp.

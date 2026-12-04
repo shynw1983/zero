@@ -302,7 +302,7 @@ async function checkFoldableQuickCapture(page) {
   assert.ok(add.x+add.width<=title.x+1 && title.x+title.width<=voice.x+1);
   assert.ok(list.y+list.height<=line.y+1 && line.height>=44);
   const area=await bounds(pane);
-  const cells=await quick.locator('.quick-plans > *').evaluateAll(items=>items.map(el=>el.getBoundingClientRect().toJSON()));
+  const cells=await quick.locator('.quick-plans > :visible').evaluateAll(items=>items.map(el=>el.getBoundingClientRect().toJSON()));
   for(const [i,cell] of cells.entries()) {
     assert.ok(cell.x>=line.x && cell.right<=line.x+line.width+1 && cell.y>=line.y+line.height+4);
     assert.ok(cell.width>=44 && cell.height>=44 && cell.bottom<=area.y+area.height);
@@ -324,6 +324,66 @@ async function checkFoldableQuickCapture(page) {
   assert.ok(await quick.locator('.quick-send').isVisible());
   await input.fill('');
   await page.evaluate(()=>{document.documentElement.style.fontSize='';});
+}
+
+async function checkLocalizedQuickShortcuts(page) {
+  for (const locale of ['en','zh','ko','ja']) {
+    await page.evaluate(async lang => {
+      const entry=document.querySelector('script[type=module]').src;
+      const {read,save}=await import(new URL('./store.mjs',entry).href);
+      const state=await read();
+      await save(state.revision,draft=>{draft.prefs.language=lang;});
+    },locale);
+    await page.reload();
+    await changeWorkspace(page,'all');
+    const quick=page.locator('.listpane .quick-capsule');
+    const input=quick.locator('[name=title]');
+    for (const [width,scale] of [[320,1],[340,1],[500,1],[280,1.6]]) {
+      await page.setViewportSize({width,height:720});
+      await page.evaluate(scale=>{document.documentElement.style.fontSize=scale*100+'%';},scale);
+      await input.focus();
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      const plans=quick.locator('.quick-plans');
+      const box=await bounds(plans);
+      const cells=await plans.locator(':scope > :visible').evaluateAll(items=>items.map(el=>el.getBoundingClientRect().toJSON()));
+      const tops=[...new Set(cells.map(r=>r.top))];
+      assert.equal(cells.length,6,locale);
+      if(width>=320)assert.equal(tops.length,1,`${locale} at ${width}: ${await plans.getAttribute("data-fit")}, ${box.width}px, ${cells.map(r=>Math.round(r.width)+"@"+r.top)}`);
+      else assert.ok(tops.length>1);
+      for(const top of tops) {
+        const row=cells.filter(r=>r.top===top);
+        assert.ok(Math.abs(row[0].left-box.x)<1 && Math.abs(row.at(-1).right-box.x-box.width)<1);
+        assert.ok(row.every(r=>r.width>=44 && r.height>=44));
+        assert.ok(row.slice(1).every((r,i)=>row[i].right<r.left));
+      }
+      if(width===500)assert.ok(await plans.locator('[data-action=continuous] span').isVisible());
+    }
+    await page.evaluate(()=>{document.documentElement.style.fontSize='';});
+    await page.setViewportSize({width:340,height:720});
+    const title='Quick '+locale;
+    await input.fill(title+' !2');
+    await quick.locator('[data-action=quicktoken][data-id="/"]').click();
+    await quick.locator('[data-action=quicktoken][data-id="!1"]').click();
+    assert.equal(await input.inputValue(),title+' !1 /');
+    assert.ok(await quick.locator('.quick-analysis').isVisible());
+    assert.equal(await input.evaluate(el=>el===document.activeElement),true);
+    const toggle=quick.locator('[data-action=continuous]');
+    const previous=await toggle.getAttribute('aria-pressed');
+    await toggle.click();
+    await quick.locator(`[data-action=continuous][aria-pressed="${previous==='false'}"]`).waitFor();
+    await input.fill((await input.inputValue())+'Office');
+    await quick.locator('[data-action=quickplan]').nth(1).click();
+    const planned=await quick.locator('[name=quickDate]').inputValue();
+    await quick.locator('.quick-send').click();
+    await page.waitForFunction(async ({title,planned})=>{
+      const entry=document.querySelector('script[type=module]').src;
+      const {read}=await import(new URL('./store.mjs',entry).href);
+      const {backup}=await read();
+      const task=backup.tasks.find(t=>t.title===title);
+      return task?.priority===1 && task.plannedDate===planned &&
+        backup.folders.some(f=>f.id===task.folderId && f.name==='Office');
+    },{title,planned});
+  }
 }
 
 async function checkPanes(page) {
@@ -438,6 +498,7 @@ async function main() {
     await checkPanes(page);
     await checkCalendarAndPaneEdges(page);
     await checkFoldableQuickCapture(page);
+    await checkLocalizedQuickShortcuts(page);
     if (values.screenshots) { await captureVault(page); await writeComparison(); }
     assert.deepEqual(errors, []);
     console.log('Verified all three NOW stages, eight color palettes and seven VAULT widths.');

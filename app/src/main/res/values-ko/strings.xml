@@ -1005,6 +1005,8 @@
     <string name="triage_pill_compact">정리 %1$d</string>
     <string name="today_overdue_short">지연 %1$s</string>
     <string name="quick_ai_breakdown">AI 분해</string>
+    <string name="quick_priority_token">!1</string>
+    <string name="quick_folder_token">/</string>
     <string name="quick_continuous_short">연속 입력</string>
     <string name="cd_collapse_calendar">달력 접기</string>
     <string name="cd_expand_calendar">달력 펼치기</string>

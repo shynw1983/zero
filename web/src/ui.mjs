@@ -41,6 +41,7 @@ const paths={
   arrow:'<path d="m9 5 7 7-7 7"/>',prev:'<path d="m15 5-7 7 7 7"/>',
   review:'<path d="M3 20h18M6 16v-4m6 4V6m6 10V9"/>',pin:'<path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2"/>',
   bolt:'<path d="m13 2-9 11h7l-1 9 10-13h-7Z"/>',sort:'<path d="M3 6h18M3 12h12M3 18h6"/>',
+  infinity:'<path d="M12 12c-2.2-3.1-3.6-4.5-6-4.5a4.5 4.5 0 0 0 0 9c2.4 0 3.8-1.4 6-4.5s3.6-4.5 6-4.5a4.5 4.5 0 0 1 0 9c-2.4 0-3.8-1.4-6-4.5Z"/>',
   repeat:'<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
   volume:'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0m-7 7v4"/>'
 };

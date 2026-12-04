@@ -13,7 +13,7 @@ import {executionView,executionTaskActions,mountExecution,updateExecutionClock} 
 import {mountAndroidOverlay,updateOverlayClock} from './overlays.mjs';
 import {atlasView,atlasGroups,atlasRoute} from './atlas-view.mjs';
 import {settingsView,settingsTitle} from './settings-view.mjs';
-import {defaultQuickPlan} from './quick-input.mjs';
+import {defaultQuickPlan,editQuickToken,fitQuickPlans} from './quick-input.mjs';
 import {sidebar,vault,detail,detailDateValue,listTasks,isTaskList,weeklyView} from './views.mjs';
 import {captureDialog,groupDialog,placeDialog,filterDialog,triageDialog,focusDialog,backupPreview,batchDialog,aiDialog,draftsDialog,onboardingDialog,eventDialog,form,submit} from './dialogs.mjs';
 import {webdavTest,webdavPush,webdavPull,aiExtract,aiBreakdown,aiTest,locate,searchWebPlaces} from './integrations.mjs';
@@ -55,6 +55,11 @@ function design() {
   document.querySelector('meta[name=theme-color]').content=dark?'#09090B':'#F7F7F9';
 }
 let removeMap,registration,applyingUpdate=false;
+// Watch both pane width and caption metrics when the system text size changes.
+const quickSizeObserver=new ResizeObserver(entries=>{
+  const row=entries[0]?.target.closest('.quick-plans');
+  requestAnimationFrame(()=>{if(row?.isConnected)fitQuickPlans(row);});
+});
 function render() {
   removeMap?.(); removeMap=null;
   design();
@@ -78,6 +83,14 @@ function render() {
     <nav class="modebar" aria-label="${tr('web_workspace')}">${switchPart('now','mode_now','bolt',runway(db.tasks,u).queue.length,isNow)}${switchPart('all','mode_vault','vaultmode',backlogCount,!isNow)}</nav>
     <span id="update-control">${updateButton()}</span></div>`;
   document.querySelector('meta[name=theme-color]').content=palette==='dark'?'#09090B':'#F7F7F9';
+  quickSizeObserver.disconnect();
+  const quickPlans=root.querySelector('.quick-plans');
+  if(quickPlans) {
+    quickPlans.closest('form').addEventListener('focusin',()=>fitQuickPlans(quickPlans));
+    quickSizeObserver.observe(quickPlans);
+    quickSizeObserver.observe(quickPlans.querySelector('[data-action=quickplan] span'));
+    fitQuickPlans(quickPlans);
+  }
   mountExecution(root,state,u,guarded(action));
   const map=root.querySelector('#atlas-map');
   if(map) {
@@ -690,6 +703,14 @@ async function action(key,id,el) {
       dialog('capture',tr('web_capture'),captureDialog(db,u,key==='child'?id:'',fromQuick?u.quickText:''));
       modal.querySelector('[name=plannedDate]').value=(fromQuick?u.quickPlan:null)??defaultQuickPlan(u);
       modal.dataset.quick=String(fromQuick);break;}
+    case 'quicktoken':{
+      const input=el.closest('form').elements.title;
+      input.value=editQuickToken(input.value,id);
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+      input.focus();
+      input.setSelectionRange(input.value.length,input.value.length);
+      break;
+    }
     case 'quickplan':u.quickPlan=(u.quickPlan??defaultQuickPlan(u))===id?'':id;render();root.querySelector('form[data-form=quick] [name=title]')?.focus();break;
     case 'expandgroup':{const [type,gid]=splitGroup(id);await change(s=>{const group=s.backup[type==='folder'?'folders':'tags'].find(r=>r.id===gid);group.isExpanded=group.isExpanded===false;group.updatedAt=Date.now();});break;}
     case 'task':if(['review','rowoptions'].includes(modalKey))closeModal();openTask(id);break;
@@ -1169,7 +1190,7 @@ document.addEventListener('mousedown',e=>{
 });
 document.addEventListener('pointerdown',e=>{
   // Keep the title focused while tapping quick controls, including on touch keyboards.
-  if(e.button===0 && e.target.closest('[data-form=quick] :is([data-action=quickplan],[data-action=capturetools],[data-action=continuous],[data-action=captureai])'))e.preventDefault();
+  if(e.button===0 && e.target.closest('[data-form=quick] :is([data-action=quickplan],[data-action=quicktoken],[data-action=capturetools],[data-action=continuous],[data-action=captureai])'))e.preventDefault();
   const quickVoice=e.button===0 && e.target.closest('[data-form=quick] .quick-voice');
   if(quickVoice){
     cancelHold();
@@ -1297,7 +1318,11 @@ document.addEventListener('input',e=>{
     invitation.querySelector('button[type=submit]').hidden=false;
   }
   const quick=e.target.closest('form[data-form=quick]');
-  if(quick && e.target.name==='title'){u.quickText=e.target.value;quick.dataset.filled=String(!!u.quickText.trim());}
+  if(quick && e.target.name==='title'){
+    u.quickText=e.target.value;
+    const filled=String(!!u.quickText.trim());
+    if(quick.dataset.filled!==filled){quick.dataset.filled=filled;fitQuickPlans(quick.querySelector('.quick-plans'));}
+  }
   const edit=e.target.closest('form[data-form=detail]');if(edit)edit.dataset.dirty='true';
   if(edit && e.target.name==='newCheck') edit.querySelector('[data-action=addcheck]').disabled=!e.target.value.trim();
   const evForm=e.target.closest('form[data-form=event]');

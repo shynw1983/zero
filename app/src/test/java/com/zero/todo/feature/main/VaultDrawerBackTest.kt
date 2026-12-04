@@ -266,14 +266,15 @@ class VaultDrawerBackTest {
             val voice = voiceButton()
             assertTrue("Editor $field / voice $voice", field.width > 44f && field.right <= voice.left && field.height >= 44f)
             val labels = listOf(view.context.getString(R.string.quick_today), view.context.getString(R.string.quick_tomorrow),
-                view.context.getString(R.string.detail_pick_calendar), "!1", "/")
+                view.context.getString(R.string.detail_pick_calendar), "!1", "/", view.context.getString(R.string.quick_continuous_short))
             System.getenv("ZERO_QUICK_PREVIEW_PNG")?.let { path ->
                 val bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
                 view.draw(android.graphics.Canvas(bitmap))
                 java.io.File(path).outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
             }
             val buttons = labels.map { label ->
-                val matching = nodes.filter { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true }
+                val matching = nodes.filter { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true ||
+                    node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true }
                 checkNotNull(matching.singleOrNull { it.config.getOrNull(SemanticsActions.OnClick) != null &&
                     it.boundsInRoot.left in 0f..350f && it.boundsInRoot.top >= voice.bottom }) {
                     "$label below $voice: " + matching.joinToString { "${it.boundsInRoot} ${it.positionInRoot} ${it.size}" }
@@ -285,6 +286,68 @@ class VaultDrawerBackTest {
                 assertTrue("Clipped shortcut ${labels[index]} $rect", rect.width >= 44f && rect.height >= 44f &&
                     rect.left >= 16f && rect.right <= 334f && rect.top >= voice.bottom + 4f && rect.bottom <= 460f)
                 assertTrue(buttons.take(index).none { it.boundsInRoot.overlaps(rect) })
+            }
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "en-w340dp-h720dp-mdpi")
+    fun `en quick shortcuts fill the outer and wide panes`() = checkQuickShortcutWidths()
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "zh-w340dp-h720dp-mdpi")
+    fun `zh quick shortcuts fill the outer and wide panes`() = checkQuickShortcutWidths()
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "ja-w340dp-h720dp-mdpi")
+    fun `ja quick shortcuts fill the outer and wide panes`() = checkQuickShortcutWidths()
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "ko-w340dp-h720dp-mdpi")
+    fun `ko quick shortcuts fill the outer and wide panes`() = checkQuickShortcutWidths()
+
+    private fun checkQuickShortcutWidths() {
+        for ((width, fontScale) in listOf(320 to 1f, 340 to 1f, 500 to 1f, 280 to 1.6f)) {
+            withVault(WindowWidthSizeClass.COMPACT, width = width, height = 720, fontScale = fontScale,
+                initialState = { it.copy(selectedDestination = NavigationDestination.Today) }
+            ) { view, _, _ ->
+                val editor = view.semanticsNodes().single { it.config.getOrNull(SemanticsActions.SetText) != null &&
+                    it.boundsInRoot.width > 0f }
+                assertTrue(editor.config[SemanticsActions.RequestFocus].action?.invoke() == true)
+                repeat(3) {
+                    advanceFrames(18)
+                    view.requestLayout()
+                    view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(460, View.MeasureSpec.EXACTLY))
+                    view.layout(0, 0, width, 460)
+                }
+                val labels = listOf(R.string.quick_today, R.string.quick_tomorrow, R.string.detail_pick_calendar,
+                    R.string.quick_continuous_short, R.string.quick_folder_token, R.string.quick_priority_token)
+                    .map(view.context::getString)
+                val nodes = view.semanticsNodes()
+                val fieldBottom = nodes.single { it.config.getOrNull(SemanticsActions.SetText) != null &&
+                    it.boundsInRoot.width > 0f }.boundsInRoot.bottom
+                val buttons = labels.map { label ->
+                    checkNotNull(nodes.singleOrNull { node ->
+                        node.boundsInRoot.top >= fieldBottom && node.boundsInRoot.left >= 0f && node.boundsInRoot.width > 0f &&
+                            node.config.getOrNull(SemanticsActions.OnClick) != null &&
+                            (node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true ||
+                                node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true)
+                    }) { "Missing shortcut $label in a ${width}dp pane at font scale $fontScale" }
+                }
+                val rows = buttons.groupBy { it.boundsInRoot.top }
+                if (width >= 320) assertEquals(1, rows.size) else assertTrue(rows.size > 1)
+                rows.values.forEach { row ->
+                    val rects = row.map { it.boundsInRoot }.sortedBy { it.left }
+                    assertEquals(16f, rects.first().left, 1f)
+                    assertEquals(width - 16f, rects.last().right, 1f)
+                    assertTrue(rects.all { it.width >= 44f && it.height >= 44f })
+                    assertTrue(rects.zipWithNext().all { (left, right) -> left.right < right.left })
+                }
             }
         }
     }

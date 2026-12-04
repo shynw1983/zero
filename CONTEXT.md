@@ -3,13 +3,13 @@
 > **给 AI 的强制指令**：
 > 1. **禁止全盘扫描项目**。先阅读本文件，仅根据下方列出的“当前涉及文件”按需读取代码。
 > 2. 忽略 `build/`、`app/build/`、`.gradle/`、`.kotlin/`、`.codex-attachments/` 等构建、缓存与附件目录。
-> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.30.1）。
+> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.30.2）。
 
 ---
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.30.1`（`versionCode = 97`，Room **10**，备份 **v8**）。
+* **当前发布版本**：`v2.30.2`（`versionCode = 98`，Room **10**，备份 **v8**）。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -47,6 +47,7 @@
 * **测试**：`app/src/test/java/com/zero/todo/`（含 `LocalizationCompletenessTest`、`MainViewModelStateTest`、`core/geofence/PlaceGeofenceTest.kt`）
 
 ## 3. 已完成功能（默认不要改动）
+* [x] **v2.30.2 快录快捷栏**。Android 和 Web / iOS 按所在栏宽及中英日韩文字宽度分配按钮，宽栏铺满，窄栏先收间距，再将日历、连续输入和输入后的 AI 拆解显示为图标。触控目标至少 44dp，空间不足时分行。
 * [x] **v2.30.1 旧账号升级同步修复**。Android 同步和「复制设备数据」兼容缺少日程集合的旧快照。Web / iOS 打开旧账号或读取旧访客工作区时补齐日程集合，保留任务、原同步基线和待上传的编辑。iPhone 网页快录点保存时保持输入焦点，防止按钮在手指抬起前移位。
 * [x] **v2.30.0 开放画布改版 × 苹果式分周日历与独立日程 × Google Places 搜索（`main` 全端正式发布）**：
   * **日历全面升级**：新增「每周起始日」（周日 / 周一 / 周六）全局设置，作用于双端月/周/日视图、`ZeroMiniCalendar` 与桌面小组件；苹果日历式月视图纵向分周抽屉（格内日程条 + 内部滚动）；ZERO 独立跨端日程（Room 10 `calendar_events` 表、`MIGRATION_9_10`、`10.json`、备份 v8、`.ics` 与闹钟提醒，以及 Supabase 迁移 `20261204000100_calendar_events_sync.sql`）；Android 系统/Google 日历双向读写与「仅创建日程」权限恢复直达设置；修复强跳过下连续切月/切周卡死。
@@ -141,6 +142,8 @@
 
 ## 4. 当前进度与待解决问题
 
+**2026-12-04（v2.30.2，四语快录快捷栏）**。原生 Compose 与 Chromium、WebKit 均已验证 320 / 340 默认字号单行、500 宽栏铺满和 280 搭配 160% 字号分行。浏览器已核对优先级、计划和文件夹写入。Android 全量 258 项通过、1 项本地 Supabase 集成测试跳过，Web 规则测试 36 项通过。
+
 **2026-12-04（v2.30.1，旧工作区升级同步）**。已用 v7 快照在旧 Android 客户端复现 `No value for calendarEvents`。v2.30.1 升级回归覆盖任务离线修改、日程首次上传及旧访客快照。Chrome 和 iPhone 尺寸 WebKit 已验证写回后的下一次同步无重复变更。线上同步接口在截图时段有成功响应，已确认正式库接受日程记录。
 
 **2026-12-04（v2.30.0 正式发布并合并至 main —— 交接 Codex）。** `feat/ui-redesign-base`（Preview 1–14）已快进合并回 `main` 并发布 **ZERO `v2.30.0`**（`versionCode = 96`，Room **10**，备份 **v8**，提交 `d5c6666`）：
@@ -185,6 +188,7 @@
   * 整理库筛选范围与结果计数见 `feature/tasklist/{TaskListPane,TaskListHierarchy,VaultReviewDialogs}.kt`、`web/src/{views,model,app}.mjs`。回归见 `TaskCardGestureTest.kt` 和 `web/tests/browser-smoke.cjs`。
   * 拖拽与撤销见 `data/repository/TaskRepositoryImpl.kt`、`domain/model/TaskPlacement.kt`、`data/local/dao/TaskDao.kt`。旧工作区修复见 `data/cloud/CloudAccountRepository.kt`、`web/src/{model,store}.mjs`；网页拖拽与标签见 `web/src/{task-gestures,views}.mjs`。回归见 `TaskAndTagRepositoryTest.kt`、`web/tests/{task-gestures.test.mjs,browser-smoke.cjs}`。
   * 共享图标见 `feature/tasklist/TaskSharingMark.kt`、`data/cloud/CloudAccountRepository.kt`、`web/src/{app,ui,views}.mjs` 和 `supabase/migrations/20261130061828_shared_task_indicators.sql`。
+  * 四语快录按钮与点击区域回归见 `feature/main/VaultDrawerBackTest.kt` 和 `web/tests/theme-parity.cjs`。
   * 快速输入布局见 `feature/tasklist/QuickInputCapsule.kt`、`web/src/{quick-input.mjs,app.mjs,app.css}`；日语双栏缩高和大字号回归见 `VaultDrawerBackTest.kt`、`web/tests/theme-parity.cjs`。
   * 管理共享见 `feature/settings/ManageTaskSharing.kt`、`data/cloud/CloudAccountRepository.kt`、`web/src/{app,cloud-account}.mjs`、`supabase/migrations/20261130032537_manage_task_sharing.sql`；回归见 `supabase/tests/zero_manage_sharing.sql`、`LocalSupabaseAccountTest.kt`、`web/tests/browser-smoke.cjs`。
   * 任务分享入口和邀请表单见 `feature/taskdetail/TaskDetailPane.kt`、`feature/settings/ManageTaskSharing.kt`、`web/src/{app,cloud-account}.mjs`。回归见 `web/tests/browser-smoke.cjs`。
@@ -249,7 +253,7 @@
   * 用户 J+ 工作区的实际任务数需在其设备上核对。
   * 旧记录没有保存文件夹为空的原因。升级仅为有可见已归类祖先的空白子任务补齐文件夹。
   * 离线时显示本账号上次同步的共享标志。
-  * 快速输入已按日语折叠屏缩高布局验证，截图中第三方分体键盘的弹出动画待真机核对。
+  * 快录按钮随栏宽重新排版。截图设备上折叠、展开和第三方分体键盘的过渡待真机核对。
   * 旧版「分享任务」只显示邀请表单。v2.25.2 在打开时读取名单，离线时显示读取失败并可重试。
   * 撤权立即改变服务端访问范围。离线设备需联网同步后才能更新本地任务；已导出的备份无法远程收回。
   * Android 9/14 宿主回归和 Android 11 Launcher3 模拟器均已验证。单一布局只提交变化项；桌面要求不同尺寸使用不同布局时会提交整组尺寸。用户实际厂商桌面的动画与系统大字号仍待实体设备复核。
@@ -292,7 +296,7 @@
 
 ## 6. 下一步计划（新对话直接从这里开始）
 
-在截图设备上覆盖安装 v2.30.1，进入「アカウントと同期」点「今すぐ同期」，核对最近同步时间及另一端收到的离线编辑。
+在截图设备上覆盖安装 v2.30.2，在「今日」调出键盘并折叠、展开，核对六个按钮的排布、连续输入的选中状态和输入后的 AI 入口。进入「アカウントと同期」点「今すぐ同期」，核对最近同步时间及另一端收到的离线编辑。
 
 在日语折叠屏升级到 v2.25.13 后，按以下场景验收。此前的网页截图使用本地示例任务，用户设备上的实际任务数和归属需在真机查看。
 

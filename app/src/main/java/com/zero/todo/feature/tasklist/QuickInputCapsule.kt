@@ -29,6 +29,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -74,12 +75,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,6 +93,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.zero.todo.R
 import com.zero.todo.core.common.ZeroDateFormatter
@@ -570,59 +576,57 @@ fun QuickInputCapsule(
                 } else {
                     val tomorrow = currentDate.plusDays(1)
                     val customDate = plannedDate?.takeUnless { it == currentDate || it == tomorrow }
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
+                    QuickShortcutRow(buildList {
                         if (text.isNotBlank()) {
-                            QuickHelperChip(
+                            add(QuickShortcut(
                                 icon = Icons.Rounded.AutoAwesome,
                                 label = stringResource(R.string.quick_ai_breakdown),
-                                isSelected = true
+                                collapsible = true, isSelected = true
                             ) {
                                 haptics.heavyClick()
                                 showAddTray = false
                                 onOpenAiCapture(text, false, true)
-                            }
+                            })
                         }
-                        QuickHelperChip(label = stringResource(R.string.quick_today), isSelected = plannedDate == currentDate) {
+                        add(QuickShortcut(label = stringResource(R.string.quick_today), isSelected = plannedDate == currentDate) {
                             haptics.reorderTick()
                             setPlanDate(currentDate)
-                        }
-                        QuickHelperChip(label = stringResource(R.string.quick_tomorrow), isSelected = plannedDate == tomorrow) {
+                        })
+                        add(QuickShortcut(label = stringResource(R.string.quick_tomorrow), isSelected = plannedDate == tomorrow) {
                             haptics.reorderTick()
                             setPlanDate(tomorrow)
-                        }
-                        QuickHelperChip(
+                        })
+                        add(QuickShortcut(
                             icon = Icons.Rounded.CalendarMonth,
                             label = customDate?.let { ZeroDateFormatter.formatMonthDayWeekday(it, activeLocale) }
                                 ?: stringResource(R.string.detail_pick_calendar),
-                            isSelected = customDate != null
+                            collapsible = true, isSelected = customDate != null
                         ) {
                             haptics.reorderTick()
                             showDatePickerDialog = true
-                        }
-                        QuickHelperChip(icon = Icons.Rounded.Flag, label = "!1") {
+                        })
+                        add(QuickShortcut(icon = Icons.Rounded.Flag, label = stringResource(R.string.quick_priority_token),
+                            description = stringResource(R.string.priority_label_urgent)) {
                             haptics.reorderTick()
                             onEditText { QuickInputParser.setPriorityShortcut(it, TaskPriority.URGENT) }
                             focusRequester.requestFocus()
-                        }
-                        QuickHelperChip(icon = Icons.Rounded.Folder, label = "/") {
+                        })
+                        add(QuickShortcut(icon = Icons.Rounded.Folder, label = stringResource(R.string.quick_folder_token),
+                            description = stringResource(R.string.widget_config_pick_folder)) {
                             haptics.reorderTick()
                             onEditText(QuickInputParser::startFolderQuery)
                             focusRequester.requestFocus()
-                        }
-                        QuickHelperChip(
+                        })
+                        add(QuickShortcut(
                             icon = Icons.Rounded.AllInclusive,
                             label = stringResource(R.string.quick_continuous_short),
-                            isSelected = continuousEntryEnabled
+                            collapsible = true, isSelected = continuousEntryEnabled
                         ) {
                             haptics.reorderTick()
                             onToggleContinuousEntry()
                             focusRequester.requestFocus()
-                        }
-                    }
+                        })
+                    })
                 }
             }
         }
@@ -638,25 +642,105 @@ fun QuickInputCapsule(
     }
 }
 
+private data class QuickShortcut(
+    val label: String,
+    val icon: ImageVector? = null,
+    val isSelected: Boolean? = null,
+    val collapsible: Boolean = false,
+    val description: String? = null,
+    val onClick: () -> Unit
+)
+
+@Composable
+private fun QuickShortcutRow(shortcuts: List<QuickShortcut>) {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val style = ZeroTheme.tabularTypography.dateCompact
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val available = constraints.maxWidth
+        val labels = shortcuts.map { measurer.measure(it.label, style, softWrap = false).size.width }
+        fun widths(padding: Dp, iconsOnly: Boolean): List<Int> = with(density) {
+            shortcuts.mapIndexed { i, item ->
+                val content = when {
+                    iconsOnly && item.collapsible -> 18.dp.roundToPx()
+                    item.icon != null -> labels[i] + 12.dp.roundToPx() + 4.dp.roundToPx()
+                    else -> labels[i]
+                }
+                maxOf(ZeroDimens.ToolbarControl.roundToPx(), content + 2 * padding.roundToPx())
+            }
+        }
+        fun fits(widths: List<Int>, gap: Dp) =
+            widths.sum() + with(density) { gap.roundToPx() } * (widths.size - 1) <= available
+
+        val regular = widths(8.dp, false)
+        val tight = !fits(regular, 6.dp)
+        val full = if (tight) widths(2.dp, false) else regular
+        val iconWidths = widths(0.dp, true)
+        val compact = tight && !fits(full, 2.dp) && fits(iconWidths, 1.dp)
+        val gap = when {
+            compact -> 1.dp
+            tight -> 2.dp
+            else -> 6.dp
+        }
+        val padding = when {
+            compact -> 0.dp
+            tight -> 2.dp
+            else -> 8.dp
+        }
+        val natural = if (compact) iconWidths else full
+        // When even the compact row cannot fit, restore captions and split into balanced rows.
+        fun rows(indices: List<Int>): List<List<Int>> {
+            if (indices.size == 1 || fits(indices.map(natural::get), gap)) return listOf(indices)
+            val middle = (indices.size + 1) / 2
+            return rows(indices.take(middle)) + rows(indices.drop(middle))
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (indices in rows(shortcuts.indices.toList())) {
+                val extra = (available - indices.sumOf(natural::get) -
+                    with(density) { gap.roundToPx() } * (indices.size - 1)).coerceAtLeast(0)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    indices.forEachIndexed { pos, i ->
+                        val item = shortcuts[i]
+                        val width = natural[i] + extra / indices.size + (if (pos < extra % indices.size) 1 else 0)
+                        QuickHelperChip(
+                            label = item.label, icon = item.icon, isSelected = item.isSelected,
+                            modifier = Modifier.width(with(density) { width.coerceAtMost(available).toDp() }),
+                            padding = padding, showLabel = !(compact && item.collapsible),
+                            description = item.description, onClick = item.onClick
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun QuickHelperChip(
     label: String,
     icon: ImageVector? = null,
     isSelected: Boolean? = null,
+    modifier: Modifier = Modifier,
+    padding: Dp = 8.dp,
+    showLabel: Boolean = true,
+    description: String? = null,
     onClick: () -> Unit
 ) {
     val colors = ZeroTheme.colors
     val tabular = ZeroTheme.tabularTypography
+    val accessibleLabel = description ?: label.takeUnless { showLabel }
     Row(
-        modifier = Modifier
+        modifier = modifier
             .clip(ZeroSmallShape)
             .background(if (isSelected == true) colors.accentSubtle else colors.surface)
             .hairlineBorder(shape = ZeroSmallShape, color = if (isSelected == true) colors.accent else colors.hairlineBorder)
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
+            .then(if (accessibleLabel != null) Modifier.semantics { contentDescription = accessibleLabel } else Modifier)
             .then(if (isSelected != null) Modifier.semantics { selected = isSelected } else Modifier)
             .widthIn(min = ZeroDimens.ToolbarControl)
             .heightIn(min = ZeroDimens.ToolbarControl)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(horizontal = padding, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
     ) {
@@ -665,10 +749,10 @@ private fun QuickHelperChip(
                 imageVector = icon,
                 contentDescription = null,
                 tint = colors.textSecondary,
-                modifier = Modifier.size(12.dp)
+                modifier = Modifier.size(if (showLabel) 12.dp else 18.dp)
             )
         }
-        Text(
+        if (showLabel) Text(
             text = label,
             style = tabular.dateCompact,
             color = colors.textSecondary

@@ -1005,6 +1005,8 @@
     <string name="triage_pill_compact">清仓 %1$d</string>
     <string name="today_overdue_short">逾期 %1$s</string>
     <string name="quick_ai_breakdown">AI 拆解</string>
+    <string name="quick_priority_token">!1</string>
+    <string name="quick_folder_token">/</string>
     <string name="quick_continuous_short">连续录入</string>
     <string name="cd_collapse_calendar">收起月历</string>
     <string name="cd_expand_calendar">展开月历</string>
