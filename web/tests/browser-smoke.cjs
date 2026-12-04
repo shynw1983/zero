@@ -29,7 +29,8 @@ async function disconnectableOrigin(currentHash) {
       if (previousRelease && ['/', '/sw.js', '/web-release.json'].includes(url.pathname)) {
         res.writeHead(response.status, headers).end((await response.text()).replaceAll(currentHash, previousHash));
       } else res.writeHead(response.status, headers).end(Buffer.from(await response.arrayBuffer()));
-    } catch {
+    } catch (err) {
+      console.warn('Browser test proxy could not fetch', req.url, err.cause?.code ?? err.message);
       res.writeHead(502).end();
     }
   });
@@ -237,9 +238,13 @@ async function checkForceUpdate(browser, mobile) {
     });
     const page = await context.newPage();
     await page.goto(proxy.url);
-    await page.evaluate(() => localStorage.setItem('zero-pilot-session', JSON.stringify({
-      id:'update-fixture', nickname:'Robin', email:'fixture@example.test', token:'fixture', expires:Date.now()+3600000,
-    })));
+    // Let the first visit finish installing its offline cache before navigating.
+    await page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration())?.active?.state === 'activated');
+    await page.evaluate(() => {
+      localStorage.setItem('zero-pilot-session', JSON.stringify({
+        id:'update-fixture', nickname:'Robin', email:'fixture@example.test', token:'fixture', expires:Date.now()+3600000,
+      }));
+    });
     await page.reload();
     await control(page, 'capturetools').click();
     await control(page.locator('[data-form=quick]'), 'capture').click();

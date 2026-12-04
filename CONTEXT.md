@@ -178,7 +178,7 @@
 * **五人内测基线（v2.24.0 / code 74）**：设置内的邮箱验证码、个人跨端同步、指定邮箱项目邀请、共享任务编辑和冲突恢复。本地 Supabase Auth、Mailpit 和 PostgreSQL 已验证邮箱验证码登录、同账号个人同步、邀请和成员回写，以及重试和个人计划隔离。Android 204 项及 Web 24 项测试通过，通用 Release APK 构建通过，签名与 v2.23.5 一致；已从同一账号的 iPhone 尺寸 WebKit 读到 Android Room 写入的私人任务和共享修改。Chrome、WebKit 均通过布局及离线回归。Android 切换账号会清空上个工作区的撤销、搜索、任务选择和未确认的恢复预览。内测分支为 `codex/supabase-five-user-pilot`。
 * **托管验证码（2026-11-30）**：东京 `zero` 使用 Resend 通过 TLS SMTP 发信，发件人为 `ZERO <no-reply@foundr1.jp>`。专用密钥仅能从已验证的 `foundr1.jp` 发信。正式环境按仓库模板显示六位验证码，十分钟有效。两个内测地址各请求一次，Auth 均返回 HTTP 200，Resend 均记录为 `delivered`。
 * **当前涉及的核心文件**：
-  * 网页强制更新见 `web/src/{web-update,settings-view,cloud-account,app}.mjs`、`web/build.py` 和 `vercel.json`。实际离线包升级、断网重试、登录与待同步任务保留回归见 `web/tests/browser-smoke.cjs`。
+  * 网页强制更新见 `web/src/{web-update,settings-view,cloud-account,app}.mjs`、`web/build.py` 和 `vercel.json`。双版本浏览器回归见 `web/tests/browser-smoke.cjs`：先等待首个离线包激活，再验证断网重试、升级及待同步任务保留。正式站日文 Chrome 已通过「強制更新」确认版本。
   * 月历日期展开和收起见 `feature/calendar/CalendarPane.kt`、`web/src/{views,app}.mjs` 与 `web/src/app.css`。中间帧与连续换日回归见 `feature/calendar/CalendarNavigationTest.kt`、`web/tests/theme-parity.cjs`。
   * 升级同步兼容见 `data/cloud/CloudDocuments.kt`、`web/src/store.mjs`，网页快录保存的焦点保护见 `web/src/app.mjs`。旧快照、离线编辑和新增日程回归见 `data/cloud/CloudAccountTest.kt` 和 `web/tests/browser-smoke.cjs`。
   * Google Places API (New) 搜址/联想与日历连续切月修复：`core/geofence/{GooglePlacesSearch,PlaceSearchEngine}.kt`、`feature/calendar/{CalendarEventEditorDialog,CalendarPane,GoogleCalendarIntegration}.kt`、`feature/folder/TagPlaceConfigDialog.kt`、`web/src/{integrations,dialogs,app}.mjs`、`web/src/app.css`、`web/platform.md`；回归见 `core/geofence/PlaceGeofenceTest.kt`、`feature/calendar/CalendarNavigationTest.kt`。
