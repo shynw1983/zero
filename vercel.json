@@ -5,6 +5,10 @@
   "outputDirectory": "web/dist",
   "headers": [
     {
+      "source": "/web-release.json",
+      "headers": [{ "key": "Cache-Control", "value": "no-store" }]
+    },
+    {
       "source": "/sw.js",
       "headers": [
         {

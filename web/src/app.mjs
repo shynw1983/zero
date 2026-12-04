@@ -13,6 +13,7 @@ import {executionView,executionTaskActions,mountExecution,updateExecutionClock} 
 import {mountAndroidOverlay,updateOverlayClock} from './overlays.mjs';
 import {atlasView,atlasGroups,atlasRoute} from './atlas-view.mjs';
 import {settingsView,settingsTitle} from './settings-view.mjs';
+import {activateUpdate,checkForUpdate} from './web-update.mjs';
 import {defaultQuickPlan,editQuickToken,fitQuickPlans} from './quick-input.mjs';
 import {sidebar,vault,detail,detailDateValue,listTasks,isTaskList,weeklyView} from './views.mjs';
 import {captureDialog,groupDialog,placeDialog,filterDialog,triageDialog,focusDialog,backupPreview,batchDialog,aiDialog,draftsDialog,onboardingDialog,eventDialog,form,submit} from './dialogs.mjs';
@@ -158,7 +159,6 @@ function updateButton() {
 }
 async function registerOffline() {
   if(!('serviceWorker' in navigator))return;
-  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(applyingUpdate)location.reload();});
   registration=await navigator.serviceWorker.register('/sw.js');
   function refreshButton() {
     const slot=document.querySelector('#update-control');
@@ -170,6 +170,7 @@ async function registerOffline() {
     refreshButton();
   }
   registration.addEventListener('updatefound',watch);
+  navigator.serviceWorker.addEventListener('controllerchange',refreshButton);
   watch();
   let last=Date.now();
   document.addEventListener('visibilitychange',()=>{
@@ -447,6 +448,7 @@ async function synchronize(reset=false) {
     throw Error('cloud_retry');
   };
   const pending=(cloudWork??Promise.resolve()).catch(()=>{}).then(run).catch(err=>{
+    if(err.message==='backup_invalid')err=Error('cloud_web_format_error');
     cloudStatus=err.message?.startsWith('cloud_')?err.message:'cloud_service_error';
     refreshAccountStatus();
     throw err;
@@ -467,6 +469,8 @@ function refreshAccountStatus() {
   else delete status.dataset.error;
   const resolution=modal.querySelector('[data-cloud-resolution]');
   if(resolution)resolution.hidden=!['cloud_conflict','cloud_scope_error'].includes(cloudStatus);
+  const update=modal.querySelector('[data-cloud-update]');
+  if(update)update.hidden=cloudStatus!=='cloud_web_format_error';
 }
 let probingAccess=false;
 async function autoSync() {
@@ -618,7 +622,21 @@ function schedulePlaceSuggest(f, query, explicit=false) {
 async function action(key,id,el) {
   const db=state.backup;
   switch(key) {
-    case 'applyupdate':if(registration?.waiting){applyingUpdate=true;registration.waiting.postMessage('zero-apply-update');}break;
+    case 'applyupdate':
+    case 'forceUpdate': {
+      if(applyingUpdate)break;
+      applyingUpdate=true;
+      el.disabled=true;
+      message(tr('web_update_checking'));
+      try {
+        const waiting=key==='applyupdate' && registration?.waiting;
+        if(waiting)await activateUpdate(waiting);
+        else if(!await checkForUpdate()){message(tr('web_update_current'));break;}
+        location.reload();
+      } catch {message(tr('web_update_failed'));}
+      finally {el.disabled=false;applyingUpdate=false;}
+      break;
+    }
     case 'nav': {
       if(el?.closest('.modebar') && id==='all' && u.page==='now' && u.lastVault)navigate(u.lastVault.page,u.lastVault.scope);
       else if(!el?.closest('.modebar') || (id==='now')!==(u.page==='now'))navigate(id);

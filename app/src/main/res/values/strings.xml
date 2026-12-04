@@ -858,6 +858,11 @@
     <string name="web_map_fallback">Showing Google Maps while the selected map is unavailable.</string>
     <string name="web_keep_reminder">Keep current reminder</string>
     <string name="web_apply_update">Install available update</string>
+    <string name="web_force_update">Force update</string>
+    <string name="web_update_checking">Checking for updates…</string>
+    <string name="web_update_current">You’re using the latest web version.</string>
+    <string name="web_update_failed">Couldn’t update. Check your connection and try again.</string>
+    <string name="cloud_web_format_error">This web version can’t read the synced data. Check for an update. Your changes are saved on this device.</string>
     <string name="cloud_title">Account &amp; sync</string>
     <string name="cloud_summary">Personal data and shared projects</string>
     <string name="cloud_intro">Sign in to sync your personal workspace across devices and join shared projects. You can copy existing device data after signing in.</string>

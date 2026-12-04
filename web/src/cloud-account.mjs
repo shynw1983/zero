@@ -36,6 +36,7 @@ export function accountView(status,invitations,syncedAt=null,realtimeLive=false)
     '<p role="status" class="pref-hint" data-cloud-status'+(isError?' data-error="true"':'')+'>'+esc(statusText)+'</p></section>'+
     '<section class="pref-card"><div class="pref-ops">'+
     btn('cloudSync',tr('cloud_sync'),{cls:'tinted'})+
+    '<span data-cloud-update '+(status==='cloud_web_format_error'?'':'hidden')+'>'+btn('forceUpdate',tr('web_force_update'))+'</span>'+
     '<span data-cloud-resolution '+(['cloud_conflict','cloud_scope_error'].includes(status)?'':'hidden')+'>'+btn('cloudResolve',tr('cloud_resolve'),{cls:'danger'})+'</span>'+
     btn('cloudEditNickname',tr('cloud_edit_nickname'))+
     btn('cloudCopyLocal',tr('cloud_copy_guest'))+

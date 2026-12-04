@@ -66,4 +66,6 @@ shutil.copyfile(SRC / 'manifest.webmanifest', OUT / 'manifest.webmanifest')
 shutil.copyfile(OUT / 'index.html', OUT / 'login/index.html')
 files = ['/'] + ['/' + path.relative_to(OUT).as_posix() for path in sorted(OUT.rglob('*')) if path.is_file() and path.name != 'index.html']
 (OUT / 'sw.js').write_text((SRC / 'sw.js').read_text().replace('@@FILES@@',json.dumps(files)).replace('@@HASH@@',hash_id))
+# The update check must reach the deployment even when the page is controlled by an older worker.
+(OUT / 'web-release.json').write_text(json.dumps({'entry': asset_path + '/entry.mjs'}))
 print(f'ZERO2DO · Android {version} · backup v{schema} · {len(files)} offline assets · {hash_id}')

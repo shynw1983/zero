@@ -8,8 +8,10 @@ const target = process.env.BROWSER || process.argv[2] || 'auto';
 
 // WebKit's automated offline mode can interrupt main-frame navigation before a
 // service worker receives it. Dropping the origin connection exercises its cache.
-async function disconnectableOrigin() {
+async function disconnectableOrigin(currentHash) {
   let online = true;
+  const previousHash = '0000000000000000';
+  let previousRelease = Boolean(currentHash);
   const server = http.createServer(async (req, res) => {
     if (!online) return req.socket.destroy();
     try {
@@ -18,12 +20,15 @@ async function disconnectableOrigin() {
         res.writeHead(404).end();
         return;
       }
+      if (currentHash) url.pathname = url.pathname.replace('/assets/' + previousHash + '/', '/assets/' + currentHash + '/');
       const response = await fetch(url, { redirect: 'error' });
       const headers = {};
       for (const name of ['content-type', 'content-security-policy', 'cache-control']) {
         if (response.headers.has(name)) headers[name] = response.headers.get(name);
       }
-      res.writeHead(response.status, headers).end(Buffer.from(await response.arrayBuffer()));
+      if (previousRelease && ['/', '/sw.js', '/web-release.json'].includes(url.pathname)) {
+        res.writeHead(response.status, headers).end((await response.text()).replaceAll(currentHash, previousHash));
+      } else res.writeHead(response.status, headers).end(Buffer.from(await response.arrayBuffer()));
     } catch {
       res.writeHead(502).end();
     }
@@ -35,6 +40,7 @@ async function disconnectableOrigin() {
   return {
     url: 'http://127.0.0.1:' + server.address().port,
     disconnect() { online = false; server.closeAllConnections(); },
+    publishUpdate() { online = true; previousRelease = false; },
     close() { return new Promise(resolve => server.close(resolve)); },
   };
 }
@@ -214,6 +220,56 @@ async function checkUpgradeSync(browser, mobile) {
     });
     console.log('Verified v7 workspace sync upgrade on ' + (mobile ? 'phone' : 'desktop'));
   } finally { await context.close(); }
+}
+
+async function checkForceUpdate(browser, mobile) {
+  const {entry} = await (await fetch(origin + '/web-release.json')).json();
+  const proxy = await disconnectableOrigin(entry.split('/')[2]);
+  const context = await browser.newContext({
+    ...(mobile ? devices['iPhone 13'] : {viewport:{width:1280,height:900}}), locale:'en-US',
+  });
+  try {
+    await context.addInitScript(() => {
+      const fetch = window.fetch.bind(window);
+      window.fetch = (input, init) => new URL(input.url ?? input, location.href).pathname === '/rest/v1/rpc/zero_sync'
+        ? Promise.resolve(Response.json({rows:[{kind:'futureCollection', body:{}}]}))
+        : fetch(input, init);
+    });
+    const page = await context.newPage();
+    await page.goto(proxy.url);
+    await page.evaluate(() => localStorage.setItem('zero-pilot-session', JSON.stringify({
+      id:'update-fixture', nickname:'Robin', email:'fixture@example.test', token:'fixture', expires:Date.now()+3600000,
+    })));
+    await page.reload();
+    await control(page, 'capturetools').click();
+    await control(page.locator('[data-form=quick]'), 'capture').click();
+    const form = page.locator('dialog[open] form[data-form=capture]');
+    const title = 'Pending before update';
+    await form.locator('input[name=title]').fill(title);
+    await submit(form);
+    const id = await storedTask(page, title);
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    await control(page, 'settings').click();
+    await control(page, 'forceUpdate').click();
+    await page.getByText('You’re using the latest web version.').waitFor();
+    await control(page, 'settingsPage', 'account').click();
+    await page.locator('[data-cloud-status]').getByText(/can’t read the synced data/).waitFor();
+    proxy.disconnect();
+    await control(page, 'forceUpdate').click();
+    await page.getByText(/Couldn’t update/).waitFor();
+    proxy.publishUpdate();
+    await control(page, 'forceUpdate').click();
+    await page.waitForFunction(entry => document.querySelector('script[type=module]').getAttribute('src') === entry, entry);
+    await page.locator('.shell').waitFor();
+    assert.equal(await storedTask(page, title), id);
+    await control(page, 'settings').click();
+    await control(page, 'settingsPage', 'account').click();
+    await page.getByRole('heading', {name:'Robin'}).waitFor();
+    console.log('Verified manual web update, retry, session and pending edit on ' + (mobile ? 'phone' : 'desktop'));
+  } finally {
+    await context.close();
+    await proxy.close();
+  }
 }
 
 async function checkEntry(browser,mobile) {
@@ -852,6 +908,7 @@ async function main() {
   if (target !== 'webkit') {
     const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });
     try {
+      await checkForceUpdate(browser, false);
       await checkUpgradeSync(browser, false);
       await checkEntry(browser,false);
       await checkProjectFolders(browser, false);
@@ -866,6 +923,7 @@ async function main() {
   if (target === 'webkit' || target === 'all' || (target === 'auto' && existsSync(webkit.executablePath()))) {
     const browser = await webkit.launch();
     try {
+      await checkForceUpdate(browser, true);
       await checkUpgradeSync(browser, true);
       await checkEntry(browser,true);
       await checkProjectFolders(browser, true);

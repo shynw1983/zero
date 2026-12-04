@@ -47,6 +47,7 @@
 * **测试**：`app/src/test/java/com/zero/todo/`（含 `LocalizationCompletenessTest`、`MainViewModelStateTest`、`core/geofence/PlaceGeofenceTest.kt`）
 
 ## 3. 已完成功能（默认不要改动）
+* [x] **网页版强制更新（Android 基线 v2.30.3）**。设置首页可主动检查并应用线上网页版本。账号同步遇到无法读取的数据格式时也提供更新入口。更新保留登录和本机待同步任务，断网后可重试。
 * [x] **v2.30.3 月历展开动效**。点选日期时，各周用约 300 毫秒为当天详情让出空间，收起时平滑复位。同周换日只淡换内容，跨周或中途连续点选会跟随最后一次选择。Android 遵循系统动画时长，网页遵循减少动态效果设置。
 * [x] **v2.30.2 快录快捷栏**。Android 和 Web / iOS 按所在栏宽及中英日韩文字宽度分配按钮，宽栏铺满，窄栏先收间距，再将日历、连续输入和输入后的 AI 拆解显示为图标。触控目标至少 44dp，空间不足时分行。
 * [x] **v2.30.1 旧账号升级同步修复**。Android 同步和「复制设备数据」兼容缺少日程集合的旧快照。Web / iOS 打开旧账号或读取旧访客工作区时补齐日程集合，保留任务、原同步基线和待上传的编辑。iPhone 网页快录点保存时保持输入焦点，防止按钮在手指抬起前移位。
@@ -177,6 +178,7 @@
 * **五人内测基线（v2.24.0 / code 74）**：设置内的邮箱验证码、个人跨端同步、指定邮箱项目邀请、共享任务编辑和冲突恢复。本地 Supabase Auth、Mailpit 和 PostgreSQL 已验证邮箱验证码登录、同账号个人同步、邀请和成员回写，以及重试和个人计划隔离。Android 204 项及 Web 24 项测试通过，通用 Release APK 构建通过，签名与 v2.23.5 一致；已从同一账号的 iPhone 尺寸 WebKit 读到 Android Room 写入的私人任务和共享修改。Chrome、WebKit 均通过布局及离线回归。Android 切换账号会清空上个工作区的撤销、搜索、任务选择和未确认的恢复预览。内测分支为 `codex/supabase-five-user-pilot`。
 * **托管验证码（2026-11-30）**：东京 `zero` 使用 Resend 通过 TLS SMTP 发信，发件人为 `ZERO <no-reply@foundr1.jp>`。专用密钥仅能从已验证的 `foundr1.jp` 发信。正式环境按仓库模板显示六位验证码，十分钟有效。两个内测地址各请求一次，Auth 均返回 HTTP 200，Resend 均记录为 `delivered`。
 * **当前涉及的核心文件**：
+  * 网页强制更新见 `web/src/{web-update,settings-view,cloud-account,app}.mjs`、`web/build.py` 和 `vercel.json`。实际离线包升级、断网重试、登录与待同步任务保留回归见 `web/tests/browser-smoke.cjs`。
   * 月历日期展开和收起见 `feature/calendar/CalendarPane.kt`、`web/src/{views,app}.mjs` 与 `web/src/app.css`。中间帧与连续换日回归见 `feature/calendar/CalendarNavigationTest.kt`、`web/tests/theme-parity.cjs`。
   * 升级同步兼容见 `data/cloud/CloudDocuments.kt`、`web/src/store.mjs`，网页快录保存的焦点保护见 `web/src/app.mjs`。旧快照、离线编辑和新增日程回归见 `data/cloud/CloudAccountTest.kt` 和 `web/tests/browser-smoke.cjs`。
   * Google Places API (New) 搜址/联想与日历连续切月修复：`core/geofence/{GooglePlacesSearch,PlaceSearchEngine}.kt`、`feature/calendar/{CalendarEventEditorDialog,CalendarPane,GoogleCalendarIntegration}.kt`、`feature/folder/TagPlaceConfigDialog.kt`、`web/src/{integrations,dialogs,app}.mjs`、`web/src/app.css`、`web/platform.md`；回归见 `core/geofence/PlaceGeofenceTest.kt`、`feature/calendar/CalendarNavigationTest.kt`。
@@ -249,6 +251,7 @@
   * `feature/ai/AiAssistantDialogs.kt`（AI 提取/拆解及预编辑）
   * `feature/tasklist/QuickInputCapsule.kt`（快速输入、语音识别回填）
 * **卡点 / 已知问题**：
+  * 常驻更新入口从本次网页发布起可用。此前停在 v2.29.0 的 Chrome 标签已通过原有更新按钮切到 v2.30.3，并在账号页确认实时同步恢复。
   * 月历动效的触感和流畅度仍待日语折叠屏真机复核。
   * v2.30.0 会在发送请求前因旧快照缺少 `calendarEvents` 而报通用连接错误。已在 v2.30.1 修复，截图设备的首次同步时间待实机核对。
   * 本机构建提示：磁盘剩余空间偏紧，运行 Gradle 需加 `--no-daemon --no-build-cache --max-workers=4`（避免重新膨大 `~/.gradle/caches/build-cache-1`）；运行 Web `theme-parity.cjs` 需先以 `python3 -m http.server 4178 --directory web/dist` 起服务，并传 `NODE_PATH=/private/tmp/zero-2301-ci/node_modules`、`PLAYWRIGHT_BROWSERS_PATH=/private/tmp/zero-2301-ci-engines`、`CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"`。
@@ -300,6 +303,8 @@
   * 发布门户：**不要**在 `/Users/wushengyin/Desktop/VC/release-portal`（iCloud 桌面）里执行 git push/fetch，必须 clone 到 `/tmp/app-hub-push` 修改 `data/apps.json` 后推送并删除临时目录。
 
 ## 6. 下一步计划（新对话直接从这里开始）
+
+下次发布网页时，可在设置点「强制更新」验证跨线上版本升级；已覆盖 Chrome 桌面与 iPhone 尺寸 WebKit 的双版本切换。
 
 在折叠屏安装 v2.30.3，点开有多条日程的日期，连续跨周点选后收起，核对显示日期、列表滚动和实机动效。随后进入「今日」调出键盘并折叠、展开，核对六个按钮的排布、连续输入的选中状态和输入后的 AI 入口。进入「アカウントと同期」点「今すぐ同期」，核对最近同步时间及另一端收到的离线编辑。
 

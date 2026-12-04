@@ -45,7 +45,8 @@ function home(p,cfg) {
   return group([row('settingsPage','account',settingsTitle('account'),summaries.account)])+
     group(['appearance','interaction','places'].map(page=>row('settingsPage',page,settingsTitle(page),summaries[page])))+
     group(['ai','data'].map(page=>row('settingsPage',page,settingsTitle(page),summaries[page])).concat(
-      row('openGuide','',tr('onboarding_guide_title'),tr('onboarding_guide_summary'),'bolt')
+      row('openGuide','',tr('onboarding_guide_title'),tr('onboarding_guide_summary'),'bolt'),
+      row('forceUpdate','',tr('web_force_update'),'','repeat')
     ));
 }
 

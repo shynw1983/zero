@@ -8,6 +8,8 @@ For every Android feature or fix, port the user-visible behavior and add a cross
 
 ## Platform behavior at Android v2.30.3
 
+Settings → Force update checks the deployed web build, including web-only releases. A newer build reloads in the same tab once its offline bundle is ready. If a synced workspace uses a format this client cannot read, Account & sync offers the same action. Updating keeps the signed-in session and pending edits in IndexedDB.
+
 In VAULT’s month calendar, the week rows make room for the selected day’s agenda over 300 ms. Picking another day in the same week fades the contents in place. A tap during the transition starts from the current height. The browser follows the system’s reduced-motion preference.
 
 ## Platform behavior at Android v2.30.2

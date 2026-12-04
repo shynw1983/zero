@@ -858,6 +858,11 @@
     <string name="web_map_fallback">選択した地図を表示できないため Google マップを表示しています。</string>
     <string name="web_keep_reminder">現在の通知設定を保持</string>
     <string name="web_apply_update">利用可能な更新を適用</string>
+    <string name="web_force_update">強制更新</string>
+    <string name="web_update_checking">更新を確認しています…</string>
+    <string name="web_update_current">Web 版は最新です。</string>
+    <string name="web_update_failed">更新できませんでした。接続を確認して、もう一度お試しください。</string>
+    <string name="cloud_web_format_error">この Web 版では同期データを読み込めません。更新を確認してください。変更内容はこの端末に保存されています。</string>
     <string name="cloud_title">アカウントと同期</string>
     <string name="cloud_summary">個人データと共有プロジェクト</string>
     <string name="cloud_intro">ログインすると個人データを端末間で同期し、共有プロジェクトに参加できます。この端末の既存データはログイン後にコピーできます。</string>
