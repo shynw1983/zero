@@ -16,8 +16,8 @@ android {
         applicationId = "com.zero.todo"
         minSdk = 26
         targetSdk = 35
-        versionCode = 96
-        versionName = "2.30.0"
+        versionCode = 97
+        versionName = "2.30.1"
 
         if (providers.gradleProperty("zeroArm64Only").orNull == "true") {
             ndk.abiFilters.add("arm64-v8a")

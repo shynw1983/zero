@@ -1,5 +1,13 @@
 import {emptyBackup,repairLegacySubtaskFolders} from './model.mjs';
 const defaults = () => ({backup:emptyBackup(),prefs:{language:'system',theme:'dark',accent:'slate',execution:'monolith',capacity:240,weekStart:'monday'},timer:null,revision:0});
+function workspaceState(stored) {
+  const state = stored ?? defaults();
+  if (state.backup.schemaVersion === 7) {
+    if (!Object.hasOwn(state.backup, 'calendarEvents')) state.backup.calendarEvents = [];
+    state.backup.schemaVersion = 8;
+  }
+  return state;
+}
 const connect = () => new Promise((resolve,reject)=>{
   const request=indexedDB.open('zero2do',1);
   request.onupgradeneeded=()=>request.result.createObjectStore('local');
@@ -14,7 +22,7 @@ export async function read(key='workspace',guest=false) {
   const db=await (connection??=connect());
   return new Promise((resolve,reject)=>{
     const req=db.transaction('local').objectStore('local').get(guest?key:key==='workspace'?workspace:workspace==='workspace'?key:workspace+':'+key);
-    req.onsuccess=()=>resolve(req.result ?? (key==='workspace' ? defaults() : null));
+    req.onsuccess=()=>resolve(key==='workspace' ? workspaceState(req.result) : req.result ?? null);
     req.onerror=()=>reject(req.error);
   });
 }
@@ -26,7 +34,7 @@ export async function openWorkspace() {
     const get = store.get(key);
     let state;
     get.onsuccess = () => {
-      state = get.result ?? defaults();
+      state = workspaceState(get.result);
       if (repairLegacySubtaskFolders(state)) {
         state.revision++;
         store.put(state,key);
@@ -44,7 +52,7 @@ export async function save(expected,change,{checkpoint=false}={}) {
     let next,reason;
     get.onsuccess=()=>{
       try {
-        next=get.result ?? defaults();
+        next=workspaceState(get.result);
         if(next.revision!==expected) throw Error('web_conflict');
         if(checkpoint) store.put(next.backup,workspace==='workspace'?'recovery':workspace+':recovery');
         change(next);

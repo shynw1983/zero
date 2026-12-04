@@ -1163,6 +1163,10 @@ function cancelHold(){
   if(hold){clearTimeout(hold.timeout);hold.el.classList.remove('holding');hold=null;}
   if(voiceHold){clearTimeout(voiceHold);voiceHold=null;}
 }
+// A WebKit tap blurs the title on mousedown, moving the save button before mouseup.
+document.addEventListener('mousedown',e=>{
+  if(e.button===0 && e.target.closest('.quick-send'))e.preventDefault();
+});
 document.addEventListener('pointerdown',e=>{
   // Keep the title focused while tapping quick controls, including on touch keyboards.
   if(e.button===0 && e.target.closest('[data-form=quick] :is([data-action=quickplan],[data-action=capturetools],[data-action=continuous],[data-action=captureai])'))e.preventDefault();

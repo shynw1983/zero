@@ -119,7 +119,8 @@ async function checkPlanner(page) {
   await storedTask(page,'Check priority board',{priority:2});
   await page.keyboard.press('Control+3');
   await control(page,'calmode','day').click();
-  await control(page,'schedule','10:00').click();
+  await control(page,'slotaction','10:00').click();
+  await control(page.getByRole('dialog'),'schedule','10:00').click();
   const schedule=page.locator('dialog[open] form[data-form=schedule]');
   await schedule.locator('select[name=taskId]').selectOption({label:'Check priority board'});
   await submit(schedule);
@@ -134,8 +135,8 @@ async function checkPlanner(page) {
   await quick.locator('.quick-send').click();
   await storedTask(page,'From native capsule');
 }
-async function signedInFixture(context) {
-  await context.addInitScript(() => {
+async function signedInFixture(context, {stubSync = true} = {}) {
+  await context.addInitScript(stubSync => {
     if(window!==window.top || !/^https?:$/.test(location.protocol))return;
     sessionStorage.setItem('zero-pilot-session',JSON.stringify({
       id:'layout-fixture', nickname:'Robin', email:'fixture@example.test', token:'fixture', expires:Date.now()+3600000,
@@ -145,12 +146,74 @@ async function signedInFixture(context) {
     window.fetch=(input,init)=>{
       const path=new URL(input.url??input,location.href).pathname;
       if(init?.method==='POST'){
-        if(path==='/rest/v1/rpc/zero_sync')return Promise.resolve(Response.json({versions:{},invitations:[]}));
+        if(stubSync && path==='/rest/v1/rpc/zero_sync')return Promise.resolve(Response.json({versions:{},invitations:[]}));
         if(path==='/rest/v1/rpc/zero_task_sharing')return Promise.resolve(Response.json({owner:'Robin',canManage:true,entries:[]}));
       }
       return fetch(input,init);
     };
+  }, stubSync);
+}
+
+async function checkUpgradeSync(browser, mobile) {
+  const context = await browser.newContext({
+    ...(mobile ? devices['iPhone 13'] : {viewport: {width: 1280, height: 900}}),
+    locale: 'en-US', serviceWorkers: 'block',
   });
+  try {
+    await signedInFixture(context, {stubSync: false});
+    const records = new Map();
+    let online = false;
+    await context.route('**/rest/v1/rpc/zero_sync', route => {
+      if (!online) return route.abort('internetdisconnected');
+      const {changes} = route.request().postDataJSON();
+      for (const {kind, id, after} of changes) records.set(id, {kind, id, body: after});
+      return route.fulfill({json: {
+        versions: {fixture: records.size}, ...(changes.length ? {rows: [...records.values()]} : {}),
+      }});
+    });
+    const page = await context.newPage();
+    await page.goto(origin);
+    await page.locator('.shell').waitFor();
+    await page.evaluate(async () => {
+      const entry = document.querySelector('script[type=module][src]').src;
+      const {read, save} = await import(new URL('./store.mjs', entry));
+      const {newTask} = await import(new URL('./model.mjs', entry));
+      await save((await read()).revision, state => {
+        state.backup.schemaVersion = 7;
+        delete state.backup.calendarEvents;
+        state.backup.tasks = [newTask('Before', {id: 'upgrade-task'})];
+        state.cloud = {versions: {}, local: structuredClone(state.backup), rows: [
+          {kind: 'tasks', id: 'upgrade-task', body: structuredClone(state.backup.tasks[0])},
+        ]};
+        state.backup.tasks[0].title = 'Offline edit';
+      });
+    });
+    await page.reload();
+    await page.locator('.shell').waitFor();
+    await page.evaluate(async () => {
+      const entry = document.querySelector('script[type=module][src]').src;
+      const {read, save} = await import(new URL('./store.mjs', entry));
+      const {newCalendarEvent} = await import(new URL('./model.mjs', entry));
+      const state = await read();
+      await save(state.revision, s => {
+        s.backup.calendarEvents.push(newCalendarEvent('New event', {id: 'upgrade-event'}));
+      });
+    });
+    await control(page, 'settings').click();
+    await control(page.getByRole('dialog'), 'settingsPage', 'account').click();
+    online = true;
+    await control(page.getByRole('dialog'), 'cloudSync').click();
+    await page.getByRole('dialog').getByText(/Up to date ·|Live · Synced/).waitFor();
+    await page.waitForFunction(async () => {
+      const entry = document.querySelector('script[type=module][src]').src;
+      const {read} = await import(new URL('./store.mjs', entry));
+      const {changesSince} = await import(new URL('./cloud-sync.mjs', entry));
+      const {backup, cloud} = await read();
+      return cloud?.versions.fixture === 2 && backup.tasks[0]?.title === 'Offline edit' &&
+        backup.calendarEvents[0]?.title === 'New event' && changesSince(backup, cloud).length === 0;
+    });
+    console.log('Verified v7 workspace sync upgrade on ' + (mobile ? 'phone' : 'desktop'));
+  } finally { await context.close(); }
 }
 
 async function checkEntry(browser,mobile) {
@@ -237,7 +300,7 @@ async function scenario(browser, engine, mobile) {
     await assertFits(page);
 
     await capture.click();
-    await control(page.locator('dialog[open]'),'capture').click();
+    await control(page.locator('[data-form=quick]'),'capture').click();
     const form = page.locator('dialog[open] form[data-form=capture]');
     await form.locator('input[name=title]').fill(title);
     await assertFits(page);
@@ -628,7 +691,10 @@ async function checkTaskSharing(browser, mobile) {
 }
 
 async function checkP1Features(browser, mobile) {
-  const context = await browser.newContext(mobile ? devices['iPhone 13'] : {viewport:{width:1280,height:900}});
+  const context = await browser.newContext({
+    ...(mobile ? devices['iPhone 13'] : {viewport:{width:1280,height:900}}),
+    locale: 'en-US',
+  });
   try {
     await signedInFixture(context);
     const page = await context.newPage();
@@ -636,7 +702,8 @@ async function checkP1Features(browser, mobile) {
     await page.locator('.shell').waitFor();
     await control(page,'nav','all').click();
     await page.locator('[data-form=quick] [name=title]').fill('Original Project');
-    await page.locator('[data-form=quick] .quick-send').click();
+    const send = page.locator('[data-form=quick] .quick-send');
+    if (mobile) await send.tap(); else await send.click();
     const rowTitle=page.locator('.taskcards .rowtitle',{hasText:'Original Project'});
     await rowTitle.waitFor();
     const origId=await rowTitle.getAttribute('data-id');
@@ -785,6 +852,7 @@ async function main() {
   if (target !== 'webkit') {
     const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });
     try {
+      await checkUpgradeSync(browser, false);
       await checkEntry(browser,false);
       await checkProjectFolders(browser, false);
       await checkTaskSharing(browser, false);
@@ -798,6 +866,7 @@ async function main() {
   if (target === 'webkit' || target === 'all' || (target === 'auto' && existsSync(webkit.executablePath()))) {
     const browser = await webkit.launch();
     try {
+      await checkUpgradeSync(browser, true);
       await checkEntry(browser,true);
       await checkProjectFolders(browser, true);
       await checkTaskSharing(browser, true);

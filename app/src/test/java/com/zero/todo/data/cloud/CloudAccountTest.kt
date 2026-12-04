@@ -79,6 +79,30 @@ class CloudAccountTest {
         assertEquals("team",changes.first().getString("project"))
     }
 
+    @Test fun upgradeSyncsPendingChangesAgainstThePreCalendarSnapshot() {
+        val original = JSONObject().put("id", "task").put("title", "Before")
+        val rows = JSONArray().put(JSONObject().put("kind", "tasks").put("id", "task").put("body", original))
+        val local = JSONObject(materialize(rows).toString())
+        val old = JSONObject(local.toString()).apply {
+            put("schemaVersion", 7)
+            remove("calendarEvents")
+        }
+        val baseline = JSONObject().put("local", old).put("rows", rows)
+        assertEquals(0, changesSince(local, baseline).length())
+
+        local.getJSONArray("tasks").getJSONObject(0).put("title", "Offline edit")
+        local.getJSONArray("calendarEvents").put(JSONObject().put("id", "event").put("title", "New event"))
+        val changes = changesSince(local, baseline).objects()
+        assertEquals(listOf("tasks", "calendarEvents"), changes.map { it.getString("kind") })
+        assertEquals("Before", changes[0].getJSONObject("before").getString("title"))
+        assertEquals("Offline edit", changes[0].getJSONObject("after").getString("title"))
+        assertTrue(changes[1].isNull("before"))
+        assertEquals("event", changes[1].getJSONObject("after").getString("id"))
+
+        // Copying device data can read a guest snapshot parked before the upgrade.
+        assertEquals(listOf("task"), changesSince(old, null).objects().map { it.getString("id") })
+    }
+
     @Test fun invalidStoredSessionMapsToCloudAuthError() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, ZeroDatabase::class.java).build()

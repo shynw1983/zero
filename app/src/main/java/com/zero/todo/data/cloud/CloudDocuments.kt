@@ -26,13 +26,18 @@ private fun id(kind: String, row: JSONObject): String = when (kind) {
     else -> row.getString("id")
 }
 
+private fun JSONObject.syncRows(kind: String): List<JSONObject> {
+    if (kind == "calendarEvents" && !has(kind) && getInt("schemaVersion") in 1..7) return emptyList()
+    return getJSONArray(kind).objects()
+}
+
 internal fun changesSince(backup: JSONObject, baseline: JSONObject?): JSONArray {
     val changes = JSONArray()
     val remote = baseline?.getJSONArray("rows")?.objects().orEmpty().groupBy { it.getString("kind") }
     for (kind in cloudTables) {
         val original = remote[kind].orEmpty().associateBy { it.getString("id") }
-        val before = baseline?.getJSONObject("local")?.getJSONArray(kind)?.objects().orEmpty().associateBy { id(kind, it) }
-        val after = backup.getJSONArray(kind).objects().associateBy { id(kind, it) }
+        val before = baseline?.getJSONObject("local")?.syncRows(kind).orEmpty().associateBy { id(kind, it) }
+        val after = backup.syncRows(kind).associateBy { id(kind, it) }
         val visited = mutableSetOf<String>()
         fun compare(key: String) {
             if (!visited.add(key)) return
