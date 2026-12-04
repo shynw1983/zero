@@ -1,5 +1,6 @@
 package com.zero.todo.data.repository
 
+import com.zero.todo.core.common.InstallmentRule
 import com.zero.todo.domain.model.PlaceTriggerMode
 import com.zero.todo.domain.model.TaskItem
 import com.zero.todo.domain.model.TaskPlacementChange
@@ -35,6 +36,8 @@ interface TaskRepository {
     suspend fun saveAttachment(taskId: String, jpeg: ByteArray)
     suspend fun deleteAttachment(taskId: String)
     suspend fun duplicateTaskSubtree(taskId: String, copySuffix: String): TaskItem?
+
+    suspend fun nextInstallment(source: TaskItem, rule: InstallmentRule): TaskItem?
 
     suspend fun getTaskById(taskId: String): TaskItem?
     suspend fun getDescendantSubtasksSnapshot(rootTaskId: String): List<TaskItem>

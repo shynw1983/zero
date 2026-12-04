@@ -24,6 +24,9 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.test.core.app.ApplicationProvider
+import com.zero.todo.core.common.InstallmentRule
+import com.zero.todo.core.common.InstallmentTitle
 import com.zero.todo.R
 import com.zero.todo.core.common.ZeroDateFormatter
 import com.zero.todo.core.designsystem.ZeroAccent
@@ -55,6 +58,21 @@ import java.time.format.FormatStyle
 @Config(sdk = [34], qualifiers = "ja-w320dp-h780dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TaskPlanRowTest {
+    @Test
+    fun `installment menu remembers the annual count within the same account and series`() {
+        val task = TaskItem(id = "term", parentTaskId = "tax", title = "令和8年度第４期")
+        val title = InstallmentTitle(task.title)
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        InstallmentPreferences(context, "first", task).save(title, InstallmentRule(0, 1, 4))
+        assertTrue(InstallmentPreferences(context, "other", task).read().isEmpty())
+        assertTrue(InstallmentPreferences(context, "first", task.copy(parentTaskId = "other")).read().isEmpty())
+        withRow(320, 1f, false, content = { InstallmentMenuLabel(task, title, "first") }) { activity, owner ->
+            val texts = owner.getAllSemanticsNodes(mergingEnabled = true)
+                .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+            assertEquals(activity.getString(R.string.installment_menu_preview, "令和9年度第１期"), texts.single().text)
+        }
+    }
+
     @Test
     fun `Japanese detail shows an unset plan as a single compact action`() {
         checkRow(320, 1f, false, null, null) { getString(R.string.plan_unset) }

@@ -1,3 +1,5 @@
+import {createNextInstallment} from './installments.mjs';
+import {installmentSettings,installmentDialog,readInstallment,updateInstallmentDialog} from './installment-dialog.mjs';
 import {tr,esc,btn,icon,formLabel,input,select,lang,language,fmtDate,pathsFor,minute,named,checklist} from './ui.mjs';
 import {dateKey,localDay,newTask,newCalendarEvent,completeTask,nextDue,skipOccurrence,duplicateTaskSubtree,exportIcs,shiftPlannedTime,treeRows,overdue,triageItems,validateBackup,runway,parseRecurrenceRule,serializeRecurrenceRule} from './model.mjs';
 import {installTaskGestures,moveTask} from './task-gestures.mjs';
@@ -529,7 +531,7 @@ function themePicker() {
   dialog('themes',tr('execute_theme_picker_title'),rows.join('')+btn('mapsettings',tr('atlas_map_settings'),{art:'pin'}));
 }
 function menu(actions) {
-  return `<div class="action-menu">${actions.map(([action,label,id='',art=''])=>btn(action,tr(label),{id,art})).join('')}</div>`;
+  return `<div class="action-menu">${actions.map(([action,label,id='',art='',args=[]])=>btn(action,tr(label,...args),{id,art})).join('')}</div>`;
 }
 async function setPreference(key,value) {
   const allowed={theme:['dark','light','system'],accent:['slate','mono','sage','clay'],language:['system','en','zh','ja','ko'],execution:themeIds,
@@ -814,11 +816,22 @@ async function action(key,id,el) {
       break;}
     case 'rowoptions':{const t=bracketState(id);
       const hasChildren=db.tasks.some(r=>!r.isDeleted&&r.parentTaskId===id);
+      const {title,rule}=installmentSettings(t,state.prefs);
+      const next=title.preview(rule)?.next;
       dialog('rowoptions',t.title,menu([
       ...(t.isDeleted?[]:[['complete',t.isCompleted?'cd_reopen_task':'cd_complete_task',id,'check']]),
+      ...(t.isDeleted || !title.tokens.length ? [] : [['installment',next?'installment_menu_preview':'installment_next',id,'plus',next?[next]:[]]]),
       ...(t.isDeleted?[]:[['duplicate',hasChildren?'task_duplicate_project':'task_duplicate',id,'all']]),
       ['shareTask','cloud_share_task',id],['manageSharing','cloud_manage',id],['task','cd_open_task_detail',id,'all'],['donow','plan_start_now',id,'play'],['plantoday','plan_do_today',id,'today'],
       ['orderrow','web_move_up',id+':-1','up'],['orderrow','web_move_down',id+':1','down'],['delete','cd_delete_task',id,'trash']]));break;}
+    case 'installment':{
+      const task=bracketState(id), {title,rule}=installmentSettings(task,state.prefs);
+      dialog('installment',tr('installment_next'),installmentDialog(task,title,rule),id);
+      const f=modal.querySelector('form');
+      const update=()=>updateInstallmentDialog(f,title,task,state.backup.tasks,rule);
+      f.addEventListener('input',update);
+      f.installmentSource=task;
+      update();break;}
     case 'duplicate':{
       const original=bracketState(id);
       let created=null;
@@ -1047,6 +1060,14 @@ function splitGroup(value) {const idx=value.indexOf(':');return [value.slice(0,i
 async function submitForm(f,op) {
   const key=f.dataset.form,id=f.dataset.id,data=getForm(f),db=state.backup;
   switch(key) {
+    case 'installment': {
+      const task=f.installmentSource, {title}=installmentSettings(task,state.prefs);
+      const rule=readInstallment(f,title);
+      if(!title.preview(rule))break;
+      let target;
+      await change(s=>{target=createNextInstallment(s,task,rule);});
+      closeModal();openTask(target.id);break;
+    }
     case 'cloudInvite': {
       const screen=epoch, recipient=data.recipient.trim();
       const submit=f.querySelector('button[type=submit]');

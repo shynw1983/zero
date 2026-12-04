@@ -1,6 +1,8 @@
 package com.zero.todo.data.repository
 
 import androidx.room.withTransaction
+import com.zero.todo.core.common.InstallmentRule
+import com.zero.todo.core.common.InstallmentTitle
 import com.zero.todo.core.common.FractionalIndex
 import com.zero.todo.core.common.RecurrenceRule
 import com.zero.todo.core.common.ZeroDateFormatter
@@ -141,6 +143,20 @@ class TaskRepositoryImpl @Inject constructor(
                 if (isRoot) rootCopy = copy
             }
             rootCopy?.let { taskDao.getTaskWithTags(it.id)?.toDomain() ?: it }
+        }
+
+    override suspend fun nextInstallment(source: TaskItem, rule: InstallmentRule): TaskItem? =
+        database.withTransaction {
+            val current = taskDao.getTaskById(source.id) ?: return@withTransaction null
+            if (current.title != source.title || current.parentTaskId != source.parentTaskId || current.folderId != source.folderId) {
+                return@withTransaction null
+            }
+            val title = InstallmentTitle(current.title).preview(rule)?.next ?: return@withTransaction null
+            val target = InstallmentTitle(title).comparableOccurrence(rule)
+            val existing = taskDao.getSiblingTasks(current.folderId, current.parentTaskId)
+                .firstOrNull { InstallmentTitle(it.title).comparableOccurrence(rule) == target }
+            if (existing != null) getTaskById(existing.id)
+            else createTask(title, folderId = current.folderId, parentTaskId = current.parentTaskId)
         }
 
     override suspend fun createTask(

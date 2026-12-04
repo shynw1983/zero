@@ -1,5 +1,7 @@
 package com.zero.todo.feature.taskdetail
 
+import com.zero.todo.core.common.InstallmentRule
+import com.zero.todo.core.common.InstallmentTitle
 import android.Manifest
 import android.os.Build
 import android.widget.Toast
@@ -197,6 +199,9 @@ fun TaskDetailPane(
     onUpdatePlaceTriggerOverride: (task: TaskItem, triggerMode: PlaceTriggerMode?) -> Unit = { _, _ -> },
     onSelectTag: (tagId: String) -> Unit,
     onDeleteTask: (TaskItem) -> Unit,
+    installmentAccount: String = "",
+    installmentTasks: List<TaskItem> = emptyList(),
+    onNextInstallment: (TaskItem, InstallmentRule) -> Unit = { _, _ -> },
     onDuplicateTask: (TaskItem) -> Unit = {},
     onSkipOccurrence: (TaskItem) -> Unit = {},
     onOpenAiBreakdown: (TaskItem) -> Unit = {},
@@ -293,6 +298,13 @@ fun TaskDetailPane(
     var markdownPreviewMode by rememberSaveable(task.id) { mutableStateOf(task.description.isNotBlank()) }
     var newSubtaskDraft by rememberSaveable(task.id) { mutableStateOf("") }
     var showTaskActions by rememberSaveable(task.id) { mutableStateOf(false) }
+    var showInstallment by rememberSaveable(task.id, task.title) { mutableStateOf(false) }
+    val installment = remember(task.title) { InstallmentTitle(task.title) }
+    if (showInstallment && !task.isDeleted) {
+        InstallmentDialog(task, installment, installmentAccount, installmentTasks,
+            onConfirm = { rule -> showInstallment = false; onNextInstallment(task, rule) },
+            onDismiss = { showInstallment = false })
+    }
     var sharingTitle by rememberSaveable(task.id) { mutableIntStateOf(0) }
     if (sharingTitle != 0 && !task.isDeleted) {
         ManageTaskSharing(task.id, task.title, sharingTitle, onDismiss = { sharingTitle = 0 })
@@ -497,6 +509,12 @@ fun TaskDetailPane(
                                     onToggleComplete(task)
                                 }
                             )
+                            if (installment.hasNumbers) {
+                                DropdownMenuItem(
+                                    text = { InstallmentMenuLabel(task, installment, installmentAccount) },
+                                    onClick = { showTaskActions = false; showInstallment = true }
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.cloud_share_task)) },
                                 onClick = { showTaskActions = false; sharingTitle = R.string.cloud_share_task }

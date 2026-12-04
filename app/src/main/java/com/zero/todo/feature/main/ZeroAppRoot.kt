@@ -84,11 +84,12 @@ fun ZeroAppRoot(
     onCaptureHandled: () -> Unit = {},
     viewModel: MainViewModel = hiltViewModel()
 ) {
-    val sharedTaskIds = if (com.zero.todo.BuildConfig.SUPABASE_URL.isNotEmpty()) {
+    val (sharedTaskIds, installmentAccount) = if (com.zero.todo.BuildConfig.SUPABASE_URL.isNotEmpty()) {
         val accountVm: AccountViewModel = hiltViewModel()
+        val identity by accountVm.account.identity.collectAsStateWithLifecycle()
         ForegroundAccountSync(viewModel::refreshAccountWorkspace, accountVm)
-        accountVm.account.sharedTaskIds.collectAsStateWithLifecycle().value
-    } else emptySet()
+        accountVm.account.sharedTaskIds.collectAsStateWithLifecycle().value to identity.email.orEmpty()
+    } else emptySet<String>() to ""
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val executeUiState by viewModel.executeUiState.collectAsStateWithLifecycle()
     val taskParentPicker by viewModel.taskParentPicker.collectAsStateWithLifecycle()
@@ -214,7 +215,7 @@ fun ZeroAppRoot(
         activeFilter.value = pending
         pendingSavedFilter = null
     }
-    val callbacks = remember(viewModel, baseContext, localizedContext, activeLanguageTag, activeFilter) {
+    val callbacks = remember(viewModel, baseContext, localizedContext, activeLanguageTag, activeFilter, installmentAccount) {
         ZeroShellCallbacks(
             onChangeVaultFilter = { activeFilter.value = it },
             onSaveNamedVaultFilter = viewModel::saveNamedVaultFilter,
@@ -313,6 +314,8 @@ fun ZeroAppRoot(
             onRemoveTag = viewModel::removeTagFromTask,
             onUpdateTaskPlaceTriggerOverride = viewModel::updateTaskPlaceTriggerOverride,
             onDeleteTask = viewModel::deleteTask,
+            installmentAccount = installmentAccount,
+            onNextInstallment = viewModel::nextInstallment,
             onDuplicateTask = { task ->
                 viewModel.duplicateTask(task, localizedContext.getString(R.string.task_copy_suffix))
             },

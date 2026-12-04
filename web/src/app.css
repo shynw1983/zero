@@ -315,6 +315,10 @@ dialog[data-view=themes],dialog[data-view=monoactions] {margin:auto auto 0;width
 .sample-monolith {background:radial-gradient(circle,#505057,#09090b 70%)}
 .sample-runway {background:repeating-linear-gradient(0deg,#151518 0 9px,#37373b 10px 12px)}
 .sample-atlas {background:radial-gradient(at 30% 60%,#ab5730,#22282c 45%,#15181b)}
+[data-form="installment"] summary {min-height:44px;align-content:center;cursor:pointer;color:var(--accent)}
+[data-form="installment"] details[open] .field {margin-block:8px}
+[data-form="installment"] p,[data-form="installment"] strong {margin:0;overflow-wrap:anywhere}
+[data-series-history]:empty,[data-series-preview]:empty {display:none}
 .action-menu {display:grid;gap:4px}
 .action-menu button {justify-content:flex-start}
 .completed-switch {display:flex;width:100%;justify-content:space-between;gap:12px;min-height:48px;text-align:start;margin-bottom:4px}

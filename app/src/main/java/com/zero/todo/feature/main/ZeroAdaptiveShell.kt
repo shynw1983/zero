@@ -1,5 +1,6 @@
 package com.zero.todo.feature.main
 
+import com.zero.todo.core.common.InstallmentRule
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -240,6 +241,8 @@ data class ZeroShellCallbacks(
     val onRemoveTag: (taskId: String, tagId: String) -> Unit = { _, _ -> },
     val onUpdateTaskPlaceTriggerOverride: (task: TaskItem, triggerMode: PlaceTriggerMode?) -> Unit = { _, _ -> },
     val onDeleteTask: (TaskItem) -> Unit = {},
+    val installmentAccount: String = "",
+    val onNextInstallment: (TaskItem, InstallmentRule) -> Unit = { _, _ -> },
     val onDuplicateTask: (TaskItem) -> Unit = {},
     val onSaveTaskAttachment: (String, ByteArray) -> Unit = { _, _ -> },
     val onDeleteTaskAttachment: (String) -> Unit = {},
@@ -1453,6 +1456,9 @@ private fun BoundTaskDetailPane(
             onNavigateBack()
         },
         onDeleteTask = callbacks.onDeleteTask,
+        installmentAccount = callbacks.installmentAccount,
+        installmentTasks = uiState.allActiveTasks,
+        onNextInstallment = callbacks.onNextInstallment,
         onDuplicateTask = callbacks.onDuplicateTask,
         onSkipOccurrence = callbacks.onSkipTaskOccurrence,
         onOpenAiBreakdown = callbacks.onOpenAiBreakdown,

@@ -1066,4 +1066,18 @@
     <string name="place_google_api_fallback_hint">この API キーで Google Places API (New) が未有効のため、標準の地図検索を使用しています。</string>
     <string name="cal_event_location_results_hint">タップして場所を入力：</string>
     <string name="cal_event_location_clear">場所をクリア</string>
+    <string name="installment_next">次の回を作成</string>
+    <string name="installment_menu_preview">次の回を作成 · %1$s</string>
+    <string name="installment_year">年度</string>
+    <string name="installment_no_year">タイトルに年度なし</string>
+    <string name="installment_period">回数・期数の番号</string>
+    <string name="installment_choose">数字を選択</string>
+    <string name="installment_fields">タイトルの数字を指定</string>
+    <string name="installment_total">年間の回数</string>
+    <string name="installment_hint">番号を確認してください。期限は後から設定できます。</string>
+    <string name="installment_check">年度、今回の番号、年間の回数を確認してください。</string>
+    <string name="installment_history">前年度の同じ回の期限は%1$sでした。</string>
+    <string name="installment_open">既存のタスクを開く</string>
+    <string name="installment_create">タスクを作成</string>
+    <string name="installment_fraction">スラッシュの前が今回の番号、後が年間の回数であることを確認してください。</string>
 </resources>

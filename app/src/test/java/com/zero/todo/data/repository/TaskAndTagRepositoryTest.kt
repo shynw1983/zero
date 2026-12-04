@@ -47,6 +47,25 @@ class TaskAndTagRepositoryTest {
         focusRepository = FocusRepositoryImpl(database.focusSessionDao())
     }
 
+    @Test
+    fun `next installment opens the same sibling and leaves scheduling empty`() = runBlocking {
+        val parent = taskRepository.createTask("住民税")
+        val source = taskRepository.createTask("令和8年度第4期", parentTaskId = parent.id, dueDate = 12345, recurrenceRule = "FREQ=YEARLY")
+        taskRepository.createTask("令和9年度第1期")
+        val rule = com.zero.todo.core.common.InstallmentRule(0, 1, 4)
+        val next = requireNotNull(taskRepository.nextInstallment(source, rule))
+        assertEquals("令和9年度第1期", next.title)
+        assertEquals(parent.id, next.parentTaskId)
+        assertNull(next.dueDate)
+        assertNull(next.plannedDate)
+        assertNull(next.recurrenceRule)
+        taskRepository.setTaskCompleted(next.id, true)
+        assertEquals(next.id, taskRepository.nextInstallment(source, rule)?.id)
+        assertEquals(2, taskRepository.observeSubtasks(parent.id).first().size)
+        taskRepository.updateTask(source.id) { it.copy(title = "renamed") }
+        assertNull(taskRepository.nextInstallment(source, rule))
+    }
+
     @After
     fun tearDown() {
         database.close()

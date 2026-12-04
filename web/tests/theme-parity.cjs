@@ -549,6 +549,7 @@ async function main() {
     await checkFoldableQuickCapture(page);
     await checkLocalizedQuickShortcuts(page);
     if (values.screenshots) { await captureVault(page); await writeComparison(); }
+    await require('./installment-flow.cjs').installmentFlow(page, values.browser === 'webkit' ? 390 : 1024);
     assert.deepEqual(errors, []);
     console.log('Verified all three NOW stages, eight color palettes and seven VAULT widths.');
   } finally { await browser.close(); }

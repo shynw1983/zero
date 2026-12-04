@@ -1066,4 +1066,18 @@
     <string name="place_google_api_fallback_hint">当前密钥尚未启用 Google Places API (New)，已自动切换为标准地图搜索。</string>
     <string name="cal_event_location_results_hint">点击地点即可填入：</string>
     <string name="cal_event_location_clear">清除地点</string>
+    <string name="installment_next">新建下一期</string>
+    <string name="installment_menu_preview">新建下一期 · %1$s</string>
+    <string name="installment_year">年度</string>
+    <string name="installment_no_year">标题中没有年度</string>
+    <string name="installment_period">期号</string>
+    <string name="installment_choose">选择数字</string>
+    <string name="installment_fields">调整标题中的数字</string>
+    <string name="installment_total">每年期数</string>
+    <string name="installment_hint">确认期号后即可创建，截止日可稍后填写。</string>
+    <string name="installment_check">请核对年度、期号和每年期数。</string>
+    <string name="installment_history">去年同一期的截止日为 %1$s。</string>
+    <string name="installment_open">打开已有任务</string>
+    <string name="installment_create">创建任务</string>
+    <string name="installment_fraction">请确认斜线前是期号、斜线后是每年总期数，再按预览创建。</string>
 </resources>

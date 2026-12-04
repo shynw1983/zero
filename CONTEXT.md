@@ -3,13 +3,13 @@
 > **给 AI 的强制指令**：
 > 1. **禁止全盘扫描项目**。先阅读本文件，仅根据下方列出的“当前涉及文件”按需读取代码。
 > 2. 忽略 `build/`、`app/build/`、`.gradle/`、`.kotlin/`、`.codex-attachments/` 等构建、缓存与附件目录。
-> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.30.3）。
+> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.31.0）。
 
 ---
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.30.3`（`versionCode = 99`，Room **10**，备份 **v8**）。
+* **当前发布版本**：`v2.31.0`（`versionCode = 100`，Room **10**，备份 **v8**）。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -47,6 +47,7 @@
 * **测试**：`app/src/test/java/com/zero/todo/`（含 `LocalizationCompletenessTest`、`MainViewModelStateTest`、`core/geofence/PlaceGeofenceTest.kt`）
 
 ## 3. 已完成功能（默认不要改动）
+* [x] **v2.31.0 本地新建下一期**。任务详情可按中英日韩或混写标题续号，预览、选择年度和期号并按系列记住每年期数。跨年保留数字格式，在原层级创建空日期任务或打开已存在的同一期。
 * [x] **网页版强制更新（Android 基线 v2.30.3）**。设置首页可主动检查并应用线上网页版本。账号同步遇到无法读取的数据格式时也提供更新入口。更新保留登录和本机待同步任务，断网后可重试。
 * [x] **v2.30.3 月历展开动效**。点选日期时，各周用约 300 毫秒为当天详情让出空间，收起时平滑复位。同周换日只淡换内容，跨周或中途连续点选会跟随最后一次选择。Android 遵循系统动画时长，网页遵循减少动态效果设置。
 * [x] **v2.30.2 快录快捷栏**。Android 和 Web / iOS 按所在栏宽及中英日韩文字宽度分配按钮，宽栏铺满，窄栏先收间距，再将日历、连续输入和输入后的 AI 拆解显示为图标。触控目标至少 44dp，空间不足时分行。
@@ -144,6 +145,8 @@
 
 ## 4. 当前进度与待解决问题
 
+**2026-12-05（v2.31.0，分期任务续号）**。Android 262 项通过，1 项需本地 Supabase 的集成测试跳过。Web 39 项规则测试通过。桌面 Chromium 和 iPhone 尺寸 WebKit 验证断网创建「令和9年度第1期」、去年同期截止日提示、重开去重、自定义数字和歧义确认。原生 Compose 验证日文入口与账号、项目间规则隔离。
+
 **2026-12-04（v2.30.3，月历日期展开）**。Android 逐帧回归验证展开、收起、同周换日、快速跨周点选及月末点入下个月。Android 258 项通过，1 项本地 Supabase 集成测试跳过。Web 规则测试 36 项通过。Chromium、WebKit 已验证正常动效与减少动态效果设置，手机布局已用同日 12 项任务核对日期对齐和详情滚动。
 
 **2026-12-04（v2.30.2，四语快录快捷栏）**。原生 Compose 与 Chromium、WebKit 均已验证 320 / 340 默认字号单行、500 宽栏铺满和 280 搭配 160% 字号分行。浏览器已核对优先级、计划和文件夹写入。Android 全量 258 项通过、1 项本地 Supabase 集成测试跳过，Web 规则测试 36 项通过。
@@ -178,6 +181,7 @@
 * **五人内测基线（v2.24.0 / code 74）**：设置内的邮箱验证码、个人跨端同步、指定邮箱项目邀请、共享任务编辑和冲突恢复。本地 Supabase Auth、Mailpit 和 PostgreSQL 已验证邮箱验证码登录、同账号个人同步、邀请和成员回写，以及重试和个人计划隔离。Android 204 项及 Web 24 项测试通过，通用 Release APK 构建通过，签名与 v2.23.5 一致；已从同一账号的 iPhone 尺寸 WebKit 读到 Android Room 写入的私人任务和共享修改。Chrome、WebKit 均通过布局及离线回归。Android 切换账号会清空上个工作区的撤销、搜索、任务选择和未确认的恢复预览。内测分支为 `codex/supabase-five-user-pilot`。
 * **托管验证码（2026-11-30）**：东京 `zero` 使用 Resend 通过 TLS SMTP 发信，发件人为 `ZERO <no-reply@foundr1.jp>`。专用密钥仅能从已验证的 `foundr1.jp` 发信。正式环境按仓库模板显示六位验证码，十分钟有效。两个内测地址各请求一次，Auth 均返回 HTTP 200，Resend 均记录为 `delivered`。
 * **当前涉及的核心文件**：
+  * 分期续号见 `core/common/InstallmentTitle.kt`、`feature/taskdetail/InstallmentDialog.kt`、`data/repository/TaskRepositoryImpl.kt` 及 `web/src/{installments,installment-dialog,app}.mjs`。两端读取同一套四语样例 `app/src/test/resources/installment-titles.tsv`。
   * 网页强制更新见 `web/src/{web-update,settings-view,cloud-account,app}.mjs`、`web/build.py` 和 `vercel.json`。双版本浏览器回归见 `web/tests/browser-smoke.cjs`：先等待首个离线包激活，再验证断网重试、升级及待同步任务保留。正式站日文 Chrome 已通过「強制更新」确认版本。
   * 月历日期展开和收起见 `feature/calendar/CalendarPane.kt`、`web/src/{views,app}.mjs` 与 `web/src/app.css`。中间帧与连续换日回归见 `feature/calendar/CalendarNavigationTest.kt`、`web/tests/theme-parity.cjs`。
   * 升级同步兼容见 `data/cloud/CloudDocuments.kt`、`web/src/store.mjs`，网页快录保存的焦点保护见 `web/src/app.mjs`。旧快照、离线编辑和新增日程回归见 `data/cloud/CloudAccountTest.kt` 和 `web/tests/browser-smoke.cjs`。
@@ -251,6 +255,7 @@
   * `feature/ai/AiAssistantDialogs.kt`（AI 提取/拆解及预编辑）
   * `feature/tasklist/QuickInputCapsule.kt`（快速输入、语音识别回填）
 * **卡点 / 已知问题**：
+  * 分期规则保存在当前设备的工作区。无年度的标题跨年遇到同名任务会打开已有项；需区分不同年度时可在标题添加年度。
   * 常驻更新入口从本次网页发布起可用。此前停在 v2.29.0 的 Chrome 标签已通过原有更新按钮切到 v2.30.3，并在账号页确认实时同步恢复。
   * 月历动效的触感和流畅度仍待日语折叠屏真机复核。
   * v2.30.0 会在发送请求前因旧快照缺少 `calendarEvents` 而报通用连接错误。已在 v2.30.1 修复，截图设备的首次同步时间待实机核对。
@@ -303,6 +308,8 @@
   * 发布门户：**不要**在 `/Users/wushengyin/Desktop/VC/release-portal`（iCloud 桌面）里执行 git push/fetch，必须 clone 到 `/tmp/app-hub-push` 修改 `data/apps.json` 后推送并删除临时目录。
 
 ## 6. 下一步计划（新对话直接从这里开始）
+
+在日语折叠屏的「住民税」打开「令和8年度第4期 → 次の回を作成」，首次输入每年 4 期，确认新任务的父项、全角数字和手动设置截止日。
 
 下次发布网页时，可在设置点「强制更新」验证跨线上版本升级；已覆盖 Chrome 桌面与 iPhone 尺寸 WebKit 的双版本切换。
 

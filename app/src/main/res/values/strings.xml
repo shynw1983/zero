@@ -1066,4 +1066,18 @@
     <string name="place_google_api_fallback_hint">Google Places API (New) is not enabled on this API key yet — using standard map search for now.</string>
     <string name="cal_event_location_results_hint">Tap a place to fill location:</string>
     <string name="cal_event_location_clear">Clear location</string>
+    <string name="installment_next">Create next installment</string>
+    <string name="installment_menu_preview">Create next installment · %1$s</string>
+    <string name="installment_year">Year</string>
+    <string name="installment_no_year">No year in title</string>
+    <string name="installment_period">Installment number</string>
+    <string name="installment_choose">Choose a number</string>
+    <string name="installment_fields">Adjust title numbers</string>
+    <string name="installment_total">Installments per year</string>
+    <string name="installment_hint">Confirm the sequence. You can set the due date later.</string>
+    <string name="installment_check">Check the year, installment number and annual total.</string>
+    <string name="installment_history">Last year’s due date for this installment was %1$s.</string>
+    <string name="installment_open">Open existing task</string>
+    <string name="installment_create">Create task</string>
+    <string name="installment_fraction">Does this fraction mean the installment number and the annual total? Confirm the preview to use it.</string>
 </resources>

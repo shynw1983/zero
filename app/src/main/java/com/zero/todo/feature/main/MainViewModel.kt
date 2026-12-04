@@ -1,5 +1,6 @@
 package com.zero.todo.feature.main
 
+import com.zero.todo.core.common.InstallmentRule
 import com.zero.todo.domain.model.applyTaskSort
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -2085,6 +2086,15 @@ class MainViewModel @Inject constructor(
                 occurrenceChange = change
             )
             widgetRefresher.refreshTasks()
+        }
+    }
+
+    fun nextInstallment(task: TaskItem, rule: InstallmentRule) {
+        viewModelScope.launch {
+            taskRepository.nextInstallment(task, rule)?.let {
+                selectTask(it.id)
+                widgetRefresher.refreshTasks()
+            }
         }
     }
 
