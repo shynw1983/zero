@@ -126,7 +126,7 @@ internal object GooglePlacesSearch {
             context = context,
             urlString = url,
             apiKey = apiKey,
-            fieldMask = "id,displayName,formattedAddress,location"
+            fieldMask = "id,formattedAddress,location"
         )
         return when (response) {
             is HttpOutcome.Success -> {

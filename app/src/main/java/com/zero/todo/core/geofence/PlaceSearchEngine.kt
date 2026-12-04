@@ -337,7 +337,7 @@ object PlaceSearchEngine {
             )
             if (detailsOutcome is GooglePlacesOutcome.Success && detailsOutcome.value != null) {
                 val resolved = detailsOutcome.value
-                val finalLabel = resolved.label.ifBlank { suggestion.label }
+                val finalLabel = suggestion.label.ifBlank { resolved.label }
                 val finalAddress = resolved.address.ifBlank { suggestion.address.ifBlank { finalLabel } }
                 return@withContext resolved.copy(label = finalLabel, address = finalAddress)
             }

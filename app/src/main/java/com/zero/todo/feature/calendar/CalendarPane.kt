@@ -241,18 +241,6 @@ fun CalendarPane(
         }
     }
 
-    fun stepPeriod(direction: Long) {
-        val next = when (viewMode) {
-            CalendarViewMode.MONTH -> {
-                monthExpandedDateIso = null
-                selectedDate.plusMonths(direction)
-            }
-            CalendarViewMode.WEEK -> selectedDate.plusWeeks(direction)
-            CalendarViewMode.DAY -> selectedDate.plusDays(direction)
-        }
-        onSelectDate(next)
-    }
-
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -266,7 +254,17 @@ fun CalendarPane(
                 showTreeToggle = showTreeToggleButton,
                 showToday = selectedDate != today,
                 onMenu = if (showDrawerButton) onOpenDrawer else onToggleTreePanel,
-                onStep = ::stepPeriod,
+                onStep = { direction ->
+                    val next = when (viewMode) {
+                        CalendarViewMode.MONTH -> {
+                            monthExpandedDateIso = null
+                            selectedDate.plusMonths(direction)
+                        }
+                        CalendarViewMode.WEEK -> selectedDate.plusWeeks(direction)
+                        CalendarViewMode.DAY -> selectedDate.plusDays(direction)
+                    }
+                    onSelectDate(next)
+                },
                 onToday = {
                     onSelectDate(today)
                     if (viewMode == CalendarViewMode.MONTH) {

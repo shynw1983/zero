@@ -47,6 +47,9 @@
 * **测试**：`app/src/test/java/com/zero/todo/`（含 `LocalizationCompletenessTest`、`MainViewModelStateTest`、`core/geofence/PlaceGeofenceTest.kt`）
 
 ## 3. 已完成功能（默认不要改动）
+* [x] **`feat/ui-redesign-base`（日历连续切月/周修复与 Google Places 计费精简，Preview 14）**：
+  * 修复 Kotlin 2.0 强跳过下 `CalendarPane` 传入 `::stepPeriod` 局部函数引用导致月/周/日箭头仅能切换一次的卡死缺陷，改用显式 lambda 并新增 `CalendarNavigationTest` Compose 回归。
+  * `GooglePlacesSearch.fetchPlaceDetails` FieldMask 精简为 `id,formattedAddress,location`（保持 **Essentials** 免费额度 10,000 次/月），清除地点输入时同步隐藏未启用提示。
 * [x] **`feat/ui-redesign-base`（Google Places API 搜索与边输边联想 + 系统日历权限恢复引导，Preview 13）**：
   * **Google Places API (New) 默认搜址 + 无缝兜底**：新增 `GooglePlacesSearch.kt` 读取清单 `com.google.android.geo.API_KEY` 与应用 SHA-1 证书签名头调用 `places:autocomplete` / `places:searchText` / `places/{id}`（保留高德大陆自动切换）；若密钥尚未开启 Places API (New) 返回 403，则自动降级到设备 `Geocoder` + Nominatim 并给出温和单行提示，日后在 Google Cloud 控制台开启后无需重编 APK 即可生效。
   * **预定与任务地点输入边输边联想**：`CalendarEventEditorDialog` 新增 300ms 防抖输入联想列表、清除与搜索按钮、点选回填名称与 WGS84 坐标以及地图选点反地理编码；`TagPlaceConfigDialog` 同步接入实时联想与 Google Places 文本搜索；Web/iOS PWA 同步支持日程与地点搜索建议。

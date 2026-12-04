@@ -867,6 +867,7 @@ internal fun CalendarEventEditorDialog(
                                         locationLng = null
                                         locationSuggestions = emptyList()
                                         locationSearchEmpty = false
+                                        googlePlacesNotEnabled = false
                                     },
                                     modifier = Modifier.size(44.dp)
                                 ) {
@@ -978,7 +979,7 @@ internal fun CalendarEventEditorDialog(
                             )
                         }
 
-                        if (!isReadOnly && googlePlacesNotEnabled) {
+                        if (!isReadOnly && googlePlacesNotEnabled && (location.isNotBlank() || locationSuggestions.isNotEmpty())) {
                             Text(
                                 text = stringResource(R.string.place_google_api_fallback_hint),
                                 style = MaterialTheme.typography.labelSmall,
@@ -998,7 +999,7 @@ internal fun CalendarEventEditorDialog(
                             if (location.isNotBlank() || (locationLat != null && locationLng != null)) {
                                 ZeroActionPill(
                                     label = stringResource(R.string.cal_event_directions),
-                                    onClick = ::launchDirections,
+                                    onClick = { launchDirections() },
                                     style = ZeroActionPillStyle.Tinted,
                                     leadingIcon = Icons.Rounded.Directions
                                 )

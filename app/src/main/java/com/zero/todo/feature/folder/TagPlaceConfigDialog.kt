@@ -987,6 +987,7 @@ fun TagPlaceConfigDialog(
                                             searchQuery = ""
                                             searchResults = emptyList()
                                             searchAttemptedEmpty = false
+                                            googlePlacesNotEnabled = false
                                         },
                                         modifier = Modifier.size(44.dp)
                                     ) {
@@ -1031,7 +1032,7 @@ fun TagPlaceConfigDialog(
                             }
                         }
 
-                        if (googlePlacesNotEnabled) {
+                        if (googlePlacesNotEnabled && (searchQuery.isNotBlank() || searchResults.isNotEmpty())) {
                             Text(
                                 text = stringResource(R.string.place_google_api_fallback_hint),
                                 style = MaterialTheme.typography.labelSmall,
