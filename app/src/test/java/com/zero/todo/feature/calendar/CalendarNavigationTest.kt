@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.ComposeView
@@ -52,7 +53,7 @@ import java.time.LocalDate
 class CalendarNavigationTest {
 
     @Test
-    fun `stepping months and weeks past initial date updates repeatedly without stalling`() {
+    fun `month drawer animates between selections and period navigation keeps responding`() {
         ShadowChoreographer.setPaused(true)
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val frameClock = BroadcastFrameClock()
@@ -61,7 +62,8 @@ class CalendarNavigationTest {
         val job = CoroutineScope(uiContext).launch { recomposer.runRecomposeAndApplyChanges() }
         try {
             val activity = controller.get()
-            var selectedDate by mutableStateOf(LocalDate.of(2026, 12, 4))
+            // Measure the same selected date and quick-capture layout before opening and after closing.
+            var selectedDate by mutableStateOf(LocalDate.of(2026, 12, 11))
             var viewMode by mutableStateOf(CalendarViewMode.MONTH)
 
             val view = ComposeView(activity).apply {
@@ -114,11 +116,19 @@ class CalendarNavigationTest {
             view.layout(0, 0, 480, 900)
 
             val looper = shadowOf(Looper.getMainLooper())
-            fun pumpFrames() {
-                repeat(8) {
+            fun pumpFrames(count: Int = 8) {
+                repeat(count) {
+                    Snapshot.sendApplyNotifications()
                     looper.idleFor(Duration.ofMillis(16))
                     frameClock.sendFrame(SystemClock.uptimeMillis() * 1_000_000)
                     looper.idle()
+                    view.getChildAt(0).forceLayout()
+                    view.forceLayout()
+                    view.measure(
+                        View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY)
+                    )
+                    view.layout(0, 0, 480, 900)
                 }
             }
 
@@ -141,8 +151,51 @@ class CalendarNavigationTest {
                 assertTrue("Expected text '$expected' in calendar header", found)
             }
 
-            pumpFrames()
+            pumpFrames(45)
             assertHasText("2026.12")
+
+            fun cells(day: String) = semantics().getAllSemanticsNodes(mergingEnabled = true).filter {
+                it.config.getOrNull(SemanticsActions.OnClick) != null &&
+                    it.config.getOrNull(SemanticsProperties.Text)?.any { label -> label.text == day } == true
+            }
+            fun cell(day: String) = cells(day).single()
+            fun tap(day: String) {
+                assertTrue(cell(day).config[SemanticsActions.OnClick].action?.invoke() == true)
+            }
+            val closedHeight = cell("11").boundsInRoot.height
+            tap("11")
+            pumpFrames(7)
+            val openingHeight = cell("11").boundsInRoot.height
+            pumpFrames(24)
+            val compactHeight = cell("11").boundsInRoot.height
+            assertTrue("Rows should settle gradually: $closedHeight, $openingHeight, $compactHeight",
+                compactHeight < openingHeight && openingHeight < closedHeight)
+            tap("12")
+            pumpFrames(7)
+            assertEquals(compactHeight, cell("12").boundsInRoot.height, 1f)
+            tap("18")
+            pumpFrames(4)
+            tap("18")
+            pumpFrames(4)
+            tap("11")
+            pumpFrames(30)
+            assertEquals(LocalDate.of(2026, 12, 11), selectedDate)
+            assertEquals(compactHeight, cell("11").boundsInRoot.height, 1f)
+            clickByContentDescription(activity.getString(R.string.cd_collapse_calendar))
+            val closingHeight = cell("11").boundsInRoot.height
+            assertTrue(compactHeight < closingHeight && closingHeight < closedHeight)
+            pumpFrames(45)
+            assertEquals(closedHeight, cell("11").boundsInRoot.height, 1f)
+            // January 1 is visible in December's last week. The incoming month should also ease open.
+            val nextMonthDay = cells("01").maxBy { it.boundsInRoot.top }
+            assertTrue(nextMonthDay.config[SemanticsActions.OnClick].action?.invoke() == true)
+            pumpFrames(7)
+            assertEquals(LocalDate.of(2027, 1, 1), selectedDate)
+            val nextMonthOpening = cell("11").boundsInRoot.height
+            pumpFrames(30)
+            assertTrue(cell("11").boundsInRoot.height < nextMonthOpening)
+            selectedDate = LocalDate.of(2026, 12, 4)
+            pumpFrames()
 
             val prevDesc = activity.getString(R.string.cd_prev_period)
             val nextDesc = activity.getString(R.string.cd_next_period)

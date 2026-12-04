@@ -3,13 +3,13 @@
 > **给 AI 的强制指令**：
 > 1. **禁止全盘扫描项目**。先阅读本文件，仅根据下方列出的“当前涉及文件”按需读取代码。
 > 2. 忽略 `build/`、`app/build/`、`.gradle/`、`.kotlin/`、`.codex-attachments/` 等构建、缓存与附件目录。
-> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.30.2）。
+> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.30.3）。
 
 ---
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.30.2`（`versionCode = 98`，Room **10**，备份 **v8**）。
+* **当前发布版本**：`v2.30.3`（`versionCode = 99`，Room **10**，备份 **v8**）。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -47,6 +47,7 @@
 * **测试**：`app/src/test/java/com/zero/todo/`（含 `LocalizationCompletenessTest`、`MainViewModelStateTest`、`core/geofence/PlaceGeofenceTest.kt`）
 
 ## 3. 已完成功能（默认不要改动）
+* [x] **v2.30.3 月历展开动效**。点选日期时，各周用约 300 毫秒为当天详情让出空间，收起时平滑复位。同周换日只淡换内容，跨周或中途连续点选会跟随最后一次选择。Android 遵循系统动画时长，网页遵循减少动态效果设置。
 * [x] **v2.30.2 快录快捷栏**。Android 和 Web / iOS 按所在栏宽及中英日韩文字宽度分配按钮，宽栏铺满，窄栏先收间距，再将日历、连续输入和输入后的 AI 拆解显示为图标。触控目标至少 44dp，空间不足时分行。
 * [x] **v2.30.1 旧账号升级同步修复**。Android 同步和「复制设备数据」兼容缺少日程集合的旧快照。Web / iOS 打开旧账号或读取旧访客工作区时补齐日程集合，保留任务、原同步基线和待上传的编辑。iPhone 网页快录点保存时保持输入焦点，防止按钮在手指抬起前移位。
 * [x] **v2.30.0 开放画布改版 × 苹果式分周日历与独立日程 × Google Places 搜索（`main` 全端正式发布）**：
@@ -142,6 +143,8 @@
 
 ## 4. 当前进度与待解决问题
 
+**2026-12-04（v2.30.3，月历日期展开）**。Android 逐帧回归验证展开、收起、同周换日、快速跨周点选及月末点入下个月。Android 258 项通过，1 项本地 Supabase 集成测试跳过。Web 规则测试 36 项通过。Chromium、WebKit 已验证正常动效与减少动态效果设置，手机布局已用同日 12 项任务核对日期对齐和详情滚动。
+
 **2026-12-04（v2.30.2，四语快录快捷栏）**。原生 Compose 与 Chromium、WebKit 均已验证 320 / 340 默认字号单行、500 宽栏铺满和 280 搭配 160% 字号分行。浏览器已核对优先级、计划和文件夹写入。Android 全量 258 项通过、1 项本地 Supabase 集成测试跳过，Web 规则测试 36 项通过。
 
 **2026-12-04（v2.30.1，旧工作区升级同步）**。已用 v7 快照在旧 Android 客户端复现 `No value for calendarEvents`。v2.30.1 升级回归覆盖任务离线修改、日程首次上传及旧访客快照。Chrome 和 iPhone 尺寸 WebKit 已验证写回后的下一次同步无重复变更。线上同步接口在截图时段有成功响应，已确认正式库接受日程记录。
@@ -174,6 +177,7 @@
 * **五人内测基线（v2.24.0 / code 74）**：设置内的邮箱验证码、个人跨端同步、指定邮箱项目邀请、共享任务编辑和冲突恢复。本地 Supabase Auth、Mailpit 和 PostgreSQL 已验证邮箱验证码登录、同账号个人同步、邀请和成员回写，以及重试和个人计划隔离。Android 204 项及 Web 24 项测试通过，通用 Release APK 构建通过，签名与 v2.23.5 一致；已从同一账号的 iPhone 尺寸 WebKit 读到 Android Room 写入的私人任务和共享修改。Chrome、WebKit 均通过布局及离线回归。Android 切换账号会清空上个工作区的撤销、搜索、任务选择和未确认的恢复预览。内测分支为 `codex/supabase-five-user-pilot`。
 * **托管验证码（2026-11-30）**：东京 `zero` 使用 Resend 通过 TLS SMTP 发信，发件人为 `ZERO <no-reply@foundr1.jp>`。专用密钥仅能从已验证的 `foundr1.jp` 发信。正式环境按仓库模板显示六位验证码，十分钟有效。两个内测地址各请求一次，Auth 均返回 HTTP 200，Resend 均记录为 `delivered`。
 * **当前涉及的核心文件**：
+  * 月历日期展开和收起见 `feature/calendar/CalendarPane.kt`、`web/src/{views,app}.mjs` 与 `web/src/app.css`。中间帧与连续换日回归见 `feature/calendar/CalendarNavigationTest.kt`、`web/tests/theme-parity.cjs`。
   * 升级同步兼容见 `data/cloud/CloudDocuments.kt`、`web/src/store.mjs`，网页快录保存的焦点保护见 `web/src/app.mjs`。旧快照、离线编辑和新增日程回归见 `data/cloud/CloudAccountTest.kt` 和 `web/tests/browser-smoke.cjs`。
   * Google Places API (New) 搜址/联想与日历连续切月修复：`core/geofence/{GooglePlacesSearch,PlaceSearchEngine}.kt`、`feature/calendar/{CalendarEventEditorDialog,CalendarPane,GoogleCalendarIntegration}.kt`、`feature/folder/TagPlaceConfigDialog.kt`、`web/src/{integrations,dialogs,app}.mjs`、`web/src/app.css`、`web/platform.md`；回归见 `core/geofence/PlaceGeofenceTest.kt`、`feature/calendar/CalendarNavigationTest.kt`。
   * 日历周起始日与日程管理：`domain/model/{CalendarWeekStart,CalendarEvent}.kt`、`core/common/{CalendarEventSchedule,RecurrenceRule,ZeroIcsExporter}.kt`、`data/local/{ZeroDatabase,DatabaseModule,entity/CalendarEventEntity,dao/CalendarEventDao}.kt`、`data/repository/{CalendarEventRepository,CalendarEventRepositoryImpl,EntityMappers}.kt`、`data/preferences/UserPreferencesRepository.kt`、`data/backup/ZeroBackupManager.kt`、`data/cloud/CloudDocuments.kt`、`data/calendar/GoogleCalendarSource.kt`、`core/notification/{ReminderScheduler,ZeroNotificationHelper,ZeroReminderReceiver}.kt`、`feature/calendar/{CalendarPane,CalendarEventEditorDialog,GoogleCalendarIntegration,ZeroMiniCalendar}.kt`、`feature/settings/SettingsOverlay.kt`、`feature/tasklist/UndoCapsule.kt`、`feature/main/{MainViewModel,ZeroAppRoot,ZeroAdaptiveShell}.kt`、`widget/{WidgetCalendar,TaskWidgetFrame,TaskWidgetPublisher,WidgetConfigActivity,ZeroWidgetEntryPoint}.kt`、`supabase/migrations/20261204000100_calendar_events_sync.sql`、`web/src/{model,cloud-sync,store,settings-view,dialogs,views,app}.mjs`、`web/src/{app,settings}.css`；回归见 `core/common/CalendarEventScheduleTest.kt`、`data/calendar/GoogleCalendarSourceTest.kt`、`data/backup/ZeroBackupManagerTest.kt`、`domain/model/TagTreeAndHierarchyTest.kt`、`widget/WidgetCalendarTest.kt`、`web/tests/model.test.mjs`。
@@ -245,8 +249,9 @@
   * `feature/ai/AiAssistantDialogs.kt`（AI 提取/拆解及预编辑）
   * `feature/tasklist/QuickInputCapsule.kt`（快速输入、语音识别回填）
 * **卡点 / 已知问题**：
+  * 月历动效的触感和流畅度仍待日语折叠屏真机复核。
   * v2.30.0 会在发送请求前因旧快照缺少 `calendarEvents` 而报通用连接错误。已在 v2.30.1 修复，截图设备的首次同步时间待实机核对。
-  * 本机构建提示：磁盘剩余空间偏紧，运行 Gradle 需加 `--no-daemon --no-build-cache --max-workers=4`（避免重新膨大 `~/.gradle/caches/build-cache-1`）；运行 Web `theme-parity.cjs` 需先以 `python3 -m http.server 4178 --directory web/dist` 起服务，并传 `NODE_PATH=/private/tmp/zero-beta-tools/node_modules`、`PLAYWRIGHT_BROWSERS_PATH=/private/tmp/zero2do-webkit`、`CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"`。
+  * 本机构建提示：磁盘剩余空间偏紧，运行 Gradle 需加 `--no-daemon --no-build-cache --max-workers=4`（避免重新膨大 `~/.gradle/caches/build-cache-1`）；运行 Web `theme-parity.cjs` 需先以 `python3 -m http.server 4178 --directory web/dist` 起服务，并传 `NODE_PATH=/private/tmp/zero-2301-ci/node_modules`、`PLAYWRIGHT_BROWSERS_PATH=/private/tmp/zero-2301-ci-engines`、`CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"`。
   * 任务归属以模拟任务树、原生 Compose 和浏览器验证，日语折叠屏实机的新版项目图标、长项目名及大字号换行留待复核。ATLAS 长按取消用例在首次组合构建中偶发失败，单独复查与完整重跑通过。
   * 已完成可见性使用构造的任务树验证；用户设备上的日语折叠屏操作留待实机验收。
 
@@ -296,7 +301,7 @@
 
 ## 6. 下一步计划（新对话直接从这里开始）
 
-在截图设备上覆盖安装 v2.30.2，在「今日」调出键盘并折叠、展开，核对六个按钮的排布、连续输入的选中状态和输入后的 AI 入口。进入「アカウントと同期」点「今すぐ同期」，核对最近同步时间及另一端收到的离线编辑。
+在折叠屏安装 v2.30.3，点开有多条日程的日期，连续跨周点选后收起，核对显示日期、列表滚动和实机动效。随后进入「今日」调出键盘并折叠、展开，核对六个按钮的排布、连续输入的选中状态和输入后的 AI 入口。进入「アカウントと同期」点「今すぐ同期」，核对最近同步时间及另一端收到的离线编辑。
 
 在日语折叠屏升级到 v2.25.13 后，按以下场景验收。此前的网页截图使用本地示例任务，用户设备上的实际任务数和归属需在真机查看。
 

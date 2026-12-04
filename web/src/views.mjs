@@ -153,7 +153,7 @@ export function calendarView(db,u,weekStart='monday') {
   const agendaEventRows=agendaEvents.map(o=>eventCard(o,u.day)).join('');
   const agendaRows=agendaEventRows+agenda.map(t=>taskRow(t,db,u,{location:locations.get(t.id)})).join('');
   const pendingLabel=esc(tr('cal_pending_count',tally(selected.filter(t=>!t.isCompleted).length)));
-  const inlineAgenda=`<section class="cal-inline-agenda"><header><h2>${esc(fmtDate(date,{weekday:'short',month:'short',day:'numeric'}))}</h2>
+  const inlineAgenda=`<section class="cal-inline-agenda" data-day="${esc(u.day)}"><header><h2>${esc(fmtDate(date,{weekday:'short',month:'short',day:'numeric'}))}</h2>
     <small>${pendingLabel}</small>${btn('newevent',tr('cal_event_new'),{id:u.day,art:'plus',only:true})}${btn('togglecal',tr('cd_collapse_calendar'),{art:'down',only:true,cls:'cal-close'})}</header>
     <div class="cal-inline-body" data-more="false"><div class="cal-inline-scroll">${agendaRows||`<p class="emptyline">${tr('cal_day_empty')}</p>`}</div><div class="cal-scroll-hint" aria-hidden="true">${icon('down')}</div></div></section>`;
   let body='';
@@ -166,18 +166,20 @@ export function calendarView(db,u,weekStart='monday') {
         ...dayEvents.map(o=>`<span class="cal-mini-pill event" style="--ev-color:${eventColorCss(o.event.colorKey)}">${esc(o.event.title)}</span>`),
         ...incomplete.map(t=>`<span class="cal-mini-pill${(key<todayKey||overdue(t))?' overdue':''}">${esc(t.title)}</span>`)
       ];
-      const pills=!expandedDay?miniEntries.slice(0,2).join('')+(miniEntries.length>2?`<span class="cal-mini-more">+${miniEntries.length-2}</span>`:''):'';
+      const pills=miniEntries.slice(0,2).join('')+(miniEntries.length>2?`<span class="cal-mini-more">+${miniEntries.length-2}</span>`:'');
       const dotCls=hasOverdue?'overdue':(incomplete.length||dayEvents.length)?'occupied':'';
       const cls=['cal-day-cell',key===expandedDay?'active':'',key===todayKey?'istoday':'',dotCls,d.getMonth()!==date.getMonth()?'othermonth':''].filter(Boolean).join(' ');
-      return `<button type="button" class="${cls}" data-action="day" data-id="${esc(key)}" title="${esc(tr('web_task_count',dayItems.length+dayEvents.length))}"><span class="cal-num">${d.getDate()}</span>${expandedDay?`<span class="cal-dots"></span>`:`<div class="cal-mini-list">${pills}</div>`}</button>`;
+      return `<button type="button" class="${cls}" data-action="day" data-id="${esc(key)}" aria-expanded="${key===expandedDay}" title="${esc(tr('web_task_count',dayItems.length+dayEvents.length))}"><span class="cal-num">${d.getDate()}</span><span class="cal-markers"><span class="cal-mini-list" aria-hidden="${Boolean(expandedDay)}">${pills}</span><span class="cal-dots" aria-hidden="true"></span></span></button>`;
     });
     const weeks=[];
     for(let i=0;i<dayNodes.length;i+=7){
       const rowDays=Array.from({length:7},(_,j)=>dateKey(localDay(i+j,start)));
-      weeks.push(`<div class="cal-week-row${expandedDay?' compact':''}">${dayNodes.slice(i,i+7).join('')}</div>${expandedDay&&rowDays.includes(expandedDay)?inlineAgenda:''}`);
+      const open=rowDays.includes(expandedDay);
+      weeks.push(`<div class="cal-week-row">${dayNodes.slice(i,i+7).join('')}</div>
+        <div class="cal-agenda-slot${open?' open':''}" data-week="${rowDays[0]}">${open?inlineAgenda:''}</div>`);
     }
     const wd=`<div class="cal-weekdays">${Array.from({length:7},(_,i)=>`<small>${esc(fmtDate(localDay(i,start),{weekday:'narrow'}))}</small>`).join('')}</div>`;
-    body=`<div class="cal-month${expandedDay?' has-drawer':''}">${wd}<div class="cal-month-rows">${weeks.join('')}</div></div>`;
+    body=`<div class="cal-month${expandedDay?' has-drawer':''}">${wd}<div class="cal-month-rows" style="--week-count:${weeks.length}">${weeks.join('')}</div></div>`;
   } else {
     const days=Array.from({length:count},(_,i)=>{
       const d=localDay(i,start),key=dateKey(d),dayItems=items.filter(t=>onDay(t,key)),dayEvents=eventsByDate.get(key)??[],n=dayItems.length+dayEvents.length;

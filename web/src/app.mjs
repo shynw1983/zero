@@ -105,8 +105,52 @@ function render() {
   const scroller=root.querySelector('.cal-inline-scroll');
   scroller?.addEventListener('scroll',syncCalScrollHint,{passive:true});
 }
+function renderCalendarDay() {
+  const month=root.querySelector('.cal-month');
+  if(!month || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    render();
+    return;
+  }
+
+  // A render replaces the pane. Sample the visible heights first so a second tap
+  // can continue from the current frame, including a drawer already closing.
+  const previous=new Map();
+  for(const slot of month.querySelectorAll('.cal-agenda-slot')) {
+    const agenda=slot.querySelector('.cal-inline-agenda');
+    previous.set(slot.dataset.week,{
+      agenda, height:slot.getBoundingClientRect().height, opacity:agenda?getComputedStyle(agenda).opacity:0
+    });
+  }
+  const summaryOpacity=getComputedStyle(month).getPropertyValue('--cal-summary-opacity').trim() || '1';
+  render();
+  const next=root.querySelector('.cal-month');
+  const motion={duration:300,easing:'cubic-bezier(.4,0,.2,1)'};
+  next.animate([{'--cal-summary-opacity':summaryOpacity},
+    {'--cal-summary-opacity':next.classList.contains('has-drawer')?'0':'1'}],{...motion,duration:160});
+  for(const slot of next.querySelectorAll('.cal-agenda-slot')) {
+    const old=previous.get(slot.dataset.week);
+    const agenda=slot.firstElementChild;
+    if(!old?.height && !agenda) continue;
+    const start=old?.height ?? 0, end=slot.getBoundingClientRect().height;
+    if(Math.abs(start-end)>0.5) {
+      slot.animate([{flexBasis:start+'px'},{flexBasis:end+'px'}],motion)
+        .addEventListener('finish',syncCalScrollHint,{once:true});
+    }
+    if(old?.agenda && old.agenda.dataset.day!==agenda?.dataset.day) {
+      old.agenda.getAnimations().forEach(animation=>animation.cancel());
+      old.agenda.inert=true;
+      slot.append(old.agenda);
+      old.agenda.animate([{opacity:old.opacity},{opacity:0}],{...motion,duration:160})
+        .addEventListener('finish',()=>old.agenda.remove(),{once:true});
+    }
+    if(agenda) {
+      const opacity=old?.agenda?.dataset.day===agenda.dataset.day?old.opacity:0;
+      agenda.animate([{opacity},{opacity:1}],{...motion,duration:200});
+    }
+  }
+}
 function syncCalScrollHint() {
-  const body=root.querySelector('.cal-inline-body'),scroller=body?.querySelector('.cal-inline-scroll');
+  const body=root.querySelector('.cal-agenda-slot.open .cal-inline-body'),scroller=body?.querySelector('.cal-inline-scroll');
   if(body&&scroller) body.dataset.more=String(scroller.scrollHeight-scroller.scrollTop-scroller.clientHeight>6);
 }
 function updateButton() {
@@ -816,8 +860,8 @@ async function action(key,id,el) {
         u.day=id;
         if((u.calMode??'month')==='month') u.calExpandedDay=id;
       }
-      render();break;
-    case 'togglecal':u.calExpandedDay=null;render();break;
+      renderCalendarDay();break;
+    case 'togglecal':u.calExpandedDay=null;renderCalendarDay();break;
     case 'calmode':u.calMode=id;render();break;
     case 'calstep':{const d=new Date(u.day+'T12:00');if(u.calMode==='week'||u.calMode==='day')d.setDate(d.getDate()+Number(id)*(u.calMode==='day'?1:7));else{d.setDate(1);d.setMonth(d.getMonth()+Number(id));u.calExpandedDay=null;}u.day=dateKey(d);render();break;}
     case 'schedule':{

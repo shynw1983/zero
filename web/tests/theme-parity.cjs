@@ -248,6 +248,54 @@ async function paneTest(page, width, selected) {
   await assertModeBar(page);
 }
 
+async function checkMonthAgendaMotion(page) {
+  await control(page,'calmode','month').click();
+  const month=page.locator('.cal-month');
+  const days=await month.locator('.cal-day-cell:not(.othermonth)').evaluateAll(cells=>cells.map(cell=>cell.dataset.id));
+  const day=id=>month.locator(`.cal-day-cell[data-id="${id}"]`);
+  const active=month.locator('.cal-agenda-slot.open > .cal-inline-agenda:not([inert])');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  try {
+    await day(days[9]).click();
+    const slot=month.locator('.cal-agenda-slot.open');
+    const heights=await slot.evaluate(el=>{
+      const motion=el.getAnimations()[0];
+      motion.pause();
+      return [0,120,300].map(time=>{
+        motion.currentTime=time;
+        return el.getBoundingClientRect().height;
+      });
+    });
+    assert.ok(heights[0]<1 && heights[1]>1 && heights[1]<heights[2], `Opening heights ${heights}`);
+    const sameWeekDay=await slot.evaluate(el=>el.previousElementSibling.querySelector('.cal-day-cell:not(.active):not(.othermonth)').dataset.id);
+    await day(sameWeekDay).click();
+    assert.equal(await active.getAttribute('data-day'),sameWeekDay);
+    assert.ok(Math.abs((await slot.boundingBox()).height-heights[2])<1);
+
+    // Retarget while the old week is still closing.
+    await day(days[20]).dispatchEvent('click');
+    await day(days[9]).dispatchEvent('click');
+    await month.locator(`.cal-agenda-slot.open > [data-day="${days[9]}"]`).waitFor();
+    await month.evaluate(el=>Promise.all(el.getAnimations({subtree:true}).map(a=>a.finished)));
+    assert.equal(await month.locator('.cal-inline-agenda').count(),1);
+    await active.locator('[data-action=togglecal]').click();
+    const closed=await month.locator('.cal-agenda-slot:has([inert])').evaluate(el=>{
+      const animation=el.getAnimations()[0];
+      animation.pause();
+      animation.currentTime=120;
+      const middle=el.getBoundingClientRect().height;
+      animation.finish();
+      return [middle,el.getBoundingClientRect().height];
+    });
+    assert.ok(closed[0]>0 && closed[0]<heights[2] && closed[1]<1, `Closing heights ${closed}`);
+  } finally {
+    await page.emulateMedia({reducedMotion:'reduce'});
+  }
+  await day(days[9]).click();
+  assert.equal(await month.locator('.cal-agenda-slot.open').evaluate(el=>el.getAnimations().length),0);
+  await day(days[9]).click();
+}
+
 async function checkCalendarAndPaneEdges(page) {
   for (const width of [320, 700, 1050]) {
     await page.setViewportSize({ width, height: 800 });
@@ -262,6 +310,7 @@ async function checkCalendarAndPaneEdges(page) {
       assert.ok(Math.abs(sidebar.y + sidebar.height - list.y - list.height) <= 1, 'Parallel VAULT toolbar dividers');
     }
     await page.keyboard.press('Control+3');
+    if(width!==700) await checkMonthAgendaMotion(page);
     await control(page,'calmode','week').click();
     await control(page,'calstep','1').click();
     await page.evaluate(() => { document.documentElement.style.fontSize = '160%'; });
