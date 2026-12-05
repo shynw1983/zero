@@ -1101,4 +1101,9 @@
     <string name="cal_event_no_editor">この予定を開けるカレンダーアプリがありません。</string>
     <string name="cal_event_export_ics">この予定を書き出す（.ics）</string>
     <string name="cal_event_export_hint">ファイルを移動先のカレンダーに読み込みます。読み込みを確認したら、ZERO の元の予定を削除できます。</string>
+    <string name="cal_event_move_to_calendar">別のカレンダーに移動</string>
+    <string name="cal_event_move_owner_action">招待、個別に変更した繰り返し予定、カレンダー固有の情報を含む場合は、カレンダーアプリで元の予定を管理してください。</string>
+    <string name="cal_event_move_alert_unsupported">移動先のカレンダーではこの通知設定を保持できません。別のカレンダーを選ぶか、通知を変更してください。</string>
+    <string name="cal_event_move_no_target">この端末で表示中のカレンダーに、ほかに書き込み可能なものがありません。</string>
+    <string name="cal_event_export_to_calendar">別のカレンダーに書き出す</string>
 </resources>

@@ -25,6 +25,10 @@ async function eventCalendarFlow(page, width) {
   await page.locator('[data-action=editevent][data-id=export-event]:visible').first().click();
   const form=page.locator('dialog[open] form[data-form=event]');
   await form.locator('[name=title]').fill('次回の打ち合わせ');
+  const transfer=form.locator('details.event-transfer');
+  assert.equal(await transfer.getAttribute('open'),null);
+  assert.equal(await form.locator('[value=eventics]').isVisible(),false);
+  await transfer.locator('summary').click();
   const [download]=await Promise.all([page.waitForEvent('download'),form.locator('[value=eventics]').click()]);
   const file=await fs.readFile(await download.path(),'utf8');
   assert.equal(file.match(/BEGIN:VEVENT/g)?.length,1);

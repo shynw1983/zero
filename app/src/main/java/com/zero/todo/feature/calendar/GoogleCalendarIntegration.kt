@@ -84,6 +84,7 @@ internal data class GoogleCalendarConnection(
     val onRequestWritePermission: () -> Unit,
     val onRetry: () -> Unit,
     val onSaveSystemEvent: suspend (existingEventId: Long?, calendarId: Long, draft: CalendarEventDraft) -> Result<Unit>,
+    val onMoveSystemEvent: suspend (GoogleCalendarEvent, Long, CalendarEventDraft, Boolean) -> Result<Unit>,
     val onTransferEvent: suspend (String, Long, CalendarEventDraft) -> Unit,
     val onDeleteSystemEvent: suspend (eventId: Long) -> Result<Unit>
 ) {
@@ -190,6 +191,9 @@ internal fun rememberGoogleCalendarConnection(
             }
             if (result.isSuccess) retryCount++
             result
+        },
+        onMoveSystemEvent = { original, calendarId, draft, scheduleChanged ->
+            source.moveEvent(original, calendarId, draft, scheduleChanged, zone).onSuccess { retryCount++ }
         },
         onTransferEvent = { zeroId, calendarId, draft -> source.transferEvent(zeroId, calendarId, draft, zone) },
         onDeleteSystemEvent = { eventId ->

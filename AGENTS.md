@@ -6,8 +6,8 @@
 3. **"交接" keyword**: When the user says “交接” (or “handoff”), immediately update `CONTEXT.md` following its existing template to reflect all work in the current conversation (including uncommitted in-progress work and blockers), commit and push it, then confirm briefly.
 4. Keep `AGENTS.md` and `CONTEXT.md` consistent (version numbers, DB version, key file paths).
 
-## 1. Current Product Baseline (ZERO v2.32.2 — Source of Truth)
-> **IMPORTANT**: `docs/PRD.md` reflects the initial v1.0 draft and is **outdated** on visual accents and layout. Always treat the current `v2.32.2` codebase, the rules below, and the root `CONTEXT.md` handoff guide as the authoritative source of truth.
+## 1. Current Product Baseline (ZERO v2.32.3 — Source of Truth)
+> **IMPORTANT**: `docs/PRD.md` reflects the initial v1.0 draft and is **outdated** on visual accents and layout. Always treat the current `v2.32.3` codebase, the rules below, and the root `CONTEXT.md` handoff guide as the authoritative source of truth.
 
 - **Aesthetic & Palette (NO Sci-Fi Neon)**:
   - Keep the Matte Obsidian Dark (`#09090B`) / Cool Paper Light (`#F7F7F9`) bases, `0.5.dp` hairline borders, and tabular monospace numbers (`tnum`).
@@ -25,7 +25,7 @@
   - Tasks have a work plan separate from the deadline. VAULT can send a task directly into NOW, set a calendar time block, and review or update multiple tasks.
   - Triage planning and VAULT planning share plan dates. The temporary NOW action leaves the stored plan and deadline intact. Timed deadlines can become overdue during the current day.
   - Global map settings in `feature/execute/AtlasMapSettingsSheet.kt` cover ATLAS and geofence setup. Keep the three provider choices together and open each provider’s configuration separately. Google Maps uses a bundled key (also powering Google Places API (New) search & live autocomplete outside mainland China, falling back to `Geocoder`/Nominatim if unactivated). Mapbox supports Standard and Satellite styles, with a public token entered in settings. AMap uses an Android SDK key and consent. Automatic mainland switching is enabled by default. Store place coordinates in WGS84 across providers.
-- Existing ZERO events can move to writable device calendars, including Google. Write the event and reminder together before retiring the ZERO source. Browser and iOS users can export the selected event as an .ics file.
+- Existing ZERO events can move to writable device calendars, including Google. Write the event and reminder together before retiring the ZERO source. Saved events expose calendar moves below notes. Move personal device events between accounts using one Calendar Provider batch with the series anchor and all reminders. Delegate invitations and provider-managed event data to the calendar app. Browser and iOS users can expand the export action below notes and save one .ics file.
 - **Multi-Form-Factor Layout (`ZeroAdaptiveShell.kt`)**:
   - **Compact (<600dp)**: Single pane + left modal drawer (`ListDetailPaneScaffold`).
   - **Medium (600–840dp, unfolded foldable)**: **Smart Dynamic Full-Height Two-Pane** — when no task is selected: `[Full-Height Folder Tree | Full-Height Task List]`; when a task is selected: `[Full-Height Task List | Full-Height Task Detail]` + left modal drawer. **NEVER vertically stack the folder tree above the task list.**
@@ -78,7 +78,7 @@ Whenever adding or modifying ANY feature, screen, dialog, snackbar/capsule, widg
 - **In-Place Upgrade Signing**:
   - `app/build.gradle.kts` signs `release` builds with `signingConfigs.getByName("debug")` (using local `~/.android/debug.keystore`). **Do NOT change `signingConfig`** so installed APKs on the user's Android devices always upgrade in-place without losing data.
 - **Room Database & Backup Compatibility**:
-  - v2.32.2 uses Room **`version = 11`** with `MIGRATION_1_2` … `MIGRATION_10_11` (schema `app/schemas/com.zero.todo.data.local.ZeroDatabase/11.json`) and `ZeroBackupManager.CURRENT_SCHEMA_VERSION = 9` supporting restoring v1–v9 backups.
+  - v2.32.3 uses Room **`version = 11`** with `MIGRATION_1_2` … `MIGRATION_10_11` (schema `app/schemas/com.zero.todo.data.local.ZeroDatabase/11.json`) and `ZeroBackupManager.CURRENT_SCHEMA_VERSION = 9` supporting restoring v1–v9 backups.
   - Any schema change MUST increment `version`, add a lossless `Migration` registered in `DatabaseModule.kt`, export the new schema JSON, and update `ZeroBackupManager.kt` backward-compatibly (supporting JSON backups from v1 onward). **NEVER enable `fallbackToDestructiveMigration()`.**
 - **Robolectric + Room Async Tests**:
   - Do NOT combine `runTest` virtual time with `withTimeout` when awaiting Room Flows (Room executes on real background threads and causes instant false timeouts). Follow `MainViewModelStateTest.kt`: use `runBlocking` + `Dispatchers.setMain(Dispatchers.Default)` + real-time `withTimeout`.

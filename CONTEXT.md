@@ -3,13 +3,13 @@
 > **给 AI 的强制指令**：
 > 1. **禁止全盘扫描项目**。先阅读本文件，仅根据下方列出的“当前涉及文件”按需读取代码。
 > 2. 忽略 `build/`、`app/build/`、`.gradle/`、`.kotlin/`、`.codex-attachments/` 等构建、缓存与附件目录。
-> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.32.2）。
+> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.32.3）。
 
 ---
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.32.2`（`versionCode = 104`，Room **11**，备份 **v9**）。
+* **当前发布版本**：`v2.32.3`（`versionCode = 105`，Room **11**，备份 **v9**）。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -36,7 +36,7 @@
 * **核心 UI / 页面**：
   * 执行页：`feature/execute/ExecuteHostScreen.kt`（主题切换宿主）、`MonolithThemeView.kt`、`RunwayThemeView.kt`、`AtlasThemeView.kt`（3D 地图主题，含 GroundOverlay 高斯渐变光晕 + 60fps `AtlasSpatialMotionOverlay`）、`AtlasMapStyles.kt`、`AtlasQuestBuilder.kt`
   * 整理库：`feature/tasklist/`（`TaskListPane`、`QuickInputCapsule`、`AntiMisclickTaskCard`、`UndoCapsule`）、`feature/folder/`（`FolderTreePanel`、`TagPlaceConfigDialog` 地点标签配置与 Google Places 实时联想）、`feature/taskdetail/TaskDetailPane.kt`、`feature/calendar/`（`CalendarPane`、`CalendarEventEditorDialog` 含 Google Places 自动补全、`GoogleCalendarIntegration`）、`feature/matrix/`、`feature/trash/`
-  * 日程移动：`data/calendar/GoogleCalendarSource.kt`、`data/repository/CalendarEventRepositoryImpl.kt`、`feature/calendar/CalendarEventEditorDialog.kt`、`web/src/dialogs.mjs`、`web/src/model.mjs`。
+  * 日程移动：`data/calendar/DeviceCalendarMove.kt`、`data/calendar/GoogleCalendarSource.kt`、`data/repository/CalendarEventRepositoryImpl.kt`、`feature/calendar/CalendarEventEditorDialog.kt`、`web/src/dialogs.mjs`、`web/src/model.mjs`。
   * 分期提醒：`core/common/InstallmentReminder.kt`、`data/repository/TaskRepositoryImpl.kt`、`web/src/installments.mjs`、`web/src/model.mjs`。
   * 清单：`feature/taskdetail/TaskChecklistSection.kt`、`TaskMarkdown.kt`、`web/src/checklist.mjs`（数量、批量添加、调整顺序、复制和复用）。
   * 其他：`feature/triage/TriageDeckOverlay.kt`（30s 清仓）、`feature/ai/AiAssistantDialogs.kt`（AI 智能提取/拆解）、`feature/focus/`、`feature/settings/SettingsOverlay.kt`、`widget/`（桌面小组件）
@@ -50,6 +50,7 @@
 * **测试**：`app/src/test/java/com/zero/todo/`（含 `LocalizationCompletenessTest`、`MainViewModelStateTest`、`core/geofence/PlaceGeofenceTest.kt`）
 
 ## 3. 已完成功能（默认不要改动）
+* [x] **v2.32.3 跨账号移动日程**。已有日程的移动入口默认收在备注下方。Android 可在设备上的可写 Google 账号之间移动个人日程，保留重复起点和多条提醒，带受邀者等服务商信息的日程交给原日历应用管理。网页版将单条导出收在编辑页下部。
 * [x] **v2.32.2 修改日程所属日历**。Android 的已有 ZERO 日程可在编辑页移到设备上可写的 Google 等日历，连同重复规则及提醒一起移动。Web / iOS 可在编辑页导出单条日程，导入目标日历后自行删除原件。
 * [x] **v2.32.1 分期任务继承设置**。新一期继承有效标签、提醒、优先级、预计用时、第一步和地点触发方式。截止日期可稍后填写，已有同一期保留单独调整。Room 11 和备份 v9 保存待定日期的提醒规则。
 * [x] **v2.32.0 任务清单**。末尾用 `*2.5kg`、`＊３パック` 或 `×500g` 快速输入数量，点数量可修改。两端支持多行录入、调整顺序、隐藏已完成、复制未勾选项，以及把整份清单复用为同级新任务。
@@ -151,6 +152,8 @@
 * [x] **v2.25.0 公开注册与站内邀请**：打开 Android、Web 或 iOS PWA 即可用邮箱验证码登录或注册。新用户选择唯一昵称，旧账号补填一次。任务详情支持以昵称或邮箱查找用户，显示名字后发送邀请；受邀人查看邀请人昵称并在 ZERO 内接受。
 
 ## 4. 当前进度与待解决问题
+
+**2026-12-05（v2.32.3，Google 日历跨账号）**。以两个同名日历验证双向移动、多条提醒、从系列中段打开、跨夏令时修改、写入失败回滚，以及邀请和例外日期保留原件。Android 274 项通过，1 项本地集成测试跳过。Web 44 项通过，Chromium 和 WebKit 已验证折叠入口与单条导出。真实 Google 账号的云端同步待双设备复查。
 
 **2026-12-05（v2.32.2，日程所属日历）**。Android 已验证目标不可写时保留原件，以及在目标提交后中断时重试可复用同一日程。桌面 Chromium 和 iPhone 尺寸 WebKit 已实测单条 .ics 导出，包含原有提醒、重复规则和地点。真实 Google 账号的跨设备同步待实机复核。
 
@@ -271,6 +274,7 @@
   * `feature/ai/AiAssistantDialogs.kt`（AI 提取/拆解及预编辑）
   * `feature/tasklist/QuickInputCapsule.kt`（快速输入、语音识别回填）
 * **卡点 / 已知问题**：
+  * 设备日历间的移动在本机单次事务中完成。带邀请、单独修改的重复实例或服务商专属字段的日程需要原日历应用管理。
   * 网页通过 .ics 导入外部日历，原件由用户确认导入后删除。Android 写入设备日历后的云端同步由目标账户负责。
   * 每个任务保存一个提醒。Android 的实际通知依赖系统授权；Web / iOS 主屏版仅在网页开启前台提醒且处于前台时提示。
   * 分期规则保存在当前设备的工作区。无年度的标题跨年遇到同名任务会打开已有项；需区分不同年度时可在标题添加年度。
@@ -327,7 +331,7 @@
 
 ## 6. 下一步计划（新对话直接从这里开始）
 
-用日语折叠屏核对 Google 账户同步及目标设备上的日程通知。
+用两个真实 Google 账号双向移动个人日程，核对云端最终归属及实体设备上的通知。
 
 用日语折叠屏的住民税任务续建一期，设好截止日后复核厂商后台实际送达的通知。
 

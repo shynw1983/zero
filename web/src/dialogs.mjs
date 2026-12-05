@@ -142,8 +142,11 @@ export function eventDialog(ev, defaultDate, defaultHour = null) {
     `<div class="field"><span>${esc(tr('cal_event_color'))}</span><div class="event-colors">${colorSwatches}</div></div>` +
     field(tr('cal_event_url_label'), input('url', ev?.url ?? '', 'url', `placeholder="${esc(tr('cal_event_url_placeholder'))}"`)) +
     field(tr('cal_event_notes_label'), textArea('notes', ev?.notes ?? '', `placeholder="${esc(tr('cal_event_notes_placeholder'))}"`)) +
-    `<div class="wrap">${submit('action_save')}${ev ? `<button type="submit" value="eventics">${esc(tr('cal_event_export_ics'))}</button>${btn('delevent', tr('cal_event_delete'), {id: ev.id, cls: 'danger'})}` : ''}</div>` +
-    (ev ? `<p class="muted">${esc(tr('cal_event_export_hint'))}</p>` : ''),
+    `<div class="wrap">${submit('action_save')}</div>` +
+    (ev ? `<details class="event-transfer"><summary>${esc(tr('cal_event_export_to_calendar'))}</summary>
+        <button type="submit" value="eventics">${esc(tr('cal_event_export_ics'))}</button>
+        <p class="muted">${esc(tr('cal_event_export_hint'))}</p></details>
+        <div class="wrap">${btn('delevent', tr('cal_event_delete'), {id: ev.id, cls: 'danger'})}</div>` : ''),
     ev?.id ?? ''
   );
 }

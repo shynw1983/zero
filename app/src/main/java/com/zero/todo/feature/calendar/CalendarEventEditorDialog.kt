@@ -95,6 +95,8 @@ import com.zero.todo.core.geofence.AmapPlaceSearch
 import com.zero.todo.core.geofence.PlaceSearchEngine
 import com.zero.todo.core.geofence.PlaceSuggestion
 import com.zero.todo.core.geofence.formatPlaceCoordinates
+import com.zero.todo.data.calendar.CalendarOwnerActionRequired
+import com.zero.todo.data.calendar.CalendarReminderUnsupported
 import com.zero.todo.data.calendar.GoogleCalendarEvent
 import com.zero.todo.domain.model.AtlasMapProvider
 import com.zero.todo.domain.model.AtlasMapSettings
@@ -265,7 +267,9 @@ internal fun CalendarEventEditorDialog(
     var selectedSystemCalendarId by remember(target) { mutableStateOf(initialTimes.systemCalendarId) }
 
     val calendarAppError = stringResource(R.string.cal_event_no_editor)
-    val isMoving = target is CalendarEventEditorTarget.Zero && selectedSystemCalendarId != null
+    var choosingCalendar by remember(target) { mutableStateOf(false) }
+    val isMoving = target !is CalendarEventEditorTarget.New && selectedSystemCalendarId != initialTimes.systemCalendarId
+    val validTitle = title.isNotBlank() || (isMoving && target is CalendarEventEditorTarget.System && initialTimes.title.isBlank())
     var pickingDateFor by remember { mutableStateOf<DatePickField?>(null) }
     var showMapPicker by remember { mutableStateOf(false) }
     var providerToConfigure by remember { mutableStateOf<AtlasMapProvider?>(null) }
@@ -465,6 +469,91 @@ internal fun CalendarEventEditorDialog(
     val saveErrorText = stringResource(R.string.cal_event_save_error)
     val deleteErrorText = stringResource(R.string.cal_event_delete_error)
 
+    val ownerActionText = stringResource(R.string.cal_event_move_owner_action)
+    val unsupportedReminderText = stringResource(R.string.cal_event_move_alert_unsupported)
+
+    fun saveToCalendar(sysCalId: Long?) {
+        if (saving || !validTitle) return
+        val startMillis = if (isAllDay) {
+            startDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
+        } else {
+            LocalDateTime.of(startDate, startTime).atZone(zoneId).toInstant().toEpochMilli()
+        }
+        val rawEndMillis = if (isAllDay) {
+            maxOf(startDate, endDate).plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
+        } else {
+            LocalDateTime.of(endDate, endTime).atZone(zoneId).toInstant().toEpochMilli()
+        }
+        val endMillis = maxOf(startMillis, rawEndMillis)
+        if (sysCalId != null) {
+            val draft = CalendarEventDraft(
+                title = title.trim(),
+                startMillis = startMillis,
+                endMillis = endMillis,
+                isAllDay = isAllDay,
+                location = location.trim(),
+                locationLatitude = locationLat,
+                locationLongitude = locationLng,
+                notes = notes.trim(),
+                url = url.trim(),
+                colorKey = colorKey,
+                recurrenceRule = recurrenceRule,
+                reminderMinutesBefore = reminderMinutesBefore
+            )
+            saving = true
+            errorMessage = null
+            scope.launch {
+                val result = if (target is CalendarEventEditorTarget.Zero) {
+                    onMoveCalendarEvent(target.event) {
+                        googleCalendar.onTransferEvent(target.event.id, sysCalId, draft)
+                    }
+                } else if (target is CalendarEventEditorTarget.System && target.event.calendarId != sysCalId) {
+                    val scheduleChanged = isAllDay != initialTimes.isAllDay || startDate != initialTimes.startDate ||
+                        startTime != initialTimes.startTime || endDate != initialTimes.endDate || endTime != initialTimes.endTime
+                    googleCalendar.onMoveSystemEvent(target.event, sysCalId, draft, scheduleChanged)
+                } else {
+                    val existingId = (target as? CalendarEventEditorTarget.System)?.event?.eventId
+                    googleCalendar.onSaveSystemEvent(existingId, sysCalId, draft)
+                }
+                result.onSuccess {
+                    haptics.confirm()
+                    onDismiss()
+                }.onFailure {
+                    haptics.reject()
+                    errorMessage = when (it) {
+                        is CalendarOwnerActionRequired -> ownerActionText
+                        is CalendarReminderUnsupported -> unsupportedReminderText
+                        else -> saveErrorText
+                    }
+                }
+                saving = false
+            }
+        } else {
+            val existing = (target as? CalendarEventEditorTarget.Zero)?.event
+            val saved = CalendarEvent(
+                id = existing?.id ?: UUID.randomUUID().toString(),
+                title = title.trim(),
+                startMillis = startMillis,
+                endMillis = endMillis,
+                isAllDay = isAllDay,
+                location = location.trim(),
+                locationLatitude = locationLat,
+                locationLongitude = locationLng,
+                notes = notes.trim(),
+                url = url.trim(),
+                colorKey = colorKey,
+                recurrenceRule = recurrenceRule,
+                reminderMinutesBefore = reminderMinutesBefore,
+                createdAt = existing?.createdAt ?: System.currentTimeMillis(),
+                updatedAt = System.currentTimeMillis(),
+                isDeleted = false
+            )
+            haptics.confirm()
+            onSaveZeroEvent(saved)
+            onDismiss()
+        }
+    }
+
     fun shiftEndPreservingDuration(newStartDate: LocalDate, newStartTime: LocalTime) {
         val prevStart = LocalDateTime.of(startDate, startTime)
         val prevEnd = LocalDateTime.of(endDate, endTime)
@@ -596,6 +685,63 @@ internal fun CalendarEventEditorDialog(
         )
     }
 
+    val calendarPicker: @Composable () -> Unit = {
+        EditorSectionCard {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SectionTitleRow(Icons.Rounded.CalendarMonth, stringResource(R.string.cal_event_calendar_source))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (target !is CalendarEventEditorTarget.System) SelectChip(
+                        label = stringResource(R.string.cal_event_source_zero),
+                        selected = selectedSystemCalendarId == null,
+                        enabled = !saving,
+                        onClick = { selectedSystemCalendarId = null }
+                    )
+                    googleCalendar.writableCalendars.forEach { cal ->
+                        val name = cal.displayName.ifBlank { cal.accountName }
+                        SelectChip(
+                            label = if (cal.accountName.isNotBlank() && cal.accountName != name) {
+                                stringResource(R.string.cal_event_calendar_account, name, cal.accountName)
+                            } else name,
+                            selected = selectedSystemCalendarId == cal.id,
+                            enabled = !saving,
+                            onClick = { selectedSystemCalendarId = cal.id; errorMessage = null }
+                        )
+                    }
+                }
+                if (choosingCalendar) errorMessage?.let { Text(it, color = colors.priorityUrgent, style = MaterialTheme.typography.bodySmall) }
+                if (isMoving) {
+                    ZeroActionPill(
+                        label = stringResource(R.string.cal_event_move),
+                        onClick = { saveToCalendar(selectedSystemCalendarId) },
+                        enabled = !saving && validTitle,
+                        style = ZeroActionPillStyle.Tinted
+                    )
+                    Text(stringResource(R.string.cal_event_move_hint), style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                } else if (googleCalendar.canWriteCalendar && googleCalendar.writableCalendars.none { it.id != (target as? CalendarEventEditorTarget.System)?.event?.calendarId }) {
+                    Text(stringResource(R.string.cal_event_move_no_target), style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                }
+                if (!googleCalendar.canWriteCalendar) {
+                    Text(
+                        text = stringResource(R.string.cal_event_write_permission_needed),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary
+                    )
+                    ZeroActionPill(
+                        label = stringResource(R.string.cal_event_grant_write),
+                        onClick = googleCalendar.onRequestWritePermission,
+                        style = ZeroActionPillStyle.Subtle
+                    )
+                }
+            }
+        }
+    }
+
     if (showDeleteConfirm) {
         val displayName = title.ifBlank { stringResource(R.string.cal_google_untitled) }
         AlertDialog(
@@ -681,82 +827,9 @@ internal fun CalendarEventEditorDialog(
                 )
                 if (!isReadOnly) {
                     ZeroActionPill(
-                        label = stringResource(if (isMoving) R.string.cal_event_move else R.string.action_save),
-                        onClick = {
-                            if (saving || title.isBlank()) return@ZeroActionPill
-                            val startMillis = if (isAllDay) {
-                                startDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
-                            } else {
-                                LocalDateTime.of(startDate, startTime).atZone(zoneId).toInstant().toEpochMilli()
-                            }
-                            val rawEndMillis = if (isAllDay) {
-                                maxOf(startDate, endDate).plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
-                            } else {
-                                LocalDateTime.of(endDate, endTime).atZone(zoneId).toInstant().toEpochMilli()
-                            }
-                            val endMillis = maxOf(startMillis, rawEndMillis)
-                            val sysCalId = selectedSystemCalendarId
-                            if (sysCalId != null) {
-                                val draft = CalendarEventDraft(
-                                    title = title.trim(),
-                                    startMillis = startMillis,
-                                    endMillis = endMillis,
-                                    isAllDay = isAllDay,
-                                    location = location.trim(),
-                                    locationLatitude = locationLat,
-                                    locationLongitude = locationLng,
-                                    notes = notes.trim(),
-                                    url = url.trim(),
-                                    colorKey = colorKey,
-                                    recurrenceRule = recurrenceRule,
-                                    reminderMinutesBefore = reminderMinutesBefore
-                                )
-                                saving = true
-                                errorMessage = null
-                                scope.launch {
-                                    val result = if (target is CalendarEventEditorTarget.Zero) {
-                                        onMoveCalendarEvent(target.event) {
-                                            googleCalendar.onTransferEvent(target.event.id, sysCalId, draft)
-                                        }
-                                    } else {
-                                        val existingId = (target as? CalendarEventEditorTarget.System)?.event?.eventId
-                                        googleCalendar.onSaveSystemEvent(existingId, sysCalId, draft)
-                                    }
-                                    result.onSuccess {
-                                        haptics.confirm()
-                                        onDismiss()
-                                    }.onFailure {
-                                        haptics.reject()
-                                        errorMessage = saveErrorText
-                                    }
-                                    saving = false
-                                }
-                            } else {
-                                val existing = (target as? CalendarEventEditorTarget.Zero)?.event
-                                val saved = CalendarEvent(
-                                    id = existing?.id ?: UUID.randomUUID().toString(),
-                                    title = title.trim(),
-                                    startMillis = startMillis,
-                                    endMillis = endMillis,
-                                    isAllDay = isAllDay,
-                                    location = location.trim(),
-                                    locationLatitude = locationLat,
-                                    locationLongitude = locationLng,
-                                    notes = notes.trim(),
-                                    url = url.trim(),
-                                    colorKey = colorKey,
-                                    recurrenceRule = recurrenceRule,
-                                    reminderMinutesBefore = reminderMinutesBefore,
-                                    createdAt = existing?.createdAt ?: System.currentTimeMillis(),
-                                    updatedAt = System.currentTimeMillis(),
-                                    isDeleted = false
-                                )
-                                haptics.confirm()
-                                onSaveZeroEvent(saved)
-                                onDismiss()
-                            }
-                        },
-                        enabled = !saving && title.isNotBlank(),
+                        label = stringResource(R.string.action_save),
+                        onClick = { saveToCalendar(selectedSystemCalendarId) },
+                        enabled = !saving && title.isNotBlank() && !isMoving,
                         style = ZeroActionPillStyle.Tinted,
                         leadingIcon = Icons.Rounded.Check
                     )
@@ -791,7 +864,7 @@ internal fun CalendarEventEditorDialog(
                     }
                 }
 
-                errorMessage?.let { msg ->
+                if (!choosingCalendar) errorMessage?.let { msg ->
                     Text(
                         text = msg,
                         style = MaterialTheme.typography.bodySmall,
@@ -821,74 +894,7 @@ internal fun CalendarEventEditorDialog(
                     )
                 }
 
-                if (target !is CalendarEventEditorTarget.System) {
-                    EditorSectionCard {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            SectionTitleRow(Icons.Rounded.CalendarMonth, stringResource(R.string.cal_event_calendar_source))
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                SelectChip(
-                                    label = stringResource(R.string.cal_event_source_zero),
-                                    selected = selectedSystemCalendarId == null,
-                                    enabled = !saving,
-                                    onClick = { selectedSystemCalendarId = null }
-                                )
-                                googleCalendar.writableCalendars.forEach { cal ->
-                                    val name = cal.displayName.ifBlank { cal.accountName }
-                                    val duplicateName = googleCalendar.writableCalendars.count { it.displayName == cal.displayName } > 1
-                                    SelectChip(
-                                        label = if (duplicateName && cal.accountName.isNotBlank() && cal.accountName != name) {
-                                            stringResource(R.string.cal_event_calendar_account, name, cal.accountName)
-                                        } else name,
-                                        selected = selectedSystemCalendarId == cal.id,
-                                        enabled = !saving,
-                                        onClick = { selectedSystemCalendarId = cal.id }
-                                    )
-                                }
-                            }
-                            if (isMoving) {
-                                Text(stringResource(R.string.cal_event_move_hint), style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
-                            } else if (googleCalendar.canWriteCalendar && googleCalendar.writableCalendars.isEmpty()) {
-                                Text(stringResource(R.string.cal_event_no_writable), style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
-                            }
-                            if (!googleCalendar.canWriteCalendar) {
-                                Text(
-                                    text = stringResource(R.string.cal_event_write_permission_needed),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.textSecondary
-                                )
-                                ZeroActionPill(
-                                    label = stringResource(R.string.cal_event_grant_write),
-                                    onClick = googleCalendar.onRequestWritePermission,
-                                    style = ZeroActionPillStyle.Subtle
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (target is CalendarEventEditorTarget.System && target.event.canWrite) {
-                    ZeroActionPill(
-                        label = stringResource(R.string.cal_event_edit_in_calendar),
-                        onClick = {
-                            val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, target.event.eventId)
-                            val intent = Intent(Intent.ACTION_EDIT, uri)
-                            runCatching { context.startActivity(intent) }
-                                .onSuccess { onDismiss() }
-                                .onFailure { errorMessage = calendarAppError }
-                        },
-                        enabled = !saving && initialTimes == InitialEditorState(
-                            title, isAllDay, startDate, startTime, endDate, endTime, location, locationLat,
-                            locationLng, notes, url, colorKey, recurrenceRule, reminderMinutesBefore, selectedSystemCalendarId
-                        ),
-                        style = ZeroActionPillStyle.Subtle
-                    )
-                }
+                if (target is CalendarEventEditorTarget.New) calendarPicker()
 
                 // Location + Live Autocomplete + Search + Map / Directions
                 EditorSectionCard {
@@ -1371,6 +1377,39 @@ internal fun CalendarEventEditorDialog(
                             }
                         )
                     }
+                }
+
+                if (target is CalendarEventEditorTarget.Zero || (target is CalendarEventEditorTarget.System && target.event.canWrite)) {
+                    ZeroActionPill(
+                        label = stringResource(R.string.cal_event_move_to_calendar),
+                        onClick = {
+                            choosingCalendar = !choosingCalendar
+                            selectedSystemCalendarId = initialTimes.systemCalendarId
+                            errorMessage = null
+                        },
+                        enabled = !saving,
+                        style = ZeroActionPillStyle.Subtle
+                    )
+                }
+
+                if (choosingCalendar) calendarPicker()
+
+                if (choosingCalendar && target is CalendarEventEditorTarget.System && target.event.canWrite) {
+                    ZeroActionPill(
+                        label = stringResource(R.string.cal_event_edit_in_calendar),
+                        onClick = {
+                            val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, target.event.eventId)
+                            val intent = Intent(Intent.ACTION_EDIT, uri)
+                            runCatching { context.startActivity(intent) }
+                                .onSuccess { onDismiss() }
+                                .onFailure { errorMessage = calendarAppError }
+                        },
+                        enabled = !saving && initialTimes == InitialEditorState(
+                            title, isAllDay, startDate, startTime, endDate, endTime, location, locationLat,
+                            locationLng, notes, url, colorKey, recurrenceRule, reminderMinutesBefore, initialTimes.systemCalendarId
+                        ),
+                        style = ZeroActionPillStyle.Subtle
+                    )
                 }
 
                 // Delete action

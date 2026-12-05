@@ -116,3 +116,5 @@
 @media(max-width:360px) {.focus-modes button{padding-inline:8px;}}
 @media(max-height:600px){.single-focus-center{gap:12px;}.focus-dial{width:min(236px,37vh);}.single-focus{gap:10px;}}
 @media(prefers-reduced-motion:reduce){.focus-arc,.triage-card{transition:none;}}
+
+.event-transfer summary { min-height:44px; align-content:center; cursor:pointer; color:var(--muted); }
