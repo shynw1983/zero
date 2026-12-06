@@ -69,7 +69,14 @@ export function encryptWebPushPayload({ payload, p256dhB64Url, authB64Url }) {
   return Buffer.concat([header, encrypted]);
 }
 
+// Keep the registration RPC and sender on the same provider policy.
+export function isPushEndpoint(endpoint) {
+  if (typeof endpoint !== 'string' || endpoint.length > 4096 || /[\s\\#\x00-\x1f\x7f]/.test(endpoint)) return false;
+  return /^https:\/\/(?:fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|(?:[a-z0-9-]+\.)+push\.apple\.com|(?:[a-z0-9-]+\.)+notify\.windows\.com)(?::443)?\/[^/].*$/i.test(endpoint);
+}
+
 export async function sendWebPush({ subscription, payload, vapid, fetchImpl = fetch }) {
+  if (!isPushEndpoint(subscription.endpoint)) return {ok:false, gone:true};
   const body = encryptWebPushPayload({
     payload: typeof payload === 'string' ? payload : JSON.stringify(payload),
     p256dhB64Url: subscription.p256dh,
@@ -84,6 +91,8 @@ export async function sendWebPush({ subscription, payload, vapid, fetchImpl = fe
 
   const res = await fetchImpl(subscription.endpoint, {
     method: 'POST',
+    redirect: 'error',
+    signal: AbortSignal.timeout(8000),
     headers: {
       Authorization: authHeader,
       'Content-Encoding': 'aes128gcm',

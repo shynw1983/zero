@@ -8,7 +8,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.zero.todo.data.preferences.UserPreferencesRepository
+import androidx.work.workDataOf
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -18,7 +18,6 @@ import java.util.concurrent.TimeUnit
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 internal interface WebDavAutoBackupEntryPoint {
-    fun userPreferencesRepository(): UserPreferencesRepository
     fun backupManager(): ZeroBackupManager
     fun webDavSyncManager(): WebDavSyncManager
 }
@@ -33,15 +32,12 @@ class WebDavAutoBackupWorker(
             applicationContext,
             WebDavAutoBackupEntryPoint::class.java
         )
-        val prefsRepo = entry.userPreferencesRepository()
-        val config = prefsRepo.preferences.value.webDavConfig
-        if (!config.isConfigured || config.autoBackupIntervalHours <= 0) {
-            return Result.success()
-        }
-        val json = entry.backupManager().exportJson()
+        val scope = inputData.getString("workspace") ?: return Result.success()
+        val backups = entry.backupManager()
+        val (config, json) = backups.webDavExport(scope, automatic = true) ?: return Result.success()
         val pushed = entry.webDavSyncManager().pushBackup(config, json)
         return if (pushed.isSuccess) {
-            prefsRepo.setWebDavConfig(config.copy(lastAutoBackupAt = System.currentTimeMillis()))
+            backups.webDav.recordSuccess(config)
             Result.success()
         } else {
             Result.retry()
@@ -51,26 +47,30 @@ class WebDavAutoBackupWorker(
     companion object {
         private const val WORK_NAME = "zero_webdav_auto_backup"
 
-        fun schedule(context: Context, config: WebDavConfig) {
+        fun schedule(context: Context, scope: String?, interval: Int) {
             val manager = runCatching { WorkManager.getInstance(context) }.getOrNull() ?: return
-            if (!config.isConfigured || config.autoBackupIntervalHours <= 0) {
-                manager.cancelUniqueWork(WORK_NAME)
+            if (scope == null || interval <= 0) {
+                manager.cancelUniqueWork(WORK_NAME).result.get()
                 return
             }
-            val hours = config.autoBackupIntervalHours.coerceIn(24, 168).toLong()
+            val hours = interval.coerceIn(24, 168).toLong()
+            val scheduleTag = "workspace:$scope:$hours"
+            val current = manager.getWorkInfosForUniqueWork(WORK_NAME).get()
+            if (current.any { !it.state.isFinished && scheduleTag in it.tags }) return
             val request = PeriodicWorkRequestBuilder<WebDavAutoBackupWorker>(hours, TimeUnit.HOURS)
+                .addTag(scheduleTag)
+                .setInputData(workDataOf("workspace" to scope))
                 .setConstraints(
                     Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED)
                         .build()
                 )
                 .build()
-            @Suppress("DEPRECATION")
             manager.enqueueUniquePeriodicWork(
                 WORK_NAME,
                 ExistingPeriodicWorkPolicy.REPLACE,
                 request
-            )
+            ).result.get()
         }
     }
 }

@@ -58,7 +58,7 @@ internal object CloudTransport {
 
 internal object SessionCipher {
     private const val ALIAS = "zero-account-session-v1"
-    private fun key(): SecretKey {
+    @Synchronized private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (store.getKey(ALIAS, null) as? SecretKey)?.let { return it }
         return KeyGenerator.getInstance("AES", "AndroidKeyStore").apply {

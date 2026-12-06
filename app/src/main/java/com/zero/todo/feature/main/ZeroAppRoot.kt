@@ -88,6 +88,7 @@ fun ZeroAppRoot(
 ) {
     var sharedTaskIds = emptySet<String>()
     var readOnlyTaskIds = emptySet<String>()
+    var backupScope: String? = "guest"
     var installmentAccount = ""
     if (com.zero.todo.BuildConfig.SUPABASE_URL.isNotEmpty()) {
         val accountVm: AccountViewModel = hiltViewModel()
@@ -100,9 +101,12 @@ fun ZeroAppRoot(
         }
         sharedTaskIds = shared
         readOnlyTaskIds = readOnly
+        backupScope = if (identity.offline) "guest" else identity.accountId
         installmentAccount = identity.email.orEmpty()
     }
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val modelState by viewModel.uiState.collectAsStateWithLifecycle()
+    val uiState = if (modelState.webDavConfig.ownerScope == backupScope) modelState else
+        modelState.copy(webDavConfig = com.zero.todo.data.backup.WebDavConfig(), webDavStatus = null)
     val executeUiState by viewModel.executeUiState.collectAsStateWithLifecycle()
     val taskParentPicker by viewModel.taskParentPicker.collectAsStateWithLifecycle()
     val aiTestStatus by viewModel.aiTestStatus.collectAsStateWithLifecycle()
@@ -222,13 +226,6 @@ fun ZeroAppRoot(
     val activeFilter = rememberSaveable(uiState.selectedDestination.toStorageKey()) { mutableStateOf<String?>(null) }
     var pendingSavedFilter by remember { mutableStateOf<String?>(null) }
     val latestDestination by rememberUpdatedState(uiState.selectedDestination)
-    LaunchedEffect(
-        uiState.webDavConfig.serverUrl,
-        uiState.webDavConfig.username,
-        uiState.webDavConfig.autoBackupIntervalHours
-    ) {
-        com.zero.todo.data.backup.WebDavAutoBackupWorker.schedule(baseContext, uiState.webDavConfig)
-    }
     LaunchedEffect(uiState.syncedInstallmentsJson, installmentAccount) {
         val json = uiState.syncedInstallmentsJson ?: return@LaunchedEffect
         val rulePrefs = baseContext.getSharedPreferences("installment_rules", Context.MODE_PRIVATE)

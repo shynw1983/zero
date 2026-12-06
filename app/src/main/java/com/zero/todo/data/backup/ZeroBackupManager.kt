@@ -96,6 +96,17 @@ class ZeroBackupManager @Inject constructor(
     @ApplicationContext private val context: Context? = null
 ) {
 
+    internal val webDav = WebDavWorkspace(database)
+
+    internal suspend fun webDavExport(scope: String, automatic: Boolean): Pair<WebDavConfig, String>? {
+        val result = database.withTransaction {
+            val config = webDav.activeConfig(scope) ?: return@withTransaction null
+            if (!config.isConfigured || (automatic && config.autoBackupIntervalHours <= 0)) return@withTransaction null
+            config to readSnapshot()
+        } ?: return null
+        return result.first to encodeSnapshot(result.second)
+    }
+
     suspend fun getLocalStats(): BackupSummary {
         val folders = folderDao.getActiveFolders()
         val tasks = taskDao.getAllTasksSnapshot().count { !it.isDeleted }
@@ -343,7 +354,12 @@ class ZeroBackupManager @Inject constructor(
         val folders = incoming.folders.mapTo(mutableSetOf()) { it.id }
         val tasks = incoming.tasks.filterNot { it.id in shared } +
             local.filter { it.id in shared }.map { it.copy(folderId = it.folderId?.takeIf(folders::contains)) }
-        return incoming.copy(tasks = topologicallyOrder(tasks, { it.id }, { it.parentTaskId }))
+        val comments = database.taskCommentDao().getAllCommentsSnapshot().filter { it.taskId in shared }
+        val protectedIds = comments.mapTo(mutableSetOf()) { it.id }
+        return incoming.copy(
+            tasks = topologicallyOrder(tasks, { it.id }, { it.parentTaskId }),
+            taskComments = incoming.taskComments.filterNot { it.taskId in shared || it.id in protectedIds } + comments
+        )
     }
 
     suspend fun previewRestore(json: String): BackupRestorePreview {
@@ -376,10 +392,12 @@ class ZeroBackupManager @Inject constructor(
         json: String,
         replaceExisting: Boolean = true,
         saveRestorePoint: Boolean = false,
-        keepSharedTasks: Boolean = false
+        keepSharedTasks: Boolean = false,
+        expectedWebDavScope: String? = null
     ): BackupSummary {
         val (raw, _) = decodeSnapshot(json)
         return database.withTransaction {
+            if (expectedWebDavScope != null) check(webDav.isActive(expectedWebDavScope))
             val snapshot = if (keepSharedTasks) preserveShared(raw) else raw
             if (replaceExisting) {
                 if (saveRestorePoint) {

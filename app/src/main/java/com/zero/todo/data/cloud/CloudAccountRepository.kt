@@ -343,7 +343,7 @@ class CloudAccountRepository internal constructor(
             clearAccountAlarms(departing.getJSONArray("tasks").objects().map { it.getString("id") })
             backup.importJson((readFile("park-guest") ?: emptyWorkspace()).toString())
             if (id != null) {
-                listOf("park-$id", "base-$id", "sharing-$id", "subtask-folders-v1-$id").forEach { dao.remove(it) }
+                listOf("park-$id", "base-$id", "sharing-$id", "subtask-folders-v1-$id", "webdav:$id").forEach { dao.remove(it) }
             }
             listOf("account", "email", "session", "nickname", "offline_mode").forEach { dao.remove(it) }
         }

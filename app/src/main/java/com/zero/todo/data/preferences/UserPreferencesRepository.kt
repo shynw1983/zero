@@ -96,7 +96,6 @@ interface UserPreferencesRepository {
     fun setFolderPathDisplayMode(mode: FolderPathDisplayMode)
     fun setPriorityDisplayStyle(style: PriorityDisplayStyle)
     fun setNotificationPreferences(config: NotificationPreferences)
-    fun setWebDavConfig(config: WebDavConfig)
     fun setAiConfig(config: AiConfig)
     fun readActiveFocus(): String?
     fun writeActiveFocus(checkpoint: String?)
@@ -117,6 +116,13 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
 ) : UserPreferencesRepository {
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    init {
+        // Earlier versions stored one device-wide destination with no owner information.
+        if (prefs.contains(KEY_WEBDAV_URL)) prefs.edit()
+            .remove(KEY_WEBDAV_URL).remove(KEY_WEBDAV_USER).remove(KEY_WEBDAV_PASS)
+            .remove(KEY_WEBDAV_FILE).remove(KEY_WEBDAV_AUTO_HOURS).remove(KEY_WEBDAV_LAST_BACKUP_AT).apply()
+    }
 
     private val _preferences = MutableStateFlow(loadInitial())
     override val preferences: StateFlow<UserPreferences> = _preferences.asStateFlow()
@@ -219,21 +225,6 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
             .putInt(KEY_NOTIF_EVENING_MINUTES, normalized.eveningReviewMinutes)
             .apply()
         _preferences.update { it.copy(notifications = normalized) }
-    }
-
-    override fun setWebDavConfig(config: WebDavConfig) {
-        prefs.edit()
-            .putString(KEY_WEBDAV_URL, config.serverUrl)
-            .putString(KEY_WEBDAV_USER, config.username)
-            .putString(KEY_WEBDAV_PASS, config.password)
-            .putString(KEY_WEBDAV_FILE, config.remoteFileName)
-            .putInt(KEY_WEBDAV_AUTO_HOURS, config.autoBackupIntervalHours)
-            .apply {
-                if (config.lastAutoBackupAt != null) putLong(KEY_WEBDAV_LAST_BACKUP_AT, config.lastAutoBackupAt)
-                else remove(KEY_WEBDAV_LAST_BACKUP_AT)
-            }
-            .apply()
-        _preferences.update { it.copy(webDavConfig = config) }
     }
 
     override fun setAiConfig(config: AiConfig) {
@@ -354,16 +345,6 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
             eveningReviewEnabled = prefs.getBoolean(KEY_NOTIF_EVENING_ENABLED, false),
             eveningReviewMinutes = prefs.getInt(KEY_NOTIF_EVENING_MINUTES, 21 * 60).coerceIn(0, 23 * 60 + 59)
         )
-        val webDavConfig = WebDavConfig(
-            serverUrl = prefs.getString(KEY_WEBDAV_URL, "").orEmpty(),
-            username = prefs.getString(KEY_WEBDAV_USER, "").orEmpty(),
-            password = prefs.getString(KEY_WEBDAV_PASS, "").orEmpty(),
-            remoteFileName = prefs.getString(KEY_WEBDAV_FILE, WebDavConfig.DEFAULT_REMOTE_FILE)
-                .orEmpty()
-                .ifBlank { WebDavConfig.DEFAULT_REMOTE_FILE },
-            autoBackupIntervalHours = prefs.getInt(KEY_WEBDAV_AUTO_HOURS, 0),
-            lastAutoBackupAt = prefs.getLong(KEY_WEBDAV_LAST_BACKUP_AT, -1L).takeIf { it > 0L }
-        )
         val aiConfig = AiConfig(
             provider = AiProvider.fromStorage(prefs.getString(KEY_AI_PROVIDER, AiProvider.GEMINI.name)),
             geminiApiKey = prefs.getString(KEY_AI_GEMINI_KEY, "").orEmpty(),
@@ -399,7 +380,6 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
             folderPathDisplayMode = folderPathDisplayMode,
             priorityDisplayStyle = priorityDisplayStyle,
             notifications = notifications,
-            webDavConfig = webDavConfig,
             aiConfig = aiConfig,
             hideCompletedTasks = prefs.getBoolean(KEY_HIDE_COMPLETED_TASKS, true),
             onboardingCompleted = prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false),
@@ -658,10 +638,6 @@ class InMemoryUserPreferencesRepository(
 
     override fun setNotificationPreferences(config: NotificationPreferences) {
         _preferences.update { it.copy(notifications = config) }
-    }
-
-    override fun setWebDavConfig(config: WebDavConfig) {
-        _preferences.update { it.copy(webDavConfig = config) }
     }
 
     override fun setAiConfig(config: AiConfig) {

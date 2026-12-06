@@ -3,13 +3,13 @@
 > **给 AI 的强制指令**：
 > 1. **禁止全盘扫描项目**。先阅读本文件，仅根据下方列出的“当前涉及文件”按需读取代码。
 > 2. 忽略 `build/`、`app/build/`、`.gradle/`、`.kotlin/`、`.codex-attachments/` 等构建、缓存与附件目录。
-> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.33.0）。
+> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.33.1）。
 
 ---
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.33.0`（`versionCode = 107`，Room **12**，备份 **v10**）。
+* **当前发布版本**：`v2.33.1`（`versionCode = 108`，Room **12**，备份 **v10**）。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -31,7 +31,7 @@
   * `domain/model/TaskItem.kt`（`TaskItem`、`TagItem`、`TagPlace`、`PlaceTriggerMode`、`FocusMode`）、`domain/model/CalendarWeekStart.kt`、`domain/model/CalendarEvent.kt`
   * `data/local/ZeroDatabase.kt`（Room **`version = 12`**，`MIGRATION_1_2`..`MIGRATION_11_12`）
   * `data/local/DatabaseModule.kt`（Hilt 注册迁移）、`data/local/entity/`（含 `CalendarEventEntity`、`TaskFileEntity`、`TaskTemplateEntity`、`SyncedPreferenceEntity`、`TaskCommentEntity`）、`data/local/dao/WorkspaceExtraDao.kt`、`data/repository/`（`TaskRepository(Impl)`、`CalendarEventRepository(Impl)`、`EntityMappers.kt`）
-  * `data/backup/ZeroBackupManager.kt`（JSON 备份 `CURRENT_SCHEMA_VERSION = 10`，支持恢复 v1–v10）、`data/backup/WebDavAutoBackupWorker.kt`（WorkManager 每日/每周后台自动备份）
+  * `data/backup/ZeroBackupManager.kt`（JSON 备份 `CURRENT_SCHEMA_VERSION = 10`，支持恢复 v1–v10）、`data/backup/WebDavAutoBackupWorker.kt`、`data/backup/WebDavWorkspace.kt`（按账号或访客身份保存凭据、调度及校验后台备份）
   * `data/ai/`（AI 提供方调用）、`data/preferences/`（设置存储）
   * Serverless 端点（Vercel `api/`）：`api/calendar-feed.mjs`、`api/_lib/ics-feed.mjs`、`api/push-dispatch.mjs`、`api/_lib/web-push.mjs`（零依赖 Node VAPID + RFC 8291 加密）与 Supabase 迁移 `supabase/migrations/20261206000100_v233_all_features.sql`
 * **核心 UI / 页面**：
@@ -51,6 +51,7 @@
 * **测试**：`app/src/test/java/com/zero/todo/`（含 `LocalizationCompletenessTest`、`MainViewModelStateTest`、`core/geofence/PlaceGeofenceTest.kt`）
 
 ## 3. 已完成功能（默认不要改动）
+* [x] **v2.33.1 第一批复核修复 #01–#06**。Android 按工作区隔离 WebDAV；双端恢复个人备份保留共享分支评论与活动。服务端忽略旧客户端对共享评论的物理删除，重复接受邀请保留当前角色，私人日历订阅支持创建、读取及轮换。Web 推送按账号和浏览器订阅匹配，注册与发送均限制推送服务地址。回归见 `ZeroBackupManagerTest.kt`、`web/tests/workspace-delivery.test.mjs`、`supabase/tests/zero_workspace_backup_and_delivery.sql`。
 * [x] **v2.33.0 全量能力补齐（1–12 全部落地 Android + Web / iOS PWA + Supabase + Vercel API）**：
   * **1. 单任务多条提醒**：`TaskItem.extraReminders`（单任务最多 5 条提醒，Room 12 / 备份 v10），Android `ReminderScheduler` 多槽位闹钟、Web 详情 `+` 增删与 `shiftExtraReminders` 改期顺延。
   * **2. Web / iOS PWA 后台 Web Push**：`web/src/sw.js`（`push` / `notificationclick`）+ `web/src/push.mjs` + `api/_lib/web-push.mjs`（零依赖 ES256 VAPID + RFC 8291 `aes128gcm`）+ `api/push-dispatch.mjs` + Supabase `zero_register_push` / `zero_internal_due_pushes`。
@@ -167,6 +168,8 @@
 * [x] **v2.25.0 公开注册与站内邀请**：打开 Android、Web 或 iOS PWA 即可用邮箱验证码登录或注册。新用户选择唯一昵称，旧账号补填一次。任务详情支持以昵称或邮箱查找用户，显示名字后发送邀请；受邀人查看邀请人昵称并在 ZERO 内接受。
 
 ## 4. 当前进度与待解决问题
+
+**2026-12-07 · v2.33.1**。第一批六项已修复。生产库已应用并核对 `supabase/migrations/20261206203254_workspace_backup_and_delivery_guards.sql`，旧网页订阅会暂停投递。升级后需为当前 Android 工作区重新配置旧 WebDAV，并在对应网页账号重新启用旧推送订阅。Room 12 与备份 v10 兼容。Android 285 项通过、1 项本地 Supabase 联测跳过；Web 56 项通过，Chromium 与 WebKit 流程及主题均通过。隔离 PostgreSQL 验证有效订阅 200、重置后旧链接 404、新链接 200。两份 APK 已核对版本、ABI、签名与 SHA-256。额外回放历史 SQL 脚本时，`zero_invitations`、`zero_manage_sharing`、`zero_p0_lifecycle` 与 `zero_realtime_and_lww` 在修复前后均有相同失败（邀请/成员列表断言、测试角色表权限）。已确认待处理项为 #07–#08（Android 图片添加与大附件读取）及 #09–#14（推送调度、ICS 时间、模板、筛选、只读批量操作及循环实例）。
 
 **2026-12-07 交接**。本轮 **ZERO `v2.33.0`**（`versionCode = 107`，Room **12**，备份 **v10**）1–12 全部能力、GitHub CI 修复（[`47620919902`](https://github.com/shynw1983/zero/actions/runs/47620919902) / [`47634353479`](https://github.com/shynw1983/zero/actions/runs/47634353479) 全绿）、Supabase 远程迁移（`20261206000100_v233_all_features.sql`）、Vercel 全量 6 项环境变量与 5 分钟 `push-dispatch.yml` 定时任务（[`47634411703`](https://github.com/shynw1983/zero/actions/runs/47634411703)）均已在线生效并验收通过，工作区无未提交源码改动。另已沉淀 **4 套「新功能介绍卡片浮窗」交互原型**（`zero-feature-cards-preview.html`，位于会话 `98b7490e-5503-4e4e-9b9d-0054d40409a2` artifact 目录，尚未改生产代码，待用户后续唤起选定方案后再实装）。
 
@@ -358,6 +361,8 @@
   * 发布门户：**不要**在 `/Users/wushengyin/Desktop/VC/release-portal`（iCloud 桌面）里执行 git push/fetch，必须 clone 到 `/tmp/app-hub-push` 修改 `data/apps.json` 后推送并删除临时目录。
 
 ## 6. 下一步计划（新对话直接从这里开始）
+
+先修第二批 #07–#08 并验证含历史大附件的读取、备份和同步，再处理第三批 #09–#14。复核明细见本地 `outputs/antigravity-review-v2.33.0-reply.txt`。
 
 * **已备原型 · 新功能介绍浮窗（待用户唤起时再实装）**：已完成基于 ZERO 真实界面（深/浅主题、4 强调色、手机/折叠屏双栏、v2.33.0 虚构示例任务）的 4 套新功能介绍卡片浮窗交互原型（`zero-feature-cards-preview.html`，位于会话 `98b7490e-5503-4e4e-9b9d-0054d40409a2` artifact 目录）：**A 居中精密卡片 / B 底部抽屉+真实界面聚光灯 / C 场景锚点气泡 / D 整理风可滑卡栈**。当前仅做原型验证、未改动生产代码；后续用户提及“新功能介绍浮窗 / 卡片原型”并选定方案后，再按双端同步实装到 Android（Compose）与 Web（PWA）。
 

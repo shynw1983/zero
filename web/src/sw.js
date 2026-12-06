@@ -20,17 +20,21 @@ self.addEventListener('fetch',event=>{
   event.respondWith(caches.open(NAME).then(async cache=>(await cache.match(key)) || fetch(event.request)));
 });
 self.addEventListener('push',event=>{
-  let data={};
-  try{data=event.data?event.data.json():{};}catch{data={body:event.data?.text?.()??''};}
-  const title=data.title||'ZERO';
-  const options={
-    body:data.body||'',
-    icon:'/art/icon-192.png',
-    badge:'/art/icon-192.png',
-    tag:data.tag||'zero-reminder',
-    data:{url:data.url||'/'}
+  const display = async () => {
+    const cache = await caches.open('zero-push-binding-v1');
+    const binding = await (await cache.match('/_push-owner'))?.json();
+    if (!binding?.owner) return;
+    const data = event.data?.json();
+    const owner = /^(?:task|event):([^:]+):/.exec(data?.tag || '')?.[1];
+    if (owner !== binding.owner) return;
+    const sub = await self.registration.pushManager.getSubscription();
+    if (!sub || sub.endpoint !== binding.endpoint) return;
+    await self.registration.showNotification(data.title || 'ZERO', {
+      body:data.body || '', icon:'/art/icon-192.png', badge:'/art/icon-192.png',
+      tag:data.tag, data:{url:data.url || '/'}
+    });
   };
-  event.waitUntil(self.registration.showNotification(title,options));
+  event.waitUntil(self.navigator.locks ? self.navigator.locks.request('zero-push-binding-v1',display) : display());
 });
 self.addEventListener('notificationclick',event=>{
   event.notification.close();

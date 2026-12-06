@@ -18,7 +18,7 @@ Open **⋯ → Manage sharing** to see the owner, members, pending invitations a
 
 ## v2.33.0 Server Endpoints (Web Push & Private .ics Feed)
 
-1. Run `supabase/migrations/20261206000100_v233_all_features.sql` on Supabase SQL Editor after previous migrations. This adds `role` support to sharing, `assigneeId`/`assigneeName`/`extraReminders`/`taskComments`/`taskFiles`/`taskTemplates`/`syncedPreferences` sync support, `zero_register_push` / `zero_unregister_push`, `zero_calendar_feed`, and `service_role` RPCs (`zero_internal_calendar_feed`, `zero_internal_due_pushes`, `zero_internal_mark_pushes`, `zero_internal_prune_pushes`).
+1. Apply the migrations in order through `supabase/migrations/20261206203254_workspace_backup_and_delivery_guards.sql`. The v2.33.0 migration is `20261206000100_v233_all_features.sql`. This adds `role` support to sharing, `assigneeId`/`assigneeName`/`extraReminders`/`taskComments`/`taskFiles`/`taskTemplates`/`syncedPreferences` sync support, `zero_register_push` / `zero_unregister_push`, `zero_calendar_feed`, and `service_role` RPCs (`zero_internal_calendar_feed`, `zero_internal_due_pushes`, `zero_internal_mark_pushes`, `zero_internal_prune_pushes`).
 2. Configure the following Environment Variables in the Vercel project (`zero2do`):
    - `SUPABASE_URL` & `SUPABASE_SERVICE_ROLE_KEY` (used only inside serverless `/api/*.mjs` functions)
    - `VAPID_PUBLIC_KEY` (passed cleanly to `web/build.py` for PWA subscription), `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` (e.g., `mailto:support@zero2do.app`)
@@ -27,5 +27,7 @@ Open **⋯ → Manage sharing** to see the owner, members, pending invitations a
 4. Users can copy or rotate their private `.ics` subscription URL (`https://zero2do.vercel.app/api/calendar-feed?token=<64-hex>`) in **Settings → Account & sync** on both Android and Web/iOS.
 
 ## Verification
+
+The v2.33.1 browser calls `zero_register_bound_push` when the user enables push. The dispatcher selects only those account-bound subscriptions. Older registrations must be renewed in the upgraded app.
 
 Run the SQL regressions in `supabase/tests/` on a disposable migrated database. Each script rolls back its fixtures. For real OTP and sync integration, use a local Supabase API on port 54321 with Mailpit on port 54324 and set `ZERO_LOCAL_TEST_PUBLISHABLE_KEY`. Configure a one-second resend interval, both OTP templates, and sufficient local email quota. Run `node supabase/tests/local-pilot.mjs` for two new registrations and second-device sync. Android’s `LocalSupabaseAccountTest` exercises existing confirmed local fixtures `native-a@zero.example.test` and `native-b@zero.example.test`.

@@ -1,3 +1,4 @@
+import {unsubscribeWebPush} from './push.mjs';
 import {cloudConfig} from './cloud-config.mjs';
 export const configured=Boolean(cloudConfig.url && cloudConfig.key);
 const storageKey='zero-pilot-session';
@@ -52,6 +53,7 @@ export const sendCode=(email,register=false)=>post('/auth/v1/otp',{email,create_
 export async function verifyCode(email,token) {
   const result=await post('/auth/v1/verify',{email,token,type:'email'});
   const profile=await post('/rest/v1/rpc/zero_profile',{},result.access_token);
+  if (session()?.id !== result.user.id) await unsubscribeWebPush().catch(()=>{});
   return remember(result,profile.nickname);
 }
 let refresh;
@@ -72,8 +74,9 @@ export async function rpc(name,body) {
 export async function accessToken() {
   return (await validSession()).token;
 }
-export function logout() {
+export async function logout() {
   const s=session();
+  await unsubscribeWebPush(s ? (name,args)=>post('/rest/v1/rpc/zero_'+name,args,s.token) : null).catch(()=>{});
   setOfflineMode(false);
   clearSession();
   if(s)post('/auth/v1/logout?scope=local',{},s.token,true).catch(()=>{});
@@ -98,6 +101,7 @@ export async function updateNickname(chosen) {
 export const leaveTaskAccess=(taskId)=>rpc('leave_task_access',{task_id:taskId});
 export async function deleteAccount() {
   await rpc('delete_account',{});
+  await unsubscribeWebPush().catch(()=>{});
   setOfflineMode(false);
   clearSession();
 }

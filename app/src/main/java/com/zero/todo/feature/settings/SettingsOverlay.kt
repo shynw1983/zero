@@ -989,9 +989,9 @@ fun SettingsOverlay(
                         }
                     }
                     SettingsSectionCard(title = stringResource(R.string.settings_section_webdav)) {
-                        var urlDraft by remember(webDavConfig.serverUrl) { mutableStateOf(webDavConfig.serverUrl) }
-                        var userDraft by remember(webDavConfig.username) { mutableStateOf(webDavConfig.username) }
-                        var passDraft by remember(webDavConfig.password) { mutableStateOf(webDavConfig.password) }
+                        var urlDraft by remember(webDavConfig.ownerScope, webDavConfig.serverUrl) { mutableStateOf(webDavConfig.serverUrl) }
+                        var userDraft by remember(webDavConfig.ownerScope, webDavConfig.username) { mutableStateOf(webDavConfig.username) }
+                        var passDraft by remember(webDavConfig.ownerScope, webDavConfig.password) { mutableStateOf(webDavConfig.password) }
                         val draft = webDavConfig.copy(serverUrl = urlDraft, username = userDraft, password = passDraft)
                         val isBusy = webDavStatus == WebDavUiStatus.Working
 

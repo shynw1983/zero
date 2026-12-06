@@ -3,6 +3,8 @@ package com.zero.todo.data.backup
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.zero.todo.data.cloud.CloudState
+import com.zero.todo.data.local.entity.TaskCommentEntity
 import com.zero.todo.data.local.ZeroDatabase
 import com.zero.todo.data.local.dao.FolderDao
 import com.zero.todo.data.repository.FocusRepositoryImpl
@@ -60,6 +62,65 @@ class ZeroBackupManagerTest {
             focusSessionDao = database.focusSessionDao(),
             context = context
         )
+    }
+
+    @Test
+    fun webDavDestinationAndSnapshotsFollowTheActiveWorkspace() = runBlocking {
+        val store = WebDavWorkspace(database, seal = { it }, open = { it })
+        val dao = database.cloudState()
+        suspend fun signIn(id: String) {
+            dao.put(CloudState("account", id))
+            dao.put(CloudState("session", "session"))
+            dao.put(CloudState("nickname", id))
+        }
+        signIn("alice")
+        val config = store.configs.first().copy(serverUrl = "https://dav.example.test", username = "a", autoBackupIntervalHours = 24)
+        store.save(config)
+        assertEquals(config, store.activeConfig("alice"))
+        dao.remove("account")
+        dao.remove("session")
+        dao.remove("nickname")
+        assertEquals(null, backupManager.webDavExport("alice", automatic = true))
+        dao.put(CloudState("offline_mode", "1"))
+        assertEquals(WebDavConfig(ownerScope = "guest"), store.configs.first())
+        signIn("bob")
+        assertEquals(WebDavConfig(ownerScope = "bob"), store.configs.first())
+        assertEquals(null, backupManager.webDavExport("alice", automatic = true))
+        val previousWorkspace = backupManager.exportJson()
+        val bobTask = taskRepository.createTask("Bob private task")
+        val staleRestore = runCatching { backupManager.importJson(previousWorkspace, expectedWebDavScope = "alice") }
+        assertTrue(staleRestore.exceptionOrNull() is IllegalStateException)
+        assertTrue(database.taskDao().getAllTasksSnapshot().any { it.id == bobTask.id })
+        store.save(config.copy(username = "stale draft"))
+        store.recordSuccess(config)
+        signIn("alice")
+        assertEquals(config, store.activeConfig("alice"))
+    }
+
+    @Test
+    fun oldBackupKeepsTeamCommentsAndActivityWithTheSharedTask() = runBlocking {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val task = taskRepository.createTask("Shared")
+        val baseline = java.io.File(ctx.noBackupFilesDir, "cloud-base-restore-test-a.json")
+        val dao = database.cloudState()
+        dao.put(CloudState("account", "restore-test"))
+        dao.put(CloudState("base-restore-test", "a"))
+        baseline.writeText(JSONObject().put("rows", JSONArray().put(JSONObject()
+            .put("kind", "tasks").put("project", "project").put("id", task.id))).toString())
+        try {
+            val oldBackup = JSONObject(backupManager.exportJson()).apply {
+                remove("taskComments")
+                put("schemaVersion", 9)
+            }
+            val comments = listOf("COMMENT", "ACTIVITY").map { kind ->
+                TaskCommentEntity(taskId = task.id, authorName = "Member", body = kind, kind = kind)
+            }
+            database.taskCommentDao().upsertComments(comments)
+            backupManager.importJson(oldBackup.toString(), keepSharedTasks = true)
+            assertEquals(comments.toSet(), database.taskCommentDao().getAllCommentsSnapshot().toSet())
+        } finally {
+            baseline.delete()
+        }
     }
 
     @After

@@ -21,7 +21,7 @@ import {defaultQuickPlan,editQuickToken,fitQuickPlans,parseQuickCaptureTokens} f
 import {buildTemplateFromSubtree,instantiateTemplate} from './templates.mjs';
 import {reminderStamp,sidebar,vault,detail,detailDateValue,listTasks,isTaskList,weeklyView} from './views.mjs';
 import {captureDialog,groupDialog,placeDialog,filterDialog,triageDialog,focusDialog,backupPreview,batchDialog,aiDialog,draftsDialog,onboardingDialog,eventDialog,saveTemplateDialog,templatesDialog,form,submit} from './dialogs.mjs';
-import {pushSupported,getPushSubscription,subscribeWebPush,unsubscribeWebPush} from './push.mjs';
+import {pushSupported,restoreWebPush,subscribeWebPush,unsubscribeWebPush} from './push.mjs';
 import {webdavTest,webdavPush,webdavPull,aiExtract,aiBreakdown,aiTest,locate,searchWebPlaces} from './integrations.mjs';
 const root=document.querySelector('#root'), modal=document.querySelector('#modal'), toast=document.querySelector('#toast');
 const u={page:'now',scope:null,selected:null,search:'',skipped:[],temporary:null,day:dateKey(),sort:'manual',filters:{},batch:false,chosen:new Set(),drawer:false};
@@ -1211,7 +1211,7 @@ async function action(key,id,el) {
       if(!account.session()){message(tr('cloud_login'));break;}
       el.disabled=true;
       try {
-        await subscribeWebPush(cloudConfig.vapidPublicKey||'',(name,args)=>account.rpc(name,args));
+        await subscribeWebPush(cloudConfig.vapidPublicKey||'',account.rpc,account.session().id,()=>account.session()?.id);
         pushEnabled=true;
         await change(s=>{s.prefs.alerts=true;});
         showSettings('account');
@@ -2039,7 +2039,7 @@ try {
   if(account.session()){
     realtimeWatcher.start();
     if(cloudConfig.vapidPublicKey){
-      getPushSubscription().then(sub=>{pushEnabled=Boolean(sub);if(sub){const j=sub.toJSON();account.rpc('register_push',{sub_endpoint:j.endpoint||sub.endpoint,sub_p256dh:j.keys?.p256dh||'',sub_auth:j.keys?.auth||'',sub_user_agent:navigator.userAgent||''}).catch(()=>{});}}).catch(()=>{});
+      restoreWebPush(account.session().id).then(enabled=>{pushEnabled=enabled;if(modalKey==='settings' && modalId==='account')showSettings('account');}).catch(()=>{});
     }
   }
   autoSync();

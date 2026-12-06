@@ -70,5 +70,8 @@ export function protectSharedRestore(incoming,current,baseline) {
   }
   const restored=structuredClone(incoming);
   restored.tasks=restored.tasks.filter(t=>!shared.has(t.id)).concat(current.tasks.filter(t=>shared.has(t.id)));
+  const currentComments=(current.taskComments??[]).filter(c=>shared.has(c.taskId));
+  const protectedIds=new Set(currentComments.map(c=>c.id));
+  restored.taskComments=(restored.taskComments??[]).filter(c=>!shared.has(c.taskId) && !protectedIds.has(c.id)).concat(currentComments);
   return restored;
 }

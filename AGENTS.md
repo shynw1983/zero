@@ -6,8 +6,8 @@
 3. **"交接" keyword**: When the user says “交接” (or “handoff”), immediately update `CONTEXT.md` following its existing template to reflect all work in the current conversation (including uncommitted in-progress work and blockers), commit and push it, then confirm briefly.
 4. Keep `AGENTS.md` and `CONTEXT.md` consistent (version numbers, DB version, key file paths).
 
-## 1. Current Product Baseline (ZERO v2.33.0 — Source of Truth)
-> **IMPORTANT**: `docs/PRD.md` reflects the initial v1.0 draft and is **outdated** on visual accents and layout. Always treat the current `v2.33.0` codebase, the rules below, and the root `CONTEXT.md` handoff guide as the authoritative source of truth.
+## 1. Current Product Baseline (ZERO v2.33.1 — Source of Truth)
+> **IMPORTANT**: `docs/PRD.md` reflects the initial v1.0 draft and is **outdated** on visual accents and layout. Always treat the current `v2.33.1` codebase, the rules below, and the root `CONTEXT.md` handoff guide as the authoritative source of truth.
 
 - **Aesthetic & Palette (NO Sci-Fi Neon)**:
   - Keep the Matte Obsidian Dark (`#09090B`) / Cool Paper Light (`#F7F7F9`) bases, `0.5.dp` hairline borders, and tabular monospace numbers (`tnum`).
@@ -61,6 +61,7 @@ Whenever adding or modifying ANY feature, screen, dialog, snackbar/capsule, widg
 ## Account access and sharing (v2.29.0)
 
 - Android and Web open a dedicated email-code sign-in and registration screen, or let the user explicitly choose local-only offline mode from the entry screen (switching back to sign-in anytime in Settings). Web keeps verified sessions across closed tabs via `localStorage`. Registration requires a verified email and a unique nickname. Existing accounts without a nickname complete their profile once, and signed-in users can update their nickname in Settings → Account & sync (`zero_update_nickname`) or permanently delete their account (`zero_delete_account`).
+- Bind Android WebDAV credentials, jobs and restore confirmations to the active workspace. Keep shared comments and activity when restoring a personal backup. Bind Web Push delivery to the active browser subscription and its account.
 - Keep guest data and per-account edits separate. The signed-in owner can copy existing device data in Settings → Account & sync. Sign-out locks the workspace, widgets and notification actions.
 - During an upgrade, compare pending edits against the stored sync baseline. Older account and guest workspaces can predate the calendar events collection.
 - Share from the selected task’s detail actions. Exact nickname or email lookup (`zero_find_recipient`, rate-limited to 20 queries per 10-minute window) reveals a nickname. Send by the confirmed account ID. The recipient accepts the invitation inside ZERO. Each grant covers the selected branch and future descendants and preserves the owner’s original hierarchy.
@@ -78,7 +79,7 @@ Whenever adding or modifying ANY feature, screen, dialog, snackbar/capsule, widg
 - **In-Place Upgrade Signing**:
   - `app/build.gradle.kts` signs `release` builds with `signingConfigs.getByName("debug")` (using local `~/.android/debug.keystore`). **Do NOT change `signingConfig`** so installed APKs on the user's Android devices always upgrade in-place without losing data.
 - **Room Database & Backup Compatibility**:
-  - v2.33.0 uses Room **`version = 12`** with `MIGRATION_1_2` … `MIGRATION_11_12` (schema `app/schemas/com.zero.todo.data.local.ZeroDatabase/12.json`) and `ZeroBackupManager.CURRENT_SCHEMA_VERSION = 10` supporting restoring v1–v10 backups.
+  - v2.33.1 uses Room **`version = 12`** with `MIGRATION_1_2` … `MIGRATION_11_12` (schema `app/schemas/com.zero.todo.data.local.ZeroDatabase/12.json`) and `ZeroBackupManager.CURRENT_SCHEMA_VERSION = 10` supporting restoring v1–v10 backups.
   - Any schema change MUST increment `version`, add a lossless `Migration` registered in `DatabaseModule.kt`, export the new schema JSON, and update `ZeroBackupManager.kt` backward-compatibly (supporting JSON backups from v1 onward). **NEVER enable `fallbackToDestructiveMigration()`.**
 - **Robolectric + Room Async Tests**:
   - Do NOT combine `runTest` virtual time with `withTimeout` when awaiting Room Flows (Room executes on real background threads and causes instant false timeouts). Follow `MainViewModelStateTest.kt`: use `runBlocking` + `Dispatchers.setMain(Dispatchers.Default)` + real-time `withTimeout`.

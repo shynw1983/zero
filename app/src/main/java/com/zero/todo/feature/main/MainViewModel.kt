@@ -293,7 +293,7 @@ class MainViewModel @Inject constructor(
     private val backupStatusFlow = MutableStateFlow<BackupUiStatus?>(null)
     private val _expiredReminders = MutableStateFlow<List<ExpiredReminder>>(emptyList())
     val expiredReminders = _expiredReminders.asStateFlow()
-    private var pendingBackupRestore: Pair<String, Boolean>? = null
+    private var pendingBackupRestore: Pair<String, String?>? = null
     private val webDavStatusFlow = MutableStateFlow<WebDavUiStatus?>(null)
     private val quickInputFocusRequestTickFlow = MutableStateFlow(0L)
     private val triageSessionFlow = MutableStateFlow<TriageSession?>(null)
@@ -640,7 +640,9 @@ class MainViewModel @Inject constructor(
         quickInputTextFlow,
         continuousEntryFlow,
         undoBannerFlow,
-        userPreferencesRepository.preferences,
+        combine(userPreferencesRepository.preferences, backupManager.webDav.configs) { prefs, config ->
+            prefs.copy(webDavConfig = config)
+        },
         mediumTreeExpandedFlow,
         settingsOpenFlow,
         backupStatusFlow,
@@ -1594,11 +1596,11 @@ class MainViewModel @Inject constructor(
         geofenceController.permissionState()
 
     fun updateWebDavConfig(config: WebDavConfig) {
-        userPreferencesRepository.setWebDavConfig(config)
+        viewModelScope.launch { backupManager.webDav.save(config) }
         webDavStatusFlow.value = null
     }
 
-    fun testWebDavConnection(config: WebDavConfig = userPreferencesRepository.preferences.value.webDavConfig) {
+    fun testWebDavConnection(config: WebDavConfig) {
         webDavStatusFlow.value = WebDavUiStatus.Working
         viewModelScope.launch {
             webDavSyncManager.testConnection(config)
@@ -1608,15 +1610,15 @@ class MainViewModel @Inject constructor(
     }
 
     fun pushWebDavBackup() {
-        val config = userPreferencesRepository.preferences.value.webDavConfig
+        val config = uiState.value.webDavConfig
+        val scope = config.ownerScope ?: return
         webDavStatusFlow.value = WebDavUiStatus.Working
         viewModelScope.launch {
             runCatching {
-                val payload = backupManager.exportJson()
-                webDavSyncManager.pushBackup(config, payload).getOrThrow()
+                val (destination, payload) = backupManager.webDavExport(scope, automatic = false) ?: return@launch
+                webDavSyncManager.pushBackup(destination, payload).getOrThrow()
+                backupManager.webDav.recordSuccess(destination)
             }.onSuccess {
-                val latest = userPreferencesRepository.preferences.value.webDavConfig
-                userPreferencesRepository.setWebDavConfig(latest.copy(lastAutoBackupAt = System.currentTimeMillis()))
                 webDavStatusFlow.value = WebDavUiStatus.PushSuccess
             }.onFailure { err ->
                 webDavStatusFlow.value = WebDavUiStatus.Error(err.message ?: "Push failed")
@@ -1625,12 +1627,14 @@ class MainViewModel @Inject constructor(
     }
 
     fun pullWebDavBackup() {
-        val config = userPreferencesRepository.preferences.value.webDavConfig
+        val config = uiState.value.webDavConfig
+        val scope = config.ownerScope ?: return
         webDavStatusFlow.value = WebDavUiStatus.Working
         viewModelScope.launch {
             try {
                 val payload = webDavSyncManager.pullBackup(config).getOrThrow()
-                prepareBackupRestore(payload, fromWebDav = true)
+                if (!backupManager.webDav.isActive(scope)) return@launch
+                prepareBackupRestore(payload, webDavScope = scope)
                 webDavStatusFlow.value = null
             } catch (error: CancellationException) {
                 throw error
@@ -1702,13 +1706,13 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    private suspend fun prepareBackupRestore(payload: String, fromWebDav: Boolean = false) {
+    private suspend fun prepareBackupRestore(payload: String, webDavScope: String? = null) {
         if (backupStatusFlow.value == BackupUiStatus.Restoring) return
         val preview = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             backupManager.previewRestore(payload)
         }
         if (backupStatusFlow.value == BackupUiStatus.Restoring) return
-        pendingBackupRestore = payload to fromWebDav
+        pendingBackupRestore = payload to webDavScope
         backupStatusFlow.value = BackupUiStatus.Preview(preview)
     }
 
@@ -1720,13 +1724,13 @@ class MainViewModel @Inject constructor(
     fun confirmBackupRestore(confirmedPreview: BackupRestorePreview) {
         val visiblePreview = backupStatusFlow.value as? BackupUiStatus.Preview
         if (visiblePreview?.details !== confirmedPreview) return
-        val (payload, fromWebDav) = pendingBackupRestore ?: return
+        val (payload, webDavScope) = pendingBackupRestore ?: return
         pendingBackupRestore = null
         backupStatusFlow.value = BackupUiStatus.Restoring
         viewModelScope.launch {
             try {
                 val summary = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    backupManager.importJson(payload, saveRestorePoint = true, keepSharedTasks = true)
+                    backupManager.importJson(payload, saveRestorePoint = true, keepSharedTasks = true, expectedWebDavScope = webDavScope)
                 }
                 selectTask(null)
                 selectDestination(NavigationDestination.Inbox)
@@ -1734,7 +1738,7 @@ class MainViewModel @Inject constructor(
                 geofenceController.syncAllGeofences()
                 widgetRefresher.refreshTasks()
                 backupStatusFlow.value = BackupUiStatus.ImportSuccess(summary)
-                if (fromWebDav) webDavStatusFlow.value = WebDavUiStatus.PullSuccess(summary)
+                if (webDavScope != null) webDavStatusFlow.value = WebDavUiStatus.PullSuccess(summary)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
