@@ -64,10 +64,10 @@ internal fun InstallmentDialog(
     val prefs = remember(task, account) { InstallmentPreferences(context, account, task) }
     val saved = remember(prefs) { prefs.read() }
     val initial = remember(saved, title) { title.suggest(saved) }
-    var year by rememberSaveable { mutableIntStateOf(initial.year) }
-    var period by rememberSaveable { mutableIntStateOf(initial.period) }
-    var count by rememberSaveable { mutableStateOf(initial.total.takeIf { it > 0 }?.toString().orEmpty()) }
-    var editFields by rememberSaveable { mutableStateOf(initial.period < 0) }
+    var year by rememberSaveable(task.id) { mutableIntStateOf(initial.year) }
+    var period by rememberSaveable(task.id) { mutableIntStateOf(initial.period) }
+    var count by rememberSaveable(task.id) { mutableStateOf(initial.total.takeIf { it > 0 }?.toString().orEmpty()) }
+    var editFields by rememberSaveable(task.id) { mutableStateOf(initial.period < 0) }
     val explicit = title.explicitTotal(period)
     val rule = InstallmentRule(year, period, explicit ?: count.toIntOrNull() ?: 0)
     val preview = title.preview(rule)

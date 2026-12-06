@@ -1995,6 +1995,14 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    fun updateTaskPendingReminderRule(task: TaskItem, rule: String?) {
+        viewModelScope.launch {
+            taskRepository.updateTask(task.id) {
+                it.copy(installmentReminderRule = rule, reminderDisabled = rule == null)
+            }
+        }
+    }
+
     fun updateTaskRecurrenceRule(task: TaskItem, rrule: String?) {
         viewModelScope.launch {
             taskRepository.updateTask(task.id) {
@@ -2116,6 +2124,7 @@ class MainViewModel @Inject constructor(
     fun nextInstallment(task: TaskItem, rule: InstallmentRule) {
         viewModelScope.launch {
             taskRepository.nextInstallment(task, rule, userPreferencesRepository.preferences.value.notifications.defaultAllDayReminderMinutes)?.let {
+                geofenceController.syncAllGeofences()
                 selectTask(it.id)
                 widgetRefresher.refreshTasks()
             }

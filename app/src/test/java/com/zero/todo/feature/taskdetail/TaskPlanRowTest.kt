@@ -83,6 +83,39 @@ class TaskPlanRowTest {
     }
 
     @Test
+    fun `undated task with pending installment reminder allows turning off or changing preset`() {
+        val zone = java.time.ZoneId.of("Asia/Tokyo")
+        val task = TaskItem(id = "tax-next", title = "FY27 Q1", installmentReminderRule = "preset:10080:510")
+        var pickedReminder: Long? = 123L
+        var updatedRule: String? = null
+        withRow(280, 1.2f, false, content = {
+            TaskDeadlineReminder(
+                task = task,
+                defaultAllDayReminderMinutes = 540,
+                zoneId = zone,
+                onSetPendingReminderRule = { updatedRule = it }
+            ) { pickedReminder = it }
+        }) { activity, owner ->
+            val buttons = owner.getAllSemanticsNodes(mergingEnabled = true)
+                .filter { it.config.getOrNull(SemanticsActions.OnClick) != null }
+            buttons.forEach {
+                val bounds = it.boundsInRoot
+                assertTrue("Pending reminder bounds: $bounds", bounds.height >= 44 && bounds.width >= 44)
+            }
+            val offChip = buttons.single {
+                it.config.getOrNull(SemanticsProperties.Text)?.any { t -> t.text == activity.getString(R.string.reminder_off) } == true
+            }
+            offChip.config[SemanticsActions.OnClick].action!!.invoke()
+            assertEquals(null, pickedReminder)
+            val twoWeeksChip = buttons.single {
+                it.config.getOrNull(SemanticsProperties.Text)?.any { t -> t.text == activity.getString(R.string.reminder_14d_before) } == true
+            }
+            twoWeeksChip.config[SemanticsActions.OnClick].action!!.invoke()
+            assertEquals("preset:20160:540", updatedRule)
+        }
+    }
+
+    @Test
     fun `installment menu remembers the annual count within the same account and series`() {
         val task = TaskItem(id = "term", parentTaskId = "tax", title = "令和8年度第４期")
         val title = InstallmentTitle(task.title)

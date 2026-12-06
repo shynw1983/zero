@@ -192,6 +192,7 @@ fun TaskDetailPane(
     onUpdateFirstStep: (task: TaskItem, firstStep: String?) -> Unit,
     onUpdateDueDate: (task: TaskItem, dueDateMillis: Long?, isAllDay: Boolean) -> Unit,
     onUpdateReminder: (task: TaskItem, reminderAtMillis: Long?) -> Unit,
+    onUpdatePendingReminderRule: (task: TaskItem, rule: String?) -> Unit = { _, _ -> },
     onUpdateRecurrenceRule: (task: TaskItem, rrule: String?) -> Unit,
     onAddSubtask: (parentTaskId: String, title: String) -> Unit,
     onPromoteSubtask: (subtaskId: String) -> Unit,
@@ -953,7 +954,12 @@ fun TaskDetailPane(
                     }
 
                 }
-                TaskDeadlineReminder(task, defaultAllDayReminderMinutes, zoneId) { applyReminderWithPermission(task, it) }
+                TaskDeadlineReminder(
+                    task = task,
+                    defaultAllDayReminderMinutes = defaultAllDayReminderMinutes,
+                    zoneId = zoneId,
+                    onSetPendingReminderRule = { onUpdatePendingReminderRule(task, it) }
+                ) { applyReminderWithPermission(task, it) }
             }
 
             TaskDetailSection(stringResource(R.string.detail_markdown_notes), trailing = {
@@ -1182,7 +1188,12 @@ fun TaskDetailPane(
             }
 
             if (!editingDeadline) {
-                TaskDeadlineReminder(task, defaultAllDayReminderMinutes, zoneId) { applyReminderWithPermission(task, it) }
+                TaskDeadlineReminder(
+                    task = task,
+                    defaultAllDayReminderMinutes = defaultAllDayReminderMinutes,
+                    zoneId = zoneId,
+                    onSetPendingReminderRule = { onUpdatePendingReminderRule(task, it) }
+                ) { applyReminderWithPermission(task, it) }
             }
 
             // Recurrence Rule (RRULE) Section
@@ -1779,6 +1790,7 @@ internal fun TaskDeadlineReminder(
     task: TaskItem,
     defaultAllDayReminderMinutes: Int,
     zoneId: ZoneId,
+    onSetPendingReminderRule: ((String?) -> Unit)? = null,
     onSetReminder: (Long?) -> Unit
 ) {
     val colors = ZeroTheme.colors
@@ -1786,8 +1798,33 @@ internal fun TaskDeadlineReminder(
     val haptics = rememberZeroHaptics()
     val context = LocalContext.current
     if (task.dueDate == null && task.installmentReminderRule != null && !task.reminderDisabled) {
+        val touchTarget = Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp)
         TaskDetailSection(stringResource(R.string.detail_reminder)) {
             Text(stringResource(R.string.installment_reminder_pending), style = MaterialTheme.typography.bodyMedium)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                QuickChip(
+                    label = stringResource(R.string.reminder_off),
+                    selected = false,
+                    modifier = touchTarget
+                ) {
+                    haptics.reorderTick()
+                    onSetReminder(null)
+                }
+                if (onSetPendingReminderRule != null) {
+                    val clock = defaultAllDayReminderMinutes.coerceIn(0, 1439)
+                    deadlineReminderPresets.forEach { (label, minutes) ->
+                        val active = task.installmentReminderRule.startsWith("preset:$minutes:")
+                        QuickChip(stringResource(label), selected = active, modifier = touchTarget) {
+                            haptics.reorderTick()
+                            onSetPendingReminderRule("preset:$minutes:$clock")
+                        }
+                    }
+                }
+            }
         }
     }
     if (task.dueDate != null) {

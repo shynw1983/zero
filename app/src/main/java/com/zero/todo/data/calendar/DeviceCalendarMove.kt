@@ -20,7 +20,13 @@ private val eventFields = arrayOf(
     Events.TITLE, Events.DESCRIPTION, Events.EVENT_LOCATION, Events.DTSTART, Events.DTEND,
     Events.EVENT_TIMEZONE, Events.EVENT_END_TIMEZONE, Events.ALL_DAY, Events.DURATION, Events.RRULE,
     Events.RDATE, Events.EXRULE, Events.EXDATE, Events.ACCESS_LEVEL, Events.AVAILABILITY,
-    Events.STATUS, Events.CUSTOM_APP_PACKAGE, Events.CUSTOM_APP_URI, Events.EVENT_COLOR,
+    Events.STATUS, Events.CUSTOM_APP_PACKAGE, Events.CUSTOM_APP_URI,
+    Events.GUESTS_CAN_INVITE_OTHERS, Events.GUESTS_CAN_MODIFY, Events.GUESTS_CAN_SEE_GUESTS
+)
+
+private val longFields = arrayOf(Events.DTSTART, Events.DTEND)
+private val intFields = arrayOf(
+    Events.ALL_DAY, Events.ACCESS_LEVEL, Events.AVAILABILITY, Events.STATUS,
     Events.GUESTS_CAN_INVITE_OTHERS, Events.GUESTS_CAN_MODIFY, Events.GUESTS_CAN_SEE_GUESTS
 )
 
@@ -48,9 +54,10 @@ internal fun ContentResolver.moveDeviceEvent(
         Events.ORIGINAL_ID, Events.ORIGINAL_SYNC_ID, Events._SYNC_ID, Events.HAS_EXTENDED_PROPERTIES
     ), null, null).single()
     check(snapshot.getAsLong(Events.CALENDAR_ID) == source.id && snapshot.getAsInteger(Events.DELETED) == 0)
+    val selfAccounts = listOf(source.accountName, source.ownerAccount).filter { it.isNotBlank() }
     val organizer = snapshot.getAsString(Events.ORGANIZER)
     val ownsEvent = snapshot.getAsInteger(Events.IS_ORGANIZER)?.let { it == 1 }
-        ?: (organizer.isNullOrBlank() || organizer.equals(source.accountName, ignoreCase = true))
+        ?: (organizer.isNullOrBlank() || selfAccounts.any { it.equals(organizer, ignoreCase = true) })
     if (!ownsEvent || snapshot.getAsLong(Events.ORIGINAL_ID) != null ||
         !snapshot.getAsString(Events.ORIGINAL_SYNC_ID).isNullOrEmpty() ||
         snapshot.getAsInteger(Events.HAS_EXTENDED_PROPERTIES) == 1) throw CalendarOwnerActionRequired()
@@ -59,9 +66,10 @@ internal fun ContentResolver.moveDeviceEvent(
     val attendeeFilter = "${Attendees.EVENT_ID} = ?"
     val attendees = rows(Attendees.CONTENT_URI, arrayOf(Attendees._ID, Attendees.ATTENDEE_EMAIL,
         Attendees.ATTENDEE_RELATIONSHIP), attendeeFilter, idArgs)
+    val allowedEmails = (selfAccounts + listOfNotNull(organizer?.takeIf { it.isNotBlank() })).distinct()
     if (attendees.any {
             val email = it.getAsString(Attendees.ATTENDEE_EMAIL)
-            email.isNullOrBlank() || !email.equals(organizer ?: source.accountName, ignoreCase = true)
+            email.isNullOrBlank() || allowedEmails.none { self -> email.equals(self, ignoreCase = true) }
         }) throw CalendarOwnerActionRequired()
 
     val syncId = snapshot.getAsString(Events._SYNC_ID)
@@ -91,6 +99,8 @@ internal fun ContentResolver.moveDeviceEvent(
 
     val values = ContentValues(snapshot).apply {
         keySet().toList().filterNot { it in eventFields }.forEach(::remove)
+        for (key in longFields) getAsLong(key)?.let { put(key, it) } ?: putNull(key)
+        for (key in intFields) getAsInteger(key)?.let { put(key, it) } ?: putNull(key)
         put(Events.CALENDAR_ID, destination.id)
         put(Events.HAS_ALARM, if (alerts.isEmpty()) 0 else 1)
         val edited = editedValues(snapshot)
@@ -100,11 +110,15 @@ internal fun ContentResolver.moveDeviceEvent(
             put(Events.DESCRIPTION, edited.getAsString(Events.DESCRIPTION))
         }
         if (scheduleChanged || draft.recurrenceRule != original.rrule) {
-            for (key in arrayOf(Events.DTSTART, Events.DTEND, Events.DURATION, Events.ALL_DAY, Events.RRULE)) {
-                put(key, edited.getAsString(key))
+            for (key in arrayOf(Events.DTSTART, Events.DTEND)) {
+                edited.getAsLong(key)?.let { put(key, it) } ?: putNull(key)
+            }
+            edited.getAsInteger(Events.ALL_DAY)?.let { put(Events.ALL_DAY, it) } ?: putNull(Events.ALL_DAY)
+            for (key in arrayOf(Events.DURATION, Events.RRULE)) {
+                edited.getAsString(key)?.let { put(key, it) } ?: putNull(key)
             }
             if (draft.isAllDay != original.isAllDay) {
-                put(Events.EVENT_TIMEZONE, edited.getAsString(Events.EVENT_TIMEZONE))
+                edited.getAsString(Events.EVENT_TIMEZONE)?.let { put(Events.EVENT_TIMEZONE, it) } ?: putNull(Events.EVENT_TIMEZONE)
                 putNull(Events.EVENT_END_TIMEZONE)
             }
             if (draft.recurrenceRule != original.rrule) {

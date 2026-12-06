@@ -912,10 +912,10 @@ async function action(key,id,el) {
       ['shareTask','cloud_share_task',id],['manageSharing','cloud_manage',id],['task','cd_open_task_detail',id,'all'],['donow','plan_start_now',id,'play'],['plantoday','plan_do_today',id,'today'],
       ['orderrow','web_move_up',id+':-1','up'],['orderrow','web_move_down',id+':1','down'],['delete','cd_delete_task',id,'trash']]));break;}
     case 'installment':{
-      const task=bracketState(id), {title,rule}=installmentSettings(task,state.prefs);
+      const task=bracketState(id), {title,rule,saved}=installmentSettings(task,state.prefs);
       dialog('installment',tr('installment_next'),installmentDialog(task,title,rule),id);
       const f=modal.querySelector('form');
-      const update=()=>updateInstallmentDialog(f,title,task,state.backup.tasks,rule);
+      const update=()=>updateInstallmentDialog(f,title,task,state.backup.tasks,saved);
       f.addEventListener('input',update);
       f.installmentSource=task;
       update();break;}

@@ -3,7 +3,7 @@ import {inheritedReminderRule,newTask} from './model.mjs';
 const comparable = value => value.normalize('NFKC').trim().toLowerCase();
 const yearPrefix = /(?:\bFY\.?|令和|平成|昭和)\s*$/i;
 const yearSuffix = /^\s*(?:年度?|년도|년)/;
-const periodPrefix = /(?:\b(?:instal+ment|inst|payment|pmt|period|round)\.?\s*(?:no\.?\s*)?|第\s*|제\s*|[#＃]\s*)$/i;
+const periodPrefix = /(?:\b(?:instal+ment|inst|payment|pmt|period|round|quarter|term|part|q)\.?\s*(?:no\.?\s*)?|第\s*|제\s*|[#＃]\s*)$/i;
 const periodSuffix = /^\s*(?:期|次|回|회차|회|차)/;
 
 export class InstallmentTitle {

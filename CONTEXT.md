@@ -3,13 +3,13 @@
 > **给 AI 的强制指令**：
 > 1. **禁止全盘扫描项目**。先阅读本文件，仅根据下方列出的“当前涉及文件”按需读取代码。
 > 2. 忽略 `build/`、`app/build/`、`.gradle/`、`.kotlin/`、`.codex-attachments/` 等构建、缓存与附件目录。
-> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.32.3）。
+> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.32.4）。
 
 ---
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.32.3`（`versionCode = 105`，Room **11**，备份 **v9**）。
+* **当前发布版本**：`v2.32.4`（`versionCode = 106`，Room **11**，备份 **v9**）。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -50,6 +50,7 @@
 * **测试**：`app/src/test/java/com/zero/todo/`（含 `LocalizationCompletenessTest`、`MainViewModelStateTest`、`core/geofence/PlaceGeofenceTest.kt`）
 
 ## 3. 已完成功能（默认不要改动）
+* [x] **v2.32.4 审阅加固与边界修复**：修复创建下一期后未同步地理围栏；强化设备日历跨账号移动（支持副日历 `OWNER_ACCOUNT` 归属识别、剥离跨账号不兼容 `EVENT_COLOR`、保留数值列类型、在后续实例清除重复时保留当前打开日程时间）；优化 ZERO 日程移至设备日历（将 `applyBatch` 移出 Room 写事务外、校验证书/日历提醒上限、按目标日历区分幂等标记并刷新视图）；修复 Web 强制更新在 SW 未真正更新时误判成功的问题；扩展 `Q`/`Quarter`/`Term`/`Part` 分期前缀并修复 Web 弹窗全量已保存规则匹配及 Android `InstallmentDialog` 状态键；补齐 Android 无截止日时编辑/关闭待定分期提醒入口；修复快录快捷栏紧凑模式保留带文字按钮边距。
 * [x] **v2.32.3 跨账号移动日程**。已有日程的移动入口默认收在备注下方。Android 可在设备上的可写 Google 账号之间移动个人日程，保留重复起点和多条提醒，带受邀者等服务商信息的日程交给原日历应用管理。网页版将单条导出收在编辑页下部。
 * [x] **v2.32.2 修改日程所属日历**。Android 的已有 ZERO 日程可在编辑页移到设备上可写的 Google 等日历，连同重复规则及提醒一起移动。Web / iOS 可在编辑页导出单条日程，导入目标日历后自行删除原件。
 * [x] **v2.32.1 分期任务继承设置**。新一期继承有效标签、提醒、优先级、预计用时、第一步和地点触发方式。截止日期可稍后填写，已有同一期保留单独调整。Room 11 和备份 v9 保存待定日期的提醒规则。

@@ -661,12 +661,14 @@ private fun QuickShortcutRow(shortcuts: List<QuickShortcut>) {
         val labels = shortcuts.map { measurer.measure(it.label, style, softWrap = false).size.width }
         fun widths(padding: Dp, iconsOnly: Boolean): List<Int> = with(density) {
             shortcuts.mapIndexed { i, item ->
+                val iconOnly = iconsOnly && item.collapsible
                 val content = when {
-                    iconsOnly && item.collapsible -> 18.dp.roundToPx()
+                    iconOnly -> 18.dp.roundToPx()
                     item.icon != null -> labels[i] + 12.dp.roundToPx() + 4.dp.roundToPx()
                     else -> labels[i]
                 }
-                maxOf(ZeroDimens.ToolbarControl.roundToPx(), content + 2 * padding.roundToPx())
+                val itemPadding = if (iconOnly) 0.dp else padding
+                maxOf(ZeroDimens.ToolbarControl.roundToPx(), content + 2 * itemPadding.roundToPx())
             }
         }
         fun fits(widths: List<Int>, gap: Dp) =
@@ -675,19 +677,27 @@ private fun QuickShortcutRow(shortcuts: List<QuickShortcut>) {
         val regular = widths(8.dp, false)
         val tight = !fits(regular, 6.dp)
         val full = if (tight) widths(2.dp, false) else regular
-        val iconWidths = widths(0.dp, true)
-        val compact = tight && !fits(full, 2.dp) && fits(iconWidths, 1.dp)
+        val iconWidthsPadded = widths(2.dp, true)
+        val iconWidthsTight = widths(0.dp, true)
+        val compactPadded = tight && !fits(full, 2.dp) && fits(iconWidthsPadded, 1.dp)
+        val compactTight = tight && !fits(full, 2.dp) && !compactPadded && fits(iconWidthsTight, 1.dp)
+        val compact = compactPadded || compactTight
         val gap = when {
             compact -> 1.dp
             tight -> 2.dp
             else -> 6.dp
         }
         val padding = when {
-            compact -> 0.dp
+            compactPadded -> 2.dp
+            compactTight -> 0.dp
             tight -> 2.dp
             else -> 8.dp
         }
-        val natural = if (compact) iconWidths else full
+        val natural = when {
+            compactPadded -> iconWidthsPadded
+            compactTight -> iconWidthsTight
+            else -> full
+        }
         // When even the compact row cannot fit, restore captions and split into balanced rows.
         fun rows(indices: List<Int>): List<List<Int>> {
             if (indices.size == 1 || fits(indices.map(natural::get), gap)) return listOf(indices)
@@ -706,7 +716,8 @@ private fun QuickShortcutRow(shortcuts: List<QuickShortcut>) {
                         QuickHelperChip(
                             label = item.label, icon = item.icon, isSelected = item.isSelected,
                             modifier = Modifier.width(with(density) { width.coerceAtMost(available).toDp() }),
-                            padding = padding, showLabel = !(compact && item.collapsible),
+                            padding = if (compact && item.collapsible) 0.dp else padding,
+                            showLabel = !(compact && item.collapsible),
                             description = item.description, onClick = item.onClick
                         )
                     }

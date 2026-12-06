@@ -195,7 +195,10 @@ internal fun rememberGoogleCalendarConnection(
         onMoveSystemEvent = { original, calendarId, draft, scheduleChanged ->
             source.moveEvent(original, calendarId, draft, scheduleChanged, zone).onSuccess { retryCount++ }
         },
-        onTransferEvent = { zeroId, calendarId, draft -> source.transferEvent(zeroId, calendarId, draft, zone) },
+        onTransferEvent = { zeroId, calendarId, draft ->
+            source.transferEvent(zeroId, calendarId, draft, zone)
+            retryCount++
+        },
         onDeleteSystemEvent = { eventId ->
             val result = source.deleteEvent(eventId)
             if (result.isSuccess) retryCount++

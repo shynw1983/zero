@@ -4,8 +4,9 @@ import {InstallmentTitle,findInstallment,installmentScope} from './installments.
 
 export function installmentSettings(task,prefs) {
   const title=new InstallmentTitle(task.title);
-  const rule=title.suggest(prefs.installmentRules?.[installmentScope(task)]);
-  return {title,rule};
+  const saved=prefs.installmentRules?.[installmentScope(task)]??[];
+  const rule=title.suggest(saved);
+  return {title,rule,saved};
 }
 
 export function installmentDialog(task,title,rule) {
@@ -24,17 +25,21 @@ export function readInstallment(form,title) {
   return {year:Number(form.elements.year.value),period,total:title.explicitTotal(period)??Number(form.elements.total.value.normalize('NFKC'))};
 }
 
-export function updateInstallmentDialog(form,title,task,tasks,saved) {
+export function updateInstallmentDialog(form,title,task,tasks,saved = []) {
   const rule=readInstallment(form,title), preview=title.preview(rule);
   const total=title.explicitTotal(rule.period), field=form.elements.total;
   if (!field.readOnly) field.dataset.manual=field.value;
   field.value=total??field.dataset.manual??'';
   field.readOnly=total!=null;
   // Switching away from an explicit denominator restores the user's own total.
-  const current=total==null ? title.preview(readInstallment(form,title)) : preview;
-  const existing=findInstallment(tasks,task,current?.next,rule);
-  const history=findInstallment(tasks,task,current?.previousYear,rule);
-  form.querySelector('[data-series-hint]').textContent=tr(total!=null && !title.labeledPeriod(rule.period) && saved.template!==title.template(rule)?'installment_fraction':'installment_hint');
+  const activeRule=total==null ? readInstallment(form,title) : rule;
+  const current=total==null ? title.preview(activeRule) : preview;
+  const existing=findInstallment(tasks,task,current?.next,activeRule);
+  const history=findInstallment(tasks,task,current?.previousYear,activeRule);
+  const savedList=Array.isArray(saved) ? saved : [saved].filter(Boolean);
+  const tpl=title.template(activeRule);
+  const isSaved=savedList.some(r=>r.template===tpl && r.year===activeRule.year && r.period===activeRule.period && r.total===activeRule.total);
+  form.querySelector('[data-series-hint]').textContent=tr(total!=null && !title.labeledPeriod(activeRule.period) && !isSaved?'installment_fraction':'installment_hint');
   form.querySelector('[data-series-preview]').textContent=current?.next??(field.value?tr('installment_check'):'');
   form.querySelector('[data-series-history]').textContent=history?.dueDate!=null
     ? tr('installment_history',fmtDate(history.dueDate,{year:'numeric',month:'short',day:'numeric'})) : '';

@@ -23,18 +23,32 @@ export function activateUpdate(worker) {
   });
 }
 
-export async function checkForUpdate() {
+export async function checkForUpdate(currentEntry = new URL('./entry.mjs', import.meta.url).pathname) {
   const response = await fetch('/web-release.json', {cache:'no-store', signal:AbortSignal.timeout(15000)});
   if (!response.ok) throw Error('web_update_failed');
   const {entry} = await response.json();
-  if (!/^\/assets\/[a-f0-9]{16}\/entry\.mjs$/.test(entry)) throw Error('web_update_failed');
-  if (entry === new URL('./entry.mjs', import.meta.url).pathname) return false;
+  const match = /^\/assets\/([a-f0-9]{16})\/entry\.mjs$/.exec(entry);
+  if (!match) throw Error('web_update_failed');
+  const nextHash = match[1];
+  if (entry === currentEntry) return false;
 
   const registration = await navigator.serviceWorker?.getRegistration();
   if (registration) {
+    const previousActive = registration.active;
     await registration.update();
-    const worker = registration.installing ?? registration.waiting ?? registration.active;
-    if (worker) await activateUpdate(worker);
+    const candidate = registration.installing ?? registration.waiting;
+    if (candidate) {
+      await activateUpdate(candidate);
+      return true;
+    }
+    if (registration.active && registration.active !== previousActive) {
+      await activateUpdate(registration.active);
+      return true;
+    }
+    if (typeof caches !== 'undefined' && await caches.has('zero2do-' + nextHash)) {
+      return true;
+    }
+    if (previousActive) throw Error('web_update_failed');
   }
   // Another tab may have activated the newest worker while this page was open.
   return true;

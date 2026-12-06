@@ -191,9 +191,37 @@ class GoogleCalendarSourceTest {
             var wroteAgain = false
             assertTrue(runCatching { repo.moveToDevice(event) { wroteAgain = true } }.isFailure)
             assertFalse(wroteAgain)
+
+            // Restoring the same zeroId later lets it transfer to a different writable calendar.
+            repo.restoreEvent(event)
+            val restored = checkNotNull(repo.getEventById(event.id))
+            provider.extraCalendar = true
+            repo.moveToDevice(restored) { source.transferEvent(restored.id, 5L, draft, zone) }
+            assertEquals(2, provider.inserts)
+            assertEquals(5L, provider.lastInsertedEvent?.getAsLong(Events.CALENDAR_ID))
         } finally {
             db.close()
         }
+    }
+
+    @Test
+    fun `transferEvent rejects calendars that disallow alert reminders`() = runBlocking {
+        val provider = TestCalendarProvider().apply {
+            maxReminders = 0
+        }
+        ShadowContentResolver.registerProviderInternal(CalendarContract.AUTHORITY, provider)
+        val source = GoogleCalendarSource(resolver)
+        val start = date.atStartOfDay(zone).toInstant().toEpochMilli()
+        val draft = CalendarEventDraft("Checkup", start, start + 3600_000L, reminderMinutesBefore = 15)
+        val error = runCatching { source.transferEvent("z-1", 4L, draft, zone) }.exceptionOrNull()
+        assertTrue(error is CalendarReminderUnsupported)
+        assertEquals(0, provider.inserts)
+
+        provider.maxReminders = 5
+        provider.allowedReminders = "0"
+        val disallowed = runCatching { source.transferEvent("z-1", 4L, draft, zone) }.exceptionOrNull()
+        assertTrue(disallowed is CalendarReminderUnsupported)
+        assertEquals(0, provider.inserts)
     }
 
     @Test
@@ -216,6 +244,9 @@ class GoogleCalendarSourceTest {
     private class TestCalendarProvider : ContentProvider() {
         @Volatile var rows = emptyList<Array<Any?>>()
         var inserts = 0
+        var extraCalendar = false
+        var maxReminders: Int? = null
+        var allowedReminders: String? = null
         var queryStart = 0L
         var queryEnd = 0L
         var lastInsertedEvent: ContentValues? = null
@@ -237,22 +268,32 @@ class GoogleCalendarSourceTest {
                 when {
                     uri == Calendars.CONTENT_URI -> {
                         assertTrue(requireNotNull(selection).contains("${Calendars.VISIBLE} = 1"))
-                        addRow(cols.map { col ->
-                            when (col) {
-                                Calendars._ID -> 4L
-                                Calendars.CALENDAR_DISPLAY_NAME -> "Personal"
-                                Calendars.ACCOUNT_NAME -> "me@example.com"
-                                Calendars.ACCOUNT_TYPE -> "com.google"
-                                Calendars.CALENDAR_ACCESS_LEVEL -> Calendars.CAL_ACCESS_OWNER
-                                Calendars.CALENDAR_COLOR -> 0xFF476996.toInt()
-                                Calendars.IS_PRIMARY -> 1
-                                else -> null
-                            }
-                        }.toTypedArray())
+                        fun addCalendar(id: Long, name: String, account: String) {
+                            addRow(cols.map { col ->
+                                when (col) {
+                                    Calendars._ID -> id
+                                    Calendars.CALENDAR_DISPLAY_NAME -> name
+                                    Calendars.ACCOUNT_NAME -> account
+                                    Calendars.ACCOUNT_TYPE -> "com.google"
+                                    Calendars.OWNER_ACCOUNT -> account
+                                    Calendars.CALENDAR_ACCESS_LEVEL -> Calendars.CAL_ACCESS_OWNER
+                                    Calendars.CALENDAR_COLOR -> 0xFF476996.toInt()
+                                    Calendars.IS_PRIMARY -> if (id == 4L) 1 else 0
+                                    Calendars.MAX_REMINDERS -> maxReminders
+                                    Calendars.ALLOWED_REMINDERS -> allowedReminders
+                                    else -> null
+                                }
+                            }.toTypedArray())
+                        }
+                        addCalendar(4L, "Personal", "me@example.com")
+                        if (extraCalendar) addCalendar(5L, "Work", "work@example.com")
                     }
                     uri == Events.CONTENT_URI -> {
                         val stored = lastInsertedEvent
-                        if (stored != null && selectionArgs?.lastOrNull() == stored.getAsString(Events.CUSTOM_APP_URI)) {
+                        if (stored != null &&
+                            selectionArgs?.getOrNull(0) == stored.getAsLong(Events.CALENDAR_ID)?.toString() &&
+                            selectionArgs?.getOrNull(2) == stored.getAsString(Events.CUSTOM_APP_URI)
+                        ) {
                             addRow(cols.map { if (it == Events._ID) 77L else stored.getAsLong(it) }.toTypedArray())
                         }
                     }

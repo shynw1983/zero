@@ -35,6 +35,7 @@ internal data class DeviceCalendarInfo(
     val displayName: String,
     val accountName: String = "",
     val accountType: String = "",
+    val ownerAccount: String = "",
     val color: Int? = null,
     val canWrite: Boolean = false,
     val maxReminders: Int? = null,
@@ -162,6 +163,7 @@ internal class GoogleCalendarSource(private val resolver: ContentResolver) {
                 Calendars.CALENDAR_DISPLAY_NAME,
                 Calendars.ACCOUNT_NAME,
                 Calendars.ACCOUNT_TYPE,
+                Calendars.OWNER_ACCOUNT,
                 Calendars.CALENDAR_ACCESS_LEVEL,
                 Calendars.CALENDAR_COLOR,
                 Calendars.IS_PRIMARY, Calendars.MAX_REMINDERS, Calendars.ALLOWED_REMINDERS
@@ -175,6 +177,7 @@ internal class GoogleCalendarSource(private val resolver: ContentResolver) {
             if (idIdx < 0 || nameIdx < 0) return@use emptyList()
             val acctNameIdx = cursor.getColumnIndex(Calendars.ACCOUNT_NAME)
             val acctTypeIdx = cursor.getColumnIndex(Calendars.ACCOUNT_TYPE)
+            val ownerIdx = cursor.getColumnIndex(Calendars.OWNER_ACCOUNT)
             val accessIdx = cursor.getColumnIndex(Calendars.CALENDAR_ACCESS_LEVEL)
             val colorIdx = cursor.getColumnIndex(Calendars.CALENDAR_COLOR)
             val primaryIdx = cursor.getColumnIndex(Calendars.IS_PRIMARY)
@@ -189,6 +192,7 @@ internal class GoogleCalendarSource(private val resolver: ContentResolver) {
                             displayName = cursor.optString(nameIdx).orEmpty(),
                             accountName = cursor.optString(acctNameIdx).orEmpty(),
                             accountType = accountType,
+                            ownerAccount = cursor.optString(ownerIdx).orEmpty(),
                             color = cursor.optNullableInt(colorIdx),
                             canWrite = access >= Calendars.CAL_ACCESS_CONTRIBUTOR,
                             maxReminders = cursor.optNullableInt(cursor.getColumnIndex(Calendars.MAX_REMINDERS)),
@@ -356,18 +360,22 @@ internal class GoogleCalendarSource(private val resolver: ContentResolver) {
     // The marker lets a retry find a committed provider row if the app stopped before Room committed.
     suspend fun transferEvent(zeroId: String, calendarId: Long, draft: CalendarEventDraft, zone: ZoneId) {
         withContext(Dispatchers.IO) {
-            check(listWritableCalendars().any { it.id == calendarId }) { "Calendar is no longer writable" }
+            val destination = listWritableCalendars().firstOrNull { it.id == calendarId }
+                ?: error("Calendar is no longer writable")
+            if (draft.reminderMinutesBefore != null &&
+                (destination.maxReminders?.let { it >= 0 && it < 1 } == true ||
+                    destination.allowedReminders?.contains(Reminders.METHOD_ALERT) == false)
+            ) {
+                throw CalendarReminderUnsupported()
+            }
             val marker = Uri.Builder().scheme("zero").authority("calendar-event").appendPath(zeroId).build().toString()
-            val match = "${Events.CUSTOM_APP_PACKAGE} = ? AND ${Events.CUSTOM_APP_URI} = ? AND ${Events.DELETED} = 0"
-            val args = arrayOf("com.zero.todo", marker)
-            val existingId = checkNotNull(resolver.query(Events.CONTENT_URI, arrayOf(Events._ID, Events.CALENDAR_ID), match, args, null)).use {
-                if (it.moveToFirst()) {
-                    check(it.getLong(1) == calendarId) { "Transfer already started to another calendar" }
-                    it.getLong(0)
-                } else null
+            val match = "${Events.CALENDAR_ID} = ? AND ${Events.CUSTOM_APP_PACKAGE} = ? AND ${Events.CUSTOM_APP_URI} = ? AND ${Events.DELETED} = 0"
+            val args = arrayOf(calendarId.toString(), "com.zero.todo", marker)
+            val existingId = checkNotNull(resolver.query(Events.CONTENT_URI, arrayOf(Events._ID), match, args, null)).use {
+                if (it.moveToFirst()) it.getLong(0) else null
             }
             val values = buildEventContentValues(calendarId, draft, zone).apply {
-                put(Events.CUSTOM_APP_PACKAGE, args[0])
+                put(Events.CUSTOM_APP_PACKAGE, "com.zero.todo")
                 put(Events.CUSTOM_APP_URI, marker)
             }
             val operations = arrayListOf<ContentProviderOperation>()
@@ -403,24 +411,30 @@ internal class GoogleCalendarSource(private val resolver: ContentResolver) {
             val destination = calendars.getValue(calendarId)
             resolver.moveDeviceEvent(event, source, destination, draft, scheduleChanged) { master ->
                 // Apply edits to the master in its event time zone, even when the editor shows a later occurrence across DST.
-                val masterStart = master.getAsLong(Events.DTSTART)
-                val sourceZone = if (event.isAllDay) ZoneOffset.UTC else
-                    master.getAsString(Events.EVENT_TIMEZONE)?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: zone
-                val masterTime = Instant.ofEpochMilli(masterStart).atZone(sourceZone)
-                val occurrenceTime = Instant.ofEpochMilli(event.beginsAt).atZone(sourceZone)
-                val adjusted = if (event.isAllDay || draft.isAllDay) {
-                    val days = masterTime.toLocalDate().toEpochDay() - occurrenceTime.toLocalDate().toEpochDay()
-                    fun shift(value: Long) = Instant.ofEpochMilli(value).atZone(zone).plusDays(days).toInstant().toEpochMilli()
-                    draft.copy(startMillis = shift(draft.startMillis), endMillis = shift(draft.endMillis))
+                val clearingSeries = event.rrule != null && draft.recurrenceRule == null
+                val rdateOnly = !clearingSeries && draft.recurrenceRule == null && event.rrule == null &&
+                    !master.getAsString(Events.RDATE).isNullOrBlank()
+                val adjusted = if (clearingSeries) {
+                    draft
                 } else {
-                    val editedTime = Instant.ofEpochMilli(draft.startMillis).atZone(sourceZone)
-                    val delta = java.time.Duration.between(occurrenceTime.toLocalDateTime(), editedTime.toLocalDateTime())
-                    val start = if (event.beginsAt == masterStart) draft.startMillis else
-                        masterTime.toLocalDateTime().plus(delta).atZone(sourceZone).toInstant().toEpochMilli()
-                    draft.copy(startMillis = start, endMillis = start + (draft.endMillis - draft.startMillis))
+                    val masterStart = master.getAsLong(Events.DTSTART)
+                    val sourceZone = if (event.isAllDay) ZoneOffset.UTC else
+                        master.getAsString(Events.EVENT_TIMEZONE)?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: zone
+                    val masterTime = Instant.ofEpochMilli(masterStart).atZone(sourceZone)
+                    val occurrenceTime = Instant.ofEpochMilli(event.beginsAt).atZone(sourceZone)
+                    if (event.isAllDay || draft.isAllDay) {
+                        val days = masterTime.toLocalDate().toEpochDay() - occurrenceTime.toLocalDate().toEpochDay()
+                        fun shift(value: Long) = Instant.ofEpochMilli(value).atZone(zone).plusDays(days).toInstant().toEpochMilli()
+                        draft.copy(startMillis = shift(draft.startMillis), endMillis = shift(draft.endMillis))
+                    } else {
+                        val editedTime = Instant.ofEpochMilli(draft.startMillis).atZone(sourceZone)
+                        val delta = java.time.Duration.between(occurrenceTime.toLocalDateTime(), editedTime.toLocalDateTime())
+                        val start = if (event.beginsAt == masterStart) draft.startMillis else
+                            masterTime.toLocalDateTime().plus(delta).atZone(sourceZone).toInstant().toEpochMilli()
+                        draft.copy(startMillis = start, endMillis = start + (draft.endMillis - draft.startMillis))
+                    }
                 }
                 // RDATE-only series also require DURATION when their time changes.
-                val rdateOnly = adjusted.recurrenceRule == null && event.rrule == null && !master.getAsString(Events.RDATE).isNullOrBlank()
                 val schedule = if (rdateOnly) adjusted.copy(recurrenceRule = "FREQ=DAILY") else adjusted
                 buildEventContentValues(calendarId, schedule, zone).apply { if (rdateOnly) putNull(Events.RRULE) }
             }

@@ -854,6 +854,31 @@ class MainViewModelStateTest {
     }
 
     @Test
+    fun `nextInstallment resyncs geofences when the inherited task has a place tag`() = runBlocking {
+        val placeTag = tagRepository.createTag("Office")
+        tagRepository.updateTagPlaceConfig(placeTag.id, isPlaceTag = true, triggerMode = PlaceTriggerMode.ENTER)
+        val created = taskRepository.createTask("FY26 Q4", placeTriggerOverride = PlaceTriggerMode.EXIT)
+        tagRepository.attachTagToTask(created.id, placeTag.id)
+        val source = checkNotNull(taskRepository.getTaskById(created.id))
+        val activeCounts = Channel<Int>(Channel.UNLIMITED)
+        val geofenceController = object : GeofenceSyncController by NoOpGeofenceSyncController {
+            override suspend fun syncAllGeofences(): Int {
+                val count = database.tagDao().getActiveIncompleteTasksForTagTree(placeTag.id).size
+                activeCounts.send(count)
+                return count
+            }
+        }
+        val vm = newViewModel(geofenceController = geofenceController)
+        try {
+            assertEquals(1, withTimeout(5_000L) { activeCounts.receive() })
+            vm.nextInstallment(source, com.zero.todo.core.common.InstallmentRule(0, 1, 4))
+            assertEquals(2, withTimeout(5_000L) { activeCounts.receive() })
+        } finally {
+            vm.viewModelScope.cancel()
+        }
+    }
+
+    @Test
     fun `editing a timed deadline preserves an explicitly disabled reminder`() = runBlocking {
         val today = LocalDate.now()
         val due = ZeroDateFormatter.startOfDayMillis(today.plusDays(1)) + 40_000L

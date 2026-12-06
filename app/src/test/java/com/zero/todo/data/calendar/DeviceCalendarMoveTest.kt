@@ -92,11 +92,34 @@ class DeviceCalendarMoveTest {
         assertEquals(0L, provider.number("SELECT count(*) FROM events WHERE calendar_id=2"))
     }
 
+    @Test fun `moves secondary-calendar events without eventColor and preserves typed schedule fields`() = runBlocking {
+        provider.db.execSQL("UPDATE calendars SET ownerAccount='team@group.calendar.google.com' WHERE _id=1")
+        provider.db.execSQL("UPDATE events SET isOrganizer=NULL, organizer='team@group.calendar.google.com', eventColor=123456 WHERE _id=21")
+        provider.db.execSQL("INSERT INTO attendees(event_id,attendeeEmail,attendeeRelationship) VALUES(21,'first@example.test',1)")
+
+        source.moveEvent(occurrence, 2, draft, false, zone).getOrThrow()
+        val inserted = checkNotNull(provider.lastInsertedEventValues)
+        assertFalse(inserted.containsKey(Events.EVENT_COLOR))
+        assertTrue(inserted.get(Events.DTSTART) is Long)
+        assertTrue(inserted.get(Events.ALL_DAY) is Int)
+    }
+
+    @Test fun `clearing recurrence on a later occurrence moves as a single event at the opened occurrence time`() = runBlocking {
+        val singleDraft = draft.copy(recurrenceRule = null)
+        source.moveEvent(occurrence, 2, singleDraft, false, zone).getOrThrow()
+        val destId = provider.activeEvent()
+        assertEquals(later, provider.number("SELECT dtstart FROM events WHERE _id=$destId"))
+        assertEquals(later + 300_000, provider.number("SELECT dtend FROM events WHERE _id=$destId"))
+        assertNull(provider.stringNullable("SELECT rrule FROM events WHERE _id=$destId"))
+        assertNull(provider.stringNullable("SELECT duration FROM events WHERE _id=$destId"))
+    }
+
     private class CalendarProvider(anchor: Long) : ContentProvider() {
         val db = SQLiteDatabase.create(null)
         var failReminder = false
+        var lastInsertedEventValues: ContentValues? = null
         init {
-            db.execSQL("CREATE TABLE calendars (_id INTEGER PRIMARY KEY,calendar_displayName,account_name,account_type,calendar_access_level INTEGER,calendar_color,isPrimary,visible,maxReminders INTEGER,allowedReminders)")
+            db.execSQL("CREATE TABLE calendars (_id INTEGER PRIMARY KEY,calendar_displayName,account_name,account_type,ownerAccount,calendar_access_level INTEGER,calendar_color,isPrimary,visible,maxReminders INTEGER,allowedReminders)")
             val textFields = listOf(Events.TITLE, Events.DESCRIPTION, Events.EVENT_LOCATION, Events.EVENT_TIMEZONE,
                 Events.EVENT_END_TIMEZONE, Events.DURATION, Events.RRULE, Events.RDATE, Events.EXRULE, Events.EXDATE,
                 Events.CUSTOM_APP_PACKAGE, Events.CUSTOM_APP_URI, Events.ORGANIZER, Events._SYNC_ID, Events.ORIGINAL_SYNC_ID)
@@ -108,13 +131,14 @@ class DeviceCalendarMoveTest {
             db.execSQL("CREATE TABLE reminders (_id INTEGER PRIMARY KEY,event_id INTEGER,minutes INTEGER,method INTEGER)")
             db.execSQL("CREATE TABLE attendees (_id INTEGER PRIMARY KEY,event_id INTEGER,attendeeEmail TEXT,attendeeRelationship INTEGER)")
             for ((id,name) in listOf("first", "second").withIndex()) {
-                db.execSQL("INSERT INTO calendars VALUES(?, 'Personal', ?, 'com.google', 700, 0, 1, 1, 5, '0,1,2')", arrayOf(id + 1,"$name@example.test"))
+                db.execSQL("INSERT INTO calendars VALUES(?, 'Personal', ?, 'com.google', ?, 700, 0, 1, 1, 5, '0,1,2')", arrayOf(id + 1,"$name@example.test","$name@example.test"))
             }
             db.execSQL("INSERT INTO events (_id,calendar_id,title,dtstart,allDay,eventTimezone,duration,rrule,exdate,organizer,_sync_id) VALUES (21,1,'Planning',?,0,'America/New_York','PT5M','FREQ=WEEKLY','20261228T140000Z','first@example.test','remote-id')",arrayOf(anchor))
             db.execSQL("INSERT INTO reminders(event_id,minutes,method) VALUES(21,10,1),(21,1440,2)")
         }
         fun number(sql: String) = db.rawQuery(sql,null).use { check(it.moveToFirst()); it.getLong(0) }
         fun string(sql: String) = db.rawQuery(sql,null).use { check(it.moveToFirst()); it.getString(0) }
+        fun stringNullable(sql: String) = db.rawQuery(sql,null).use { check(it.moveToFirst()); if (it.isNull(0)) null else it.getString(0) }
         fun activeEvent(): Long {
             assertEquals(1L,number("SELECT count(*) FROM events WHERE deleted=0"))
             return number("SELECT _id FROM events WHERE deleted=0")
@@ -130,6 +154,7 @@ class DeviceCalendarMoveTest {
         }
         override fun insert(uri: Uri, values: ContentValues?): Uri {
             if (failReminder && uri == Reminders.CONTENT_URI) error("Reminder rejected by destination")
+            if (uri == Events.CONTENT_URI && values != null) lastInsertedEventValues = ContentValues(values)
             return ContentUris.withAppendedId(uri,db.insertOrThrow(uri.pathSegments.first(),null,values))
         }
         override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int =

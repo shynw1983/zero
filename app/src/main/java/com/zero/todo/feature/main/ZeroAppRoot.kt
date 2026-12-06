@@ -305,6 +305,7 @@ fun ZeroAppRoot(
             onUpdateTaskPriority = viewModel::updateTaskPriority,
             onUpdateTaskDueDate = viewModel::updateTaskDueDate,
             onUpdateTaskReminder = viewModel::updateTaskReminder,
+            onUpdateTaskPendingReminderRule = viewModel::updateTaskPendingReminderRule,
             onUpdateTaskRecurrenceRule = viewModel::updateTaskRecurrenceRule,
             onAddSubtask = viewModel::addSubtask,
             onPromoteSubtask = viewModel::promoteSubtask,

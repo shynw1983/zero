@@ -49,10 +49,12 @@ class CalendarEventRepositoryImpl @Inject constructor(
     }
 
     override suspend fun moveToDevice(event: CalendarEvent, writeDestination: suspend () -> Unit) {
+        val current = getEventById(event.id)
+        check(current == event && !event.isDeleted) { "Calendar event changed while editing" }
+        writeDestination()
         database.withTransaction {
-            val current = getEventById(event.id)
-            check(current == event && !event.isDeleted) { "Calendar event changed while editing" }
-            writeDestination()
+            val latest = getEventById(event.id)
+            check(latest == event && !event.isDeleted) { "Calendar event changed while editing" }
             calendarEventDao.softDeleteEvent(event.id, maxOf(System.currentTimeMillis(), event.updatedAt + 1))
         }
     }

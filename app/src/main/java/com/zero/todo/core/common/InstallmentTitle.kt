@@ -94,7 +94,7 @@ class InstallmentTitle(val title: String) {
         private val era = Regex("(?:令和|平成|昭和)\\s*$")
         private val yearPrefix = Regex("""(?:\bFY\.?|令和|平成|昭和)\s*$""", RegexOption.IGNORE_CASE)
         private val yearSuffix = Regex("""^\s*(?:年度?|년도|년)""")
-        private val periodPrefix = Regex("""(?:\b(?:instal+ment|inst|payment|pmt|period|round)\.?\s*(?:no\.?\s*)?|第\s*|제\s*|[#＃]\s*)$""", RegexOption.IGNORE_CASE)
+        private val periodPrefix = Regex("""(?:\b(?:instal+ment|inst|payment|pmt|period|round|quarter|term|part|q)\.?\s*(?:no\.?\s*)?|第\s*|제\s*|[#＃]\s*)$""", RegexOption.IGNORE_CASE)
         private val periodSuffix = Regex("""^\s*(?:期|次|回|회차|회|차)""")
         private val totalSeparator = Regex("""\s*(?:[/／]|of)\s*""", RegexOption.IGNORE_CASE)
 
