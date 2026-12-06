@@ -796,8 +796,6 @@ class TaskRepositoryImpl @Inject constructor(
     override suspend fun addTaskFile(taskId: String, fileName: String, mimeType: String, data: ByteArray): TaskFileItem? {
         require(data.isNotEmpty() && data.size <= TaskFileEntity.MAX_FILE_BYTES)
         val dao = database.taskFileDao()
-        val existing = dao.getFilesForTask(taskId)
-        if (existing.size >= TaskFileEntity.MAX_FILES_PER_TASK) return null
         val entity = TaskFileEntity(
             id = UUID.randomUUID().toString(),
             taskId = taskId,
@@ -807,8 +805,11 @@ class TaskRepositoryImpl @Inject constructor(
             data = data,
             createdAt = System.currentTimeMillis()
         )
-        dao.upsertFile(entity)
-        return entity.toDomain()
+        return database.withTransaction {
+            if (dao.countForTask(taskId) >= TaskFileEntity.MAX_FILES_PER_TASK) return@withTransaction null
+            dao.upsertFile(entity)
+            entity.toDomain()
+        }
     }
 
     override suspend fun deleteTaskFile(fileId: String) {

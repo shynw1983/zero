@@ -4,7 +4,7 @@ Android and the PWA use the project URL and publishable key in `cloud/supabase.p
 
 ## Supabase setup
 
-1. Apply the files in `supabase/migrations/` in order. Authenticated clients call RPCs for profile registration, exact recipient lookup, invitations and workspace sync. Tables live in the private schema.
+1. Apply the files in `supabase/migrations/` in order. Migration `20261206223027_realtime_scope_membership.sql` lets authenticated devices receive personal and shared-project updates while keeping the underlying member roster private. Authenticated clients call RPCs for profile registration, exact recipient lookup, invitations and workspace sync. Tables live in the private schema.
 2. In Auth enable email sign-in, new signups and email confirmation. Configure the signup confirmation and magic-link templates with `supabase/templates/magic_link.html`, six-digit codes and a ten-minute expiry. Configure custom SMTP to deliver codes to external addresses.
 3. Build Android and Web with the same public configuration. New users verify their email and register a 1–32-character unique nickname. Nicknames are matched case-insensitively and exclude @ and control characters. Accounts from the original pilot keep their sync data and complete their nickname on upgrade.
 
@@ -18,7 +18,7 @@ Open **⋯ → Manage sharing** to see the owner, members, pending invitations a
 
 ## v2.33.0 Server Endpoints (Web Push & Private .ics Feed)
 
-1. Apply the migrations in order through `supabase/migrations/20261206203254_workspace_backup_and_delivery_guards.sql`. The v2.33.0 migration is `20261206000100_v233_all_features.sql`. This adds `role` support to sharing, `assigneeId`/`assigneeName`/`extraReminders`/`taskComments`/`taskFiles`/`taskTemplates`/`syncedPreferences` sync support, `zero_register_push` / `zero_unregister_push`, `zero_calendar_feed`, and `service_role` RPCs (`zero_internal_calendar_feed`, `zero_internal_due_pushes`, `zero_internal_mark_pushes`, `zero_internal_prune_pushes`).
+1. The delivery safeguards are in `supabase/migrations/20261206203254_workspace_backup_and_delivery_guards.sql`. The v2.33.0 migration is `20261206000100_v233_all_features.sql`. This adds `role` support to sharing, `assigneeId`/`assigneeName`/`extraReminders`/`taskComments`/`taskFiles`/`taskTemplates`/`syncedPreferences` sync support, `zero_register_push` / `zero_unregister_push`, `zero_calendar_feed`, and `service_role` RPCs (`zero_internal_calendar_feed`, `zero_internal_due_pushes`, `zero_internal_mark_pushes`, `zero_internal_prune_pushes`).
 2. Configure the following Environment Variables in the Vercel project (`zero2do`):
    - `SUPABASE_URL` & `SUPABASE_SERVICE_ROLE_KEY` (used only inside serverless `/api/*.mjs` functions)
    - `VAPID_PUBLIC_KEY` (passed cleanly to `web/build.py` for PWA subscription), `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` (e.g., `mailto:support@zero2do.app`)
@@ -30,4 +30,4 @@ Open **⋯ → Manage sharing** to see the owner, members, pending invitations a
 
 The v2.33.1 browser calls `zero_register_bound_push` when the user enables push. The dispatcher selects only those account-bound subscriptions. Older registrations must be renewed in the upgraded app.
 
-Run the SQL regressions in `supabase/tests/` on a disposable migrated database. Each script rolls back its fixtures. For real OTP and sync integration, use a local Supabase API on port 54321 with Mailpit on port 54324 and set `ZERO_LOCAL_TEST_PUBLISHABLE_KEY`. Configure a one-second resend interval, both OTP templates, and sufficient local email quota. Run `node supabase/tests/local-pilot.mjs` for two new registrations and second-device sync. Android’s `LocalSupabaseAccountTest` exercises existing confirmed local fixtures `native-a@zero.example.test` and `native-b@zero.example.test`.
+Run the SQL regressions in `supabase/tests/` on a disposable migrated database. Each script rolls back its fixtures. For real OTP and sync integration, use a local Supabase API on port 54321 with Mailpit on port 54324 and set `ZERO_LOCAL_TEST_PUBLISHABLE_KEY`. Configure a one-second resend interval, both OTP templates, and sufficient local email quota. Run `node supabase/tests/local-pilot.mjs` for two new registrations, second-device sync and shared-task refresh in both directions after PostgreSQL confirms the Realtime subscriptions. Android’s `LocalSupabaseAccountTest` exercises existing confirmed local fixtures `native-a@zero.example.test` and `native-b@zero.example.test`.

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
 import {newTask} from '../../web/src/model.mjs';
 import {changesSince,materialize} from '../../web/src/cloud-sync.mjs';
+import {createRealtimeWatcher} from '../../web/src/cloud-realtime.mjs';
 const api='http://127.0.0.1:54321',mail='http://127.0.0.1:54324/api/v1/';
 const key=process.env.ZERO_LOCAL_TEST_PUBLISHABLE_KEY;
 assert.ok(key,'Set ZERO_LOCAL_TEST_PUBLISHABLE_KEY to the local publishable key.');
@@ -28,6 +29,38 @@ async function login(email,register=false) {
   assert.fail('Local OTP timed out');
 }
 const sync=(token,changes=[],known={})=>post('/rest/v1/rpc/zero_sync',{changes,known},token);
+async function receiveAfterWrite(token,write,hasChange) {
+  const joined=Promise.withResolvers(), refreshed=Promise.withResolvers();
+  let acceptSignals=false;
+  // The channel join can succeed before PostgreSQL has installed its subscription.
+  class PilotSocket extends WebSocket {
+    constructor(url) {
+      super(url);
+      this.addEventListener('message',({data})=>{
+        const {event,payload}=JSON.parse(data);
+        if(event==='system' && payload.extension==='postgres_changes' && payload.status==='ok')joined.resolve();
+      });
+    }
+  }
+  const watcher=createRealtimeWatcher({url:api,key,getToken:()=>token,
+    WebSocketImpl:PilotSocket,
+    onSignal:()=>{
+      if(acceptSignals)sync(token).then(snapshot=>{
+        if(hasChange(materialize(snapshot.rows)))refreshed.resolve(snapshot);
+      }).catch(refreshed.reject);
+    }
+  });
+  let timer;
+  const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Realtime subscription or refresh timed out')),60000);});
+  try {
+    watcher.start();
+    const submitted=joined.promise.then(()=>{acceptSignals=true;return write();});
+    const [,snapshot]=await Promise.race([Promise.all([submitted,refreshed.promise]),timeout]);
+    return snapshot;
+  } finally {
+    acceptSignals=false;watcher.stop();clearTimeout(timer);
+  }
+}
 const suffix=crypto.randomUUID().slice(0,8);
 const aliceEmail='alice-'+suffix+'@zero.example.test', bobEmail='bob-'+suffix+'@zero.example.test';
 const alice=await login(aliceEmail,true), bob=await login(bobEmail,true);
@@ -63,11 +96,18 @@ edit.tasks.push(grandchild);
 edit.tasks.find(t=>t.id===child.id).title='Booked';
 edit.tasks.find(t=>t.id===child.id).plannedDate='2026-12-05';
 const changes=changesSince(edit,bbase);
-await sync(bob,changes);await sync(bob,changes);
-const owner=materialize((await sync(alice)).rows);
+const observed=await receiveAfterWrite(anotherDevice,()=>sync(bob,changes),
+  db=>db.tasks.some(t=>t.id===grandchild.id && t.parentTaskId===child.id));
+await sync(bob,changes);
+const owner=materialize(observed.rows);
 assert.equal(owner.tasks.find(t=>t.id===child.id).title,'Booked');
 assert.equal(owner.tasks.find(t=>t.id===child.id).parentTaskId,project.id);
 assert.equal(owner.tasks.find(t=>t.id===child.id).plannedDate,null);
 assert.equal(owner.tasks.find(t=>t.id===grandchild.id).parentTaskId,child.id);
 assert.equal(owner.tasks.find(t=>t.id===project.id).plannedDate,'2026-12-04');
-console.log('Passed two public signups and a repeat email OTP login, personal sync, recipient-only join, shared edit, retry and schedule privacy.');
+const ownerEdit=structuredClone(owner);
+const nextChild=newTask('Owner follow-up',{parentTaskId:child.id});
+ownerEdit.tasks.push(nextChild);
+await receiveAfterWrite(bob,()=>sync(alice,changesSince(ownerEdit,{...observed,local:owner})),
+  db=>db.tasks.some(t=>t.id===nextChild.id && t.parentTaskId===child.id));
+console.log('Passed two signups, repeat OTP login, personal sync, recipient-only join, shared edits, retry, schedule privacy and bidirectional Realtime refresh.');

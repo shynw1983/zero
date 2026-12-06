@@ -5,7 +5,22 @@ import { buildCalendarFeedIcs } from '../../api/_lib/ics-feed.mjs';
 import { createVapidAuthorization, encryptWebPushPayload, fromBase64Url, toBase64Url } from '../../api/_lib/web-push.mjs';
 import { parseQuickCaptureTokens } from '../src/quick-parse.mjs';
 import { buildTemplateFromSubtree, instantiateTemplate } from '../src/templates.mjs';
-import { SCHEMA, shiftExtraReminders, validateBackup } from '../src/model.mjs';
+import { SCHEMA, emptyBackup, newTask, shiftExtraReminders, validateBackup } from '../src/model.mjs';
+import { changesSince } from '../src/cloud-sync.mjs';
+
+test('Android v10 backups preserve a full-size attachment through Web import and sync', () => {
+  const backup = emptyBackup(), task = newTask('Archive');
+  const data = crypto.randomBytes(3 * 1024 * 1024);
+  backup.tasks.push(task);
+  backup.taskFiles.push({
+    id:'pdf', taskId:task.id, fileName:'archive.pdf', mimeType:'application/pdf',
+    sizeBytes:data.length, data:data.toString('base64'), createdAt:123
+  });
+  const restored = validateBackup(JSON.parse(JSON.stringify(backup)));
+  const file = changesSince(restored, null).find(row=>row.kind==='taskFiles').after;
+  assert.equal(file.sizeBytes, data.length);
+  assert.deepEqual(Buffer.from(file.data, 'base64'), data);
+});
 
 test('ICS calendar feed includes events and timed/all-day active tasks while skipping done or deleted', () => {
   const ics = buildCalendarFeedIcs({

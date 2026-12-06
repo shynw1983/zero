@@ -4,34 +4,83 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import com.zero.todo.data.local.entity.SyncedPreferenceEntity
 import com.zero.todo.data.local.entity.TaskCommentEntity
 import com.zero.todo.data.local.entity.TaskFileEntity
 import com.zero.todo.data.local.entity.TaskTemplateEntity
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+data class TaskFileHeader(
+    val id: String,
+    val taskId: String,
+    val fileName: String,
+    val mimeType: String,
+    val sizeBytes: Int,
+    val createdAt: Long,
+    val blobLength: Int
+)
+
+private const val FILE_HEADERS =
+    "SELECT id, taskId, fileName, mimeType, sizeBytes, createdAt, length(data) AS blobLength FROM task_files"
+private const val FILE_CHUNK_BYTES = 256 * 1024
 
 @Dao
-interface TaskFileDao {
-    @Query("SELECT * FROM task_files WHERE taskId = :taskId ORDER BY createdAt ASC, id ASC")
-    fun observeFilesForTask(taskId: String): Flow<List<TaskFileEntity>>
+abstract class TaskFileDao {
+    @Query("SELECT COUNT(*) FROM task_files WHERE taskId = :taskId")
+    protected abstract fun observeFileCount(taskId: String): Flow<Int>
 
-    @Query("SELECT * FROM task_files WHERE taskId = :taskId ORDER BY createdAt ASC, id ASC")
-    suspend fun getFilesForTask(taskId: String): List<TaskFileEntity>
+    @Query("SELECT COUNT(*) FROM task_files WHERE taskId = :taskId")
+    abstract suspend fun countForTask(taskId: String): Int
 
-    @Query("SELECT * FROM task_files")
-    suspend fun getAllFilesSnapshot(): List<TaskFileEntity>
+    fun observeFilesForTask(taskId: String): Flow<List<TaskFileEntity>> =
+        observeFileCount(taskId).map { getFilesForTask(taskId) }
+
+    @Query(FILE_HEADERS + " WHERE taskId = :taskId ORDER BY createdAt, id")
+    protected abstract suspend fun headersForTask(taskId: String): List<TaskFileHeader>
+
+    @Query(FILE_HEADERS + " ORDER BY createdAt, id")
+    protected abstract suspend fun allHeaders(): List<TaskFileHeader>
+
+    @Query("SELECT substr(data, :start, :length) FROM task_files WHERE id = :id")
+    protected abstract suspend fun readChunk(id: String, start: Int, length: Int): ByteArray
+
+    @Transaction
+    open suspend fun getFilesForTask(taskId: String): List<TaskFileEntity> =
+        headersForTask(taskId).map { readFile(it) }
+
+    @Transaction
+    open suspend fun getAllFilesSnapshot(): List<TaskFileEntity> =
+        allHeaders().map { readFile(it) }
+
+    private suspend fun readFile(header: TaskFileHeader): TaskFileEntity {
+        // Each cursor row fits on devices with a 2 MiB CursorWindow. The outer
+        // transaction keeps all slices on the same version during replacement.
+        val data = ByteArray(header.blobLength)
+        var offset = 0
+        while (offset < data.size) {
+            val length = minOf(FILE_CHUNK_BYTES, data.size - offset)
+            val chunk = readChunk(header.id, offset + 1, length)
+            check(chunk.size == length)
+            chunk.copyInto(data, offset)
+            offset += length
+        }
+        return TaskFileEntity(header.id, header.taskId, header.fileName, header.mimeType,
+            header.sizeBytes, data, header.createdAt)
+    }
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertFile(file: TaskFileEntity)
+    abstract suspend fun upsertFile(file: TaskFileEntity)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertFiles(files: List<TaskFileEntity>)
+    abstract suspend fun upsertFiles(files: List<TaskFileEntity>)
 
     @Query("DELETE FROM task_files WHERE id = :id")
-    suspend fun deleteFile(id: String)
+    abstract suspend fun deleteFile(id: String)
 
     @Query("DELETE FROM task_files")
-    suspend fun clearAllFiles()
+    abstract suspend fun clearAllFiles()
 }
 
 @Dao

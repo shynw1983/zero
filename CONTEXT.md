@@ -3,13 +3,13 @@
 > **给 AI 的强制指令**：
 > 1. **禁止全盘扫描项目**。先阅读本文件，仅根据下方列出的“当前涉及文件”按需读取代码。
 > 2. 忽略 `build/`、`app/build/`、`.gradle/`、`.kotlin/`、`.codex-attachments/` 等构建、缓存与附件目录。
-> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.33.1）。
+> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.33.2）。
 
 ---
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.33.1`（`versionCode = 108`，Room **12**，备份 **v10**）。
+* **当前发布版本**：`v2.33.2`（`versionCode = 109`，Room **12**，备份 **v10**）。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -34,6 +34,7 @@
   * `data/backup/ZeroBackupManager.kt`（JSON 备份 `CURRENT_SCHEMA_VERSION = 10`，支持恢复 v1–v10）、`data/backup/WebDavAutoBackupWorker.kt`、`data/backup/WebDavWorkspace.kt`（按账号或访客身份保存凭据、调度及校验后台备份）
   * `data/ai/`（AI 提供方调用）、`data/preferences/`（设置存储）
   * Serverless 端点（Vercel `api/`）：`api/calendar-feed.mjs`、`api/_lib/ics-feed.mjs`、`api/push-dispatch.mjs`、`api/_lib/web-push.mjs`（零依赖 Node VAPID + RFC 8291 加密）与 Supabase 迁移 `supabase/migrations/20261206000100_v233_all_features.sql`
+  * Android 任务附件读取与回归：`core/common/TaskFileHelper.kt`、`data/local/dao/WorkspaceExtraDao.kt`、`data/repository/TaskRepositoryImpl.kt`、`TaskFileHelperTest.kt`、`ZeroBackupManagerTest.kt`。
 * **核心 UI / 页面**：
   * 执行页：`feature/execute/ExecuteHostScreen.kt`（主题切换宿主）、`MonolithThemeView.kt`、`RunwayThemeView.kt`、`AtlasThemeView.kt`（3D 地图主题，含 GroundOverlay 高斯渐变光晕 + 60fps `AtlasSpatialMotionOverlay`）、`AtlasMapStyles.kt`、`AtlasQuestBuilder.kt`
   * 整理库：`feature/tasklist/`（`TaskListPane`、`QuickInputCapsule`、`AntiMisclickTaskCard`、`UndoCapsule`）、`feature/folder/`（`FolderTreePanel`、`TagPlaceConfigDialog` 地点标签配置与 Google Places 实时联想）、`feature/taskdetail/TaskDetailPane.kt`、`feature/calendar/`（`CalendarPane`、`CalendarEventEditorDialog` 含 Google Places 自动补全、`GoogleCalendarIntegration`）、`feature/matrix/`、`feature/trash/`
@@ -51,6 +52,7 @@
 * **测试**：`app/src/test/java/com/zero/todo/`（含 `LocalizationCompletenessTest`、`MainViewModelStateTest`、`core/geofence/PlaceGeofenceTest.kt`）
 
 ## 3. 已完成功能（默认不要改动）
+* [x] **v2.33.2 第二批复核修复 #07–#08**。Android 选取图片时先读取尺寸，再重新打开文件解码。详情、任务复制、备份与同步快照在同一事务内分段读取附件，兼容旧版已保存的大文件。
 * [x] **v2.33.1 第一批复核修复 #01–#06**。Android 按工作区隔离 WebDAV；双端恢复个人备份保留共享分支评论与活动。服务端忽略旧客户端对共享评论的物理删除，重复接受邀请保留当前角色，私人日历订阅支持创建、读取及轮换。Web 推送按账号和浏览器订阅匹配，注册与发送均限制推送服务地址。回归见 `ZeroBackupManagerTest.kt`、`web/tests/workspace-delivery.test.mjs`、`supabase/tests/zero_workspace_backup_and_delivery.sql`。
 * [x] **v2.33.0 全量能力补齐（1–12 全部落地 Android + Web / iOS PWA + Supabase + Vercel API）**：
   * **1. 单任务多条提醒**：`TaskItem.extraReminders`（单任务最多 5 条提醒，Room 12 / 备份 v10），Android `ReminderScheduler` 多槽位闹钟、Web 详情 `+` 增删与 `shiftExtraReminders` 改期顺延。
@@ -169,9 +171,11 @@
 
 ## 4. 当前进度与待解决问题
 
-**2026-12-07 · 实时同步**。线上迁移 `supabase/migrations/20261206223027_realtime_scope_membership.sql` 仅检查调用者本人是否属于信号对应的项目。普通账号无需读取私有成员表。8 份 SQL 回归全过，覆盖个人、共享、无关及已撤销成员的信号可见性。禁用轮询后，Mac Chromium 与 PLP110 真机 WebView 在隔离 PostgreSQL 和 WebSocket 测试网关上双向自动显示任务（2.21 秒、2.07 秒）；生产账号双端验收需专用测试会话。
+**2026-12-07 · v2.33.2**。Android 10、14 在 1 MiB CursorWindow 下验证旧附件内容、任务复制、备份还原和同步数据，覆盖 3 MiB 上限。Android 289 项全部通过，包含本地 Supabase 验证码与共享账号联测。Web 57 项通过，Chromium 桌面、手机和 WebKit 手机流程及两种引擎的主题检查通过。通用和 ARM64 APK 已核对版本、签名、ABI、对齐、SHA-256 和附件分段查询。
 
-**2026-12-07 · v2.33.1**。第一批六项已修复。生产库已应用并核对 `supabase/migrations/20261206203254_workspace_backup_and_delivery_guards.sql`，旧网页订阅会暂停投递。升级后需为当前 Android 工作区重新配置旧 WebDAV，并在对应网页账号重新启用旧推送订阅。Room 12 与备份 v10 兼容。Android 285 项通过、1 项本地 Supabase 联测跳过；Web 56 项通过，Chromium 与 WebKit 流程及主题均通过。隔离 PostgreSQL 验证有效订阅 200、重置后旧链接 404、新链接 200。两份 APK 已核对版本、ABI、签名与 SHA-256。历史 SQL 回归已在后续实时权限修复中全部通过。已确认待处理项为 #07–#08（Android 图片添加与大附件读取）及 #09–#14（推送调度、ICS 时间、模板、筛选、只读批量操作及循环实例）。
+**2026-12-07 · 实时同步**。线上迁移 `supabase/migrations/20261206223027_realtime_scope_membership.sql` 仅检查调用者本人是否属于信号对应的项目。普通账号无需读取私有成员表。8 份 SQL 在隔离的官方 Supabase PostgreSQL 上全部通过，覆盖个人、共享、无关及已撤销成员。Mac Chromium 与 PLP110 真机 Android WebView 使用独立的本地验证码会话。关闭轮询并等 Realtime 确认订阅后，Mac 到手机及反向的个人任务刷新分别为 2.31 秒、10.14 秒，跨账号共享任务改名分别为 2.49 秒、10.72 秒。两端均记录到 WebSocket 信号、同步响应和任务列表更新。生产已核对迁移与权限，设备联测使用隔离账号。
+
+**2026-12-07 · v2.33.1**。第一批六项已修复。生产库已应用并核对 `supabase/migrations/20261206203254_workspace_backup_and_delivery_guards.sql`，旧网页订阅会暂停投递。升级后需为当前 Android 工作区重新配置旧 WebDAV，并在对应网页账号重新启用旧推送订阅。Room 12 与备份 v10 兼容。Android 285 项通过、1 项本地 Supabase 联测跳过；Web 56 项通过，Chromium 与 WebKit 流程及主题均通过。隔离 PostgreSQL 验证有效订阅 200、重置后旧链接 404、新链接 200。两份 APK 已核对版本、ABI、签名与 SHA-256。历史 SQL 回归已在后续实时权限修复中全部通过。当时记录的 Android 附件问题已在 v2.33.2 修复。
 
 **2026-12-07 交接**。本轮 **ZERO `v2.33.0`**（`versionCode = 107`，Room **12**，备份 **v10**）1–12 全部能力、GitHub CI 修复（[`47620919902`](https://github.com/shynw1983/zero/actions/runs/47620919902) / [`47634353479`](https://github.com/shynw1983/zero/actions/runs/47634353479) 全绿）、Supabase 远程迁移（`20261206000100_v233_all_features.sql`）、Vercel 全量 6 项环境变量与 5 分钟 `push-dispatch.yml` 定时任务（[`47634411703`](https://github.com/shynw1983/zero/actions/runs/47634411703)）均已在线生效并验收通过，工作区无未提交源码改动。另已沉淀 **4 套「新功能介绍卡片浮窗」交互原型**（`zero-feature-cards-preview.html`，位于会话 `98b7490e-5503-4e4e-9b9d-0054d40409a2` artifact 目录，尚未改生产代码，待用户后续唤起选定方案后再实装）。
 
@@ -364,7 +368,7 @@
 
 ## 6. 下一步计划（新对话直接从这里开始）
 
-先修第二批 #07–#08 并验证含历史大附件的读取、备份和同步，再处理第三批 #09–#14。复核明细见本地 `outputs/antigravity-review-v2.33.0-reply.txt`。
+接下来处理第三批 #09–#14（推送调度、ICS 时间、模板、筛选、只读批量操作及循环实例）。复核明细见本地 `outputs/antigravity-review-v2.33.0-reply.txt`。
 
 * **已备原型 · 新功能介绍浮窗（待用户唤起时再实装）**：已完成基于 ZERO 真实界面（深/浅主题、4 强调色、手机/折叠屏双栏、v2.33.0 虚构示例任务）的 4 套新功能介绍卡片浮窗交互原型（`zero-feature-cards-preview.html`，位于会话 `98b7490e-5503-4e4e-9b9d-0054d40409a2` artifact 目录）：**A 居中精密卡片 / B 底部抽屉+真实界面聚光灯 / C 场景锚点气泡 / D 整理风可滑卡栈**。当前仅做原型验证、未改动生产代码；后续用户提及“新功能介绍浮窗 / 卡片原型”并选定方案后，再按双端同步实装到 Android（Compose）与 Web（PWA）。
 

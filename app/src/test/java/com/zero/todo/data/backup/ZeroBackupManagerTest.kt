@@ -1,9 +1,11 @@
 package com.zero.todo.data.backup
 
 import android.content.Context
+import android.database.CursorWindow
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.zero.todo.data.cloud.CloudState
+import com.zero.todo.data.cloud.changesSince
 import com.zero.todo.data.local.entity.TaskCommentEntity
 import com.zero.todo.data.local.ZeroDatabase
 import com.zero.todo.data.local.dao.FolderDao
@@ -23,6 +25,7 @@ import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -30,6 +33,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
 import java.time.ZoneId
 import java.time.YearMonth
 
@@ -126,6 +130,55 @@ class ZeroBackupManagerTest {
     @After
     fun tearDown() {
         database.close()
+    }
+
+    @Test
+    @Config(sdk = [29, 34])
+    fun historicalBlobFitsSmallCursorWindowsInDetailsDuplicationBackupAndCloudChanges() = runBlocking {
+        val task = taskRepository.createTask("Historical PDF")
+        val bytes = kotlin.random.Random(2332).nextBytes(2 * 1024 * 1024 + 513 * 1024 + 17)
+        val originalSize = ReflectionHelpers.getStaticField<Int>(CursorWindow::class.java, "sCursorWindowSize")
+        ReflectionHelpers.setStaticField(CursorWindow::class.java, "sCursorWindowSize", 1024 * 1024)
+        try {
+            database.openHelper.writableDatabase.execSQL(
+                "INSERT INTO task_files(id,taskId,fileName,mimeType,sizeBytes,data,createdAt) VALUES(?,?,?,?,?,?,?)",
+                arrayOf("legacy-pdf", task.id, "archive.pdf", "application/pdf", bytes.size, bytes, 123L)
+            )
+            val visible = taskRepository.observeTaskFiles(task.id).first().single()
+            assertEquals("archive.pdf", visible.fileName)
+            assertArrayEquals(bytes, visible.data)
+            val json = backupManager.exportJson()
+            val changes = changesSince(JSONObject(json), null)
+            val fileChange = (0 until changes.length()).map(changes::getJSONObject)
+                .single { it.getString("kind") == "taskFiles" }.getJSONObject("after")
+            assertArrayEquals(bytes, android.util.Base64.decode(fileChange.getString("data"), android.util.Base64.DEFAULT))
+            val copy = requireNotNull(taskRepository.duplicateTaskSubtree(task.id, "copy"))
+            assertArrayEquals(bytes, database.taskFileDao().getFilesForTask(copy.id).single().data)
+            backupManager.importJson(json)
+            val restored = database.taskFileDao().getAllFilesSnapshot().single()
+            assertEquals("legacy-pdf", restored.id)
+            assertArrayEquals(bytes, restored.data)
+            val limit = kotlin.random.Random(33).nextBytes(3 * 1024 * 1024)
+            taskRepository.addTaskFile(task.id, "limit.bin", "application/octet-stream", limit)
+            assertArrayEquals(limit, database.taskFileDao().getFilesForTask(task.id).last().data)
+
+            // A cloud restore can replace an attachment while its detail screen is open.
+            val firstRead = CompletableDeferred<Unit>()
+            val replacement = byteArrayOf(8, 9)
+            withTimeout(10_000) {
+                val refreshed = async {
+                    taskRepository.observeTaskFiles(task.id).first { files ->
+                        firstRead.complete(Unit)
+                        files.any { it.id == restored.id && it.data.contentEquals(replacement) }
+                    }
+                }
+                firstRead.await()
+                database.taskFileDao().upsertFile(restored.copy(data = replacement, sizeBytes = replacement.size))
+                assertEquals(2, refreshed.await().size)
+            }
+        } finally {
+            ReflectionHelpers.setStaticField(CursorWindow::class.java, "sCursorWindowSize", originalSize)
+        }
     }
 
     @Test
