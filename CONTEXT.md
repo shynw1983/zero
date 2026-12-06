@@ -18,7 +18,7 @@
     --no-daemon --max-workers=4 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m"
   ```
   * v2.19.0 完整构建约 14 分钟，含 Mapbox SDK、R8 和资源压缩。发布构建使用 `--no-daemon` 和 4G 堆。
-  * v2.30.0 提交为 `d5c6666`（App Labs `d068898`，Web `zero2do-b185d482f80cc77b`；Supabase 迁移 `20261204000100_calendar_events_sync.sql` 已在线执行）；v2.29.0 提交为 `0eb51bc`（App Labs `e51901c`，Web `zero2do-f876c6fc5183714d`，CI `#46722846483` 全绿；`20261202010000_realtime_signals_and_lww_merge.sql` RLS 生效）；v2.28.0 提交为 `6d525e9`。
+  * v2.33.0 发布提交为 `1cc8205`（CI 修复 `ba773b9`，云端迁移与推送定时 `2eba48f`，App Labs `ba77cf4`，Web `8a58489a70b48872`；Supabase 迁移 `20261206000100_v233_all_features.sql` 与 Vercel 6 项环境变量已生效）；v2.30.0 提交为 `d5c6666`（App Labs `d068898`，Web `zero2do-b185d482f80cc77b`；Supabase 迁移 `20261204000100_calendar_events_sync.sql` 已在线执行）；v2.29.0 提交为 `0eb51bc`（App Labs `e51901c`，Web `zero2do-f876c6fc5183714d`，CI `#46722846483` 全绿；`20261202010000_realtime_signals_and_lww_merge.sql` RLS 生效）；v2.28.0 提交为 `6d525e9`。
   * Android SDK：`/Users/wushengyin/Library/Android/sdk`。
 
 ## 2. 核心目录与关键文件（无需扫盘，直接定位）
@@ -168,6 +168,8 @@
 
 ## 4. 当前进度与待解决问题
 
+**2026-12-07 交接**。本轮 **ZERO `v2.33.0`**（`versionCode = 107`，Room **12**，备份 **v10**）1–12 全部能力、GitHub CI 修复（[`47620919902`](https://github.com/shynw1983/zero/actions/runs/47620919902) / [`47634353479`](https://github.com/shynw1983/zero/actions/runs/47634353479) 全绿）、Supabase 远程迁移（`20261206000100_v233_all_features.sql`）、Vercel 全量 6 项环境变量与 5 分钟 `push-dispatch.yml` 定时任务（[`47634411703`](https://github.com/shynw1983/zero/actions/runs/47634411703)）均已在线生效并验收通过，工作区无未提交源码改动。另已沉淀 **4 套「新功能介绍卡片浮窗」交互原型**（`zero-feature-cards-preview.html`，位于会话 `98b7490e-5503-4e4e-9b9d-0054d40409a2` artifact 目录，尚未改生产代码，待用户后续唤起选定方案后再实装）。
+
 **2026-12-06（v2.33.0 全量发布：功能 1–12 全部落地）**。已完成 1–12 全部分步实现与测试（代码提交 `1cc8205`，CI 浏览器/WebKit 修复 `ba773b9`，App Labs 提交 `ba77cf4`）：`testDebugUnitTest` **284 项通过、0 失败、1 项本地 Supabase 集成测试跳过**；Web `node --test web/tests/*.test.mjs` **53 项全通过**，`python3 web/build.py` 资源哈希为 `8a58489a70b48872`（44 离线资源，线上 `https://zero2do.vercel.app/web-release.json` 及 `/api/calendar-feed?token=invalid` HTTP 404 已核对上线）；GitHub Actions 全量 CI 浏览器回归（Chromium 桌面/手机 + WebKit 手机 + Chromium/WebKit 三主题八配色七宽屏样式对照）全绿；通用 APK（`165,571,953` 字节，SHA-256 `6802d489094beebc39b992ccb647d0a174b3eab89240c52dc6f15d1a8b51d87b`）与 ARM64 APK（`73,777,122` 字节，SHA-256 `228706c372ca7e8f7857ce2e55c7ef01ff6cfb1d9b72ac4a58b7df39d242ee1a`）均已核对签名（`CN=Android Debug` SHA-1 `9d08b4d7cc77d342b6f7652df09aac076f85feea`）、`versionCode=107` 及 HTTP 200 下载。[Android 发布记录](https://github.com/shynw1983/zero/releases/tag/v2.33.0) · [Web CI 全绿记录](https://github.com/shynw1983/zero/actions/runs/47620919902)
 * **云端配置已全面就绪并验收通过（2026-12-06）**：
   1. 已在 Supabase 项目 `uoojxnecjayvyzukqsbv`（`zero`）成功执行 `supabase/migrations/20261206000100_v233_all_features.sql`（含 `zero_update_member_role` 参数名兼容修复与 `write_comment` 查看者评论权限放行）。
@@ -302,7 +304,7 @@
 * **卡点 / 已知问题**：
   * 设备日历间的移动在本机单次事务中完成。带邀请、单独修改的重复实例或服务商专属字段的日程需要原日历应用管理。
   * 网页通过 .ics 导入外部日历，原件由用户确认导入后删除。Android 写入设备日历后的云端同步由目标账户负责。
-  * 每个任务保存一个提醒。Android 的实际通知依赖系统授权；Web / iOS 主屏版仅在网页开启前台提醒且处于前台时提示。
+  * `v2.33.0` 起每任务最多支持 5 条提醒并已接入后台 Web Push（5 分钟定时调度）；Android 实际送达依赖系统通知与精确闹钟权限，iOS 网页推送需先「添加到主屏幕」并授权通知。
   * 分期规则保存在当前设备的工作区。无年度的标题跨年遇到同名任务会打开已有项；需区分不同年度时可在标题添加年度。
   * 常驻更新入口从本次网页发布起可用。此前停在 v2.29.0 的 Chrome 标签已通过原有更新按钮切到 v2.30.3，并在账号页确认实时同步恢复。
   * 月历动效的触感和流畅度仍待日语折叠屏真机复核。
