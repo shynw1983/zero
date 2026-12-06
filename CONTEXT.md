@@ -153,6 +153,8 @@
 
 ## 4. 当前进度与待解决问题
 
+**2026-12-06 交接**。本轮分期续号与设置继承、提前 7 天和 14 天提醒、清单数量与复用、日历迁移均已发布。最新功能提交为 `81cae76`，本轮功能代码已全部提交。v2.32.3 的通用与 ARM64 安装包均已核对签名和下载校验值，App Labs 发布提交为 `7aec06d`。正式网页版资源版本为 `9fce73dcc7ed16f3`，桌面 Chromium 与 iPhone 尺寸 WebKit 均已验证备注下方的单条导出入口。[Android 发布记录](https://github.com/shynw1983/zero/releases/tag/v2.32.3) · [发布提交的 CI 结果](https://github.com/shynw1983/zero/actions/runs/47456479574)
+
 **2026-12-05（v2.32.3，Google 日历跨账号）**。以两个同名日历验证双向移动、多条提醒、从系列中段打开、跨夏令时修改、写入失败回滚，以及邀请和例外日期保留原件。Android 274 项通过，1 项本地集成测试跳过。Web 44 项通过，Chromium 和 WebKit 已验证折叠入口与单条导出。真实 Google 账号的云端同步待双设备复查。
 
 **2026-12-05（v2.32.2，日程所属日历）**。Android 已验证目标不可写时保留原件，以及在目标提交后中断时重试可复用同一日程。桌面 Chromium 和 iPhone 尺寸 WebKit 已实测单条 .ics 导出，包含原有提醒、重复规则和地点。真实 Google 账号的跨设备同步待实机复核。
@@ -199,6 +201,7 @@
 * **五人内测基线（v2.24.0 / code 74）**：设置内的邮箱验证码、个人跨端同步、指定邮箱项目邀请、共享任务编辑和冲突恢复。本地 Supabase Auth、Mailpit 和 PostgreSQL 已验证邮箱验证码登录、同账号个人同步、邀请和成员回写，以及重试和个人计划隔离。Android 204 项及 Web 24 项测试通过，通用 Release APK 构建通过，签名与 v2.23.5 一致；已从同一账号的 iPhone 尺寸 WebKit 读到 Android Room 写入的私人任务和共享修改。Chrome、WebKit 均通过布局及离线回归。Android 切换账号会清空上个工作区的撤销、搜索、任务选择和未确认的恢复预览。内测分支为 `codex/supabase-five-user-pilot`。
 * **托管验证码（2026-11-30）**：东京 `zero` 使用 Resend 通过 TLS SMTP 发信，发件人为 `ZERO <no-reply@foundr1.jp>`。专用密钥仅能从已验证的 `foundr1.jp` 发信。正式环境按仓库模板显示六位验证码，十分钟有效。两个内测地址各请求一次，Auth 均返回 HTTP 200，Resend 均记录为 `delivered`。
 * **当前涉及的核心文件**：
+  * 日历移动与导出的回归用例见 `app/src/test/java/com/zero/todo/data/calendar/DeviceCalendarMoveTest.kt`（账号间移动、提醒及回滚）、同目录的 `GoogleCalendarSourceTest.kt`（ZERO 日程移到设备日历），以及 `web/tests/event-calendar-flow.cjs`（折叠入口、导出内容和原件保留）。
   * 提醒计算、改期和选项见 `core/common/TaskReminderTiming.kt`、`feature/{taskdetail/TaskDetailPane,main/MainViewModel}.kt`、`data/repository/TaskRepositoryImpl.kt` 和 `web/src/{model,views,app,settings-view}.mjs`。回归见 `TaskReminderTimingTest.kt`、`TaskPlanRowTest.kt` 和 `web/tests/{model.test.mjs,browser-smoke.cjs}`。
   * 分期续号见 `core/common/InstallmentTitle.kt`、`feature/taskdetail/InstallmentDialog.kt`、`data/repository/TaskRepositoryImpl.kt` 及 `web/src/{installments,installment-dialog,app}.mjs`。两端读取同一套四语样例 `app/src/test/resources/installment-titles.tsv`。
   * 网页强制更新见 `web/src/{web-update,settings-view,cloud-account,app}.mjs`、`web/build.py` 和 `vercel.json`。双版本浏览器回归见 `web/tests/browser-smoke.cjs`：先等待首个离线包激活，再验证断网重试、升级及待同步任务保留。正式站日文 Chrome 已通过「強制更新」确认版本。
@@ -331,7 +334,7 @@
 
 ## 6. 下一步计划（新对话直接从这里开始）
 
-用两个真实 Google 账号双向移动个人日程，核对云端最终归属及实体设备上的通知。
+优先在 Android 上用两个真实 Google 账号创建一条带两次提醒的个人重复测试日程。从系列中段打开，在备注下方展开「移动到其他日历」，将日程从 A 移到 B。同步后在另一台设备确认仅 B 有整组日程、首期日期和两次提醒均正确，再反向移回 A，复核归属及实际通知送达。
 
 用日语折叠屏的住民税任务续建一期，设好截止日后复核厂商后台实际送达的通知。
 
