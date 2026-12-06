@@ -526,7 +526,7 @@ async function main() {
   const browser = await engine.launch({ executablePath: values.browser === 'chromium' ? process.env.CHROME_PATH : undefined });
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 800 }, locale: 'ja-JP',
-      timezoneId: 'Asia/Tokyo', colorScheme: 'dark', deviceScaleFactor: 1, reducedMotion: 'reduce' });
+      timezoneId: 'Asia/Tokyo', colorScheme: 'dark', deviceScaleFactor: 1, reducedMotion: 'reduce', serviceWorkers: 'block' });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     // Keep map-provider traffic out of the browser layout test.

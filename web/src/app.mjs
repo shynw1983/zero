@@ -2038,7 +2038,9 @@ try {
   if(sessionStorage.getItem('zero-pending-invite'))showSettings('account');
   if(account.session()){
     realtimeWatcher.start();
-    getPushSubscription().then(sub=>{pushEnabled=Boolean(sub);if(sub && cloudConfig.vapidPublicKey){const j=sub.toJSON();account.rpc('register_push',{sub_endpoint:j.endpoint||sub.endpoint,sub_p256dh:j.keys?.p256dh||'',sub_auth:j.keys?.auth||'',sub_user_agent:navigator.userAgent||''}).catch(()=>{});}}).catch(()=>{});
+    if(cloudConfig.vapidPublicKey){
+      getPushSubscription().then(sub=>{pushEnabled=Boolean(sub);if(sub){const j=sub.toJSON();account.rpc('register_push',{sub_endpoint:j.endpoint||sub.endpoint,sub_p256dh:j.keys?.p256dh||'',sub_auth:j.keys?.auth||'',sub_user_agent:navigator.userAgent||''}).catch(()=>{});}}).catch(()=>{});
+    }
   }
   autoSync();
   setInterval(()=>{if(!cloudRealtimeLive||Date.now()-(cloudSyncedAt??0)>=45000)autoSync();},15000);
