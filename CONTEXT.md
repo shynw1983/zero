@@ -169,9 +169,10 @@
 ## 4. 当前进度与待解决问题
 
 **2026-12-06（v2.33.0 全量发布：功能 1–12 全部落地）**。已完成 1–12 全部分步实现与测试（代码提交 `1cc8205`，CI 浏览器/WebKit 修复 `ba773b9`，App Labs 提交 `ba77cf4`）：`testDebugUnitTest` **284 项通过、0 失败、1 项本地 Supabase 集成测试跳过**；Web `node --test web/tests/*.test.mjs` **53 项全通过**，`python3 web/build.py` 资源哈希为 `8a58489a70b48872`（44 离线资源，线上 `https://zero2do.vercel.app/web-release.json` 及 `/api/calendar-feed?token=invalid` HTTP 404 已核对上线）；GitHub Actions 全量 CI 浏览器回归（Chromium 桌面/手机 + WebKit 手机 + Chromium/WebKit 三主题八配色七宽屏样式对照）全绿；通用 APK（`165,571,953` 字节，SHA-256 `6802d489094beebc39b992ccb647d0a174b3eab89240c52dc6f15d1a8b51d87b`）与 ARM64 APK（`73,777,122` 字节，SHA-256 `228706c372ca7e8f7857ce2e55c7ef01ff6cfb1d9b72ac4a58b7df39d242ee1a`）均已核对签名（`CN=Android Debug` SHA-1 `9d08b4d7cc77d342b6f7652df09aac076f85feea`）、`versionCode=107` 及 HTTP 200 下载。[Android 发布记录](https://github.com/shynw1983/zero/releases/tag/v2.33.0) · [Web CI 全绿记录](https://github.com/shynw1983/zero/actions/runs/47620919902)
-* **一次性云端部署待办（需用户在控制台执行）**：
-  1. 在 Supabase SQL Editor 执行 [20261206000100_v233_all_features.sql](supabase/migrations/20261206000100_v233_all_features.sql)（激活 Viewer 权限校验、评论/负责人/文件/模板/偏好云同步 RPC、`.ics` 私密订阅与推送注册表）。
-  2. 在 Vercel `zero2do` 环境变量配置 `SUPABASE_URL`、`SUPABASE_SERVICE_ROLE_KEY`、`VAPID_PUBLIC_KEY`、`VAPID_PRIVATE_KEY`、`VAPID_SUBJECT`、`CRON_SECRET`，并用外部定时任务每 1–5 分钟携带 `Authorization: Bearer <CRON_SECRET>` 请求 `https://zero2do.vercel.app/api/push-dispatch`。
+* **云端配置已全面就绪并验收通过（2026-12-06）**：
+  1. 已在 Supabase 项目 `uoojxnecjayvyzukqsbv`（`zero`）成功执行 `supabase/migrations/20261206000100_v233_all_features.sql`（含 `zero_update_member_role` 参数名兼容修复与 `write_comment` 查看者评论权限放行）。
+  2. 已在 Vercel 项目 `zero2do` 配置全量 6 个环境变量（`SUPABASE_URL`、`SUPABASE_SERVICE_ROLE_KEY`、`VAPID_PUBLIC_KEY`、`VAPID_PRIVATE_KEY`、`VAPID_SUBJECT`、`CRON_SECRET`）。
+  3. 已配置 GitHub Actions 定时推送工作流 [.github/workflows/push-dispatch.yml](.github/workflows/push-dispatch.yml)（每 5 分钟携带 GitHub Secret `CRON_SECRET` 调用 `https://zero2do.vercel.app/api/push-dispatch`）。
 
 **2026-12-06（v2.32.4 审阅修复与发布）**。基于 v2.30.1–v2.32.3 代码审阅完成全部 7 项修复并发布至全端（提交 `cb4edcc`）。Android `testDebugUnitTest` **279 项通过、1 项本地 Supabase 集成测试跳过**；Web `node --test web/tests/*.test.mjs` **48 项全通过**，`python3 web/build.py` 构建资源哈希为 `4f466bc143f80246`（线上 https://zero2do.vercel.app/web-release.json 已核对一致）。通用 APK（`165,471,409` 字节，SHA-256 `5ed3a2c3c3e9bc424950908856a317980392239ee67a3d37db51c42cad918754`）与 ARM64 APK（`73,676,578` 字节，SHA-256 `6236769ddd305316dd782967f2cb31ba5377c5c7e8395ef34bb275fdfb61a213`）均已核对签名（`CN=Android Debug` SHA-1 `9d08b4d7cc77d342b6f7652df09aac076f85feea`）与 HTTP 200 下载，App Labs 发布提交为 `5b63b2d`。[Android 发布记录](https://github.com/shynw1983/zero/releases/tag/v2.32.4)
 

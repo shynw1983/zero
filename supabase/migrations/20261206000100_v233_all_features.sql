@@ -377,12 +377,12 @@ begin
   return jsonb_build_object('owner', owner_name, 'canManage', access_row.owner_id = viewer, 'entries', roster);
 end $$;
 
-create or replace function public.zero_update_member_role(task_id text, handle uuid, new_role text) returns jsonb
+create or replace function public.zero_update_member_role(task_id text, handle uuid, role text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   viewer uuid := zero_private.caller();
   target uuid;
-  clean_role text := lower(trim(new_role));
+  clean_role text := lower(trim(zero_update_member_role.role));
 begin
   perform pg_advisory_xact_lock(20817, 5);
   if clean_role not in ('editor', 'viewer') then raise exception 'zero_invalid'; end if;
@@ -430,7 +430,9 @@ begin
 
   if storage is null then raise exception 'zero_scope'; end if;
   if owner <> viewer and not zero_private.task_can_edit(viewer, task_id) then
-    raise exception 'zero_access';
+    if previous is not null or edited is null or coalesce((edited->>'isDeleted')::boolean, false) then
+      raise exception 'zero_access';
+    end if;
   end if;
 
   select r.body into current_row
