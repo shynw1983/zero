@@ -16,6 +16,8 @@ declare
   res jsonb;
   sig_rev bigint;
   b_count int;
+  project_scope uuid;
+  invite_token uuid;
 begin
   perform set_config('request.jwt.claim.sub', a::text, true);
   perform public.zero_sync(jsonb_build_array(jsonb_build_object('kind','tasks','id','t1','after',base)), '{}');
@@ -70,5 +72,18 @@ begin
   if b_count <> 0 then
     raise exception 'RLS leaked zero_sync_signals across users';
   end if;
+
+  perform set_config('request.jwt.claim.sub', a::text, true);
+  perform public.zero_invite_person('t1', b, 'viewer');
+  invite_token := (public.zero_task_sharing('t1')->'entries'->0->>'handle')::uuid;
+  perform set_config('request.jwt.claim.sub', b::text, true);
+  project_scope := public.zero_join(invite_token);
+  if not exists(select from public.zero_sync_signals where scope = project_scope)
+    then raise exception 'member cannot read shared signal'; end if;
+  if exists(select from public.zero_sync_signals where scope = a)
+    then raise exception 'membership exposed the owner private signal'; end if;
+  perform public.zero_leave_task_access('t1');
+  if exists(select from public.zero_sync_signals where scope = project_scope)
+    then raise exception 'departing member retained shared signal access'; end if;
 end $$;
 rollback;

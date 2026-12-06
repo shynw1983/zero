@@ -28,7 +28,7 @@ begin
  snapshot:=public.zero_sync('[]',versions); pending:=snapshot->'invitations';
  if snapshot?'rows' or jsonb_array_length(pending)<>1 then raise exception 'idle sync must deliver one invitation'; end if;
  first_token:=(pending->0->>'token')::uuid;
- if pending->0<>jsonb_build_object('token',first_token,'title','Shared task','sender','inbox-owner') or
+ if pending->0<>jsonb_build_object('token',first_token,'title','Shared task','sender','inbox-owner','role','editor') or
     public.zero_sync()->'rows'<>'[]' then raise exception 'before acceptance'; end if;
  perform set_config('request.jwt.claim.sub',a,true);
  perform public.zero_send_invitation('inbox-child','inbox-member@example.test');

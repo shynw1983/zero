@@ -109,7 +109,11 @@ begin
   if not public.zero_delete_account() then
     raise exception 'delete account returned false';
   end if;
-  if exists (select from auth.users where id = a) then
+end $$;
+-- The client calls the deletion RPC. Only the fixture administrator may inspect auth.users.
+reset role;
+do $$ begin
+  if exists (select from auth.users where id = '85be6f49-037d-47f9-a215-100000000001') then
     raise exception 'auth user still exists after delete';
   end if;
 end $$;

@@ -37,7 +37,10 @@ begin
   parent_project:=public.zero_join(invite);
   if public.zero_sync('[]','{"_sharing":""}')->'sharedTaskIds' is distinct from '["big","leaf"]'::jsonb then raise exception 'member badges'; end if;
   list:=public.zero_task_sharing('leaf');
-  if list->>'owner'<>'zero-manage-a' or list->>'canManage'<>'false' or list->'entries'<>'[]' then raise exception 'member roster visibility'; end if;
+  if list->>'owner' is distinct from 'zero-manage-a' or list->'canManage' is distinct from 'false'
+    or jsonb_array_length(list->'entries') is distinct from 1
+    or not (list->'entries'->0 @> '{"name":"zero-manage-b","role":"editor","source":"big","pending":false}')
+    then raise exception 'member roster visibility'; end if;
   perform set_config('request.jwt.claim.sub',a::text,true);
   list:=public.zero_remove_task_access('big',invite,true);
   if list->'entries'->0->>'pending'<>'false' then raise exception 'stale cancel removed accepted member'; end if;

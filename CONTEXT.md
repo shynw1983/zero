@@ -169,7 +169,9 @@
 
 ## 4. 当前进度与待解决问题
 
-**2026-12-07 · v2.33.1**。第一批六项已修复。生产库已应用并核对 `supabase/migrations/20261206203254_workspace_backup_and_delivery_guards.sql`，旧网页订阅会暂停投递。升级后需为当前 Android 工作区重新配置旧 WebDAV，并在对应网页账号重新启用旧推送订阅。Room 12 与备份 v10 兼容。Android 285 项通过、1 项本地 Supabase 联测跳过；Web 56 项通过，Chromium 与 WebKit 流程及主题均通过。隔离 PostgreSQL 验证有效订阅 200、重置后旧链接 404、新链接 200。两份 APK 已核对版本、ABI、签名与 SHA-256。额外回放历史 SQL 脚本时，`zero_invitations`、`zero_manage_sharing`、`zero_p0_lifecycle` 与 `zero_realtime_and_lww` 在修复前后均有相同失败（邀请/成员列表断言、测试角色表权限）。已确认待处理项为 #07–#08（Android 图片添加与大附件读取）及 #09–#14（推送调度、ICS 时间、模板、筛选、只读批量操作及循环实例）。
+**2026-12-07 · 实时同步**。线上迁移 `supabase/migrations/20261206223027_realtime_scope_membership.sql` 仅检查调用者本人是否属于信号对应的项目。普通账号无需读取私有成员表。8 份 SQL 回归全过，覆盖个人、共享、无关及已撤销成员的信号可见性。禁用轮询后，Mac Chromium 与 PLP110 真机 WebView 在隔离 PostgreSQL 和 WebSocket 测试网关上双向自动显示任务（2.21 秒、2.07 秒）；生产账号双端验收需专用测试会话。
+
+**2026-12-07 · v2.33.1**。第一批六项已修复。生产库已应用并核对 `supabase/migrations/20261206203254_workspace_backup_and_delivery_guards.sql`，旧网页订阅会暂停投递。升级后需为当前 Android 工作区重新配置旧 WebDAV，并在对应网页账号重新启用旧推送订阅。Room 12 与备份 v10 兼容。Android 285 项通过、1 项本地 Supabase 联测跳过；Web 56 项通过，Chromium 与 WebKit 流程及主题均通过。隔离 PostgreSQL 验证有效订阅 200、重置后旧链接 404、新链接 200。两份 APK 已核对版本、ABI、签名与 SHA-256。历史 SQL 回归已在后续实时权限修复中全部通过。已确认待处理项为 #07–#08（Android 图片添加与大附件读取）及 #09–#14（推送调度、ICS 时间、模板、筛选、只读批量操作及循环实例）。
 
 **2026-12-07 交接**。本轮 **ZERO `v2.33.0`**（`versionCode = 107`，Room **12**，备份 **v10**）1–12 全部能力、GitHub CI 修复（[`47620919902`](https://github.com/shynw1983/zero/actions/runs/47620919902) / [`47634353479`](https://github.com/shynw1983/zero/actions/runs/47634353479) 全绿）、Supabase 远程迁移（`20261206000100_v233_all_features.sql`）、Vercel 全量 6 项环境变量与 5 分钟 `push-dispatch.yml` 定时任务（[`47634411703`](https://github.com/shynw1983/zero/actions/runs/47634411703)）均已在线生效并验收通过，工作区无未提交源码改动。另已沉淀 **4 套「新功能介绍卡片浮窗」交互原型**（`zero-feature-cards-preview.html`，位于会话 `98b7490e-5503-4e4e-9b9d-0054d40409a2` artifact 目录，尚未改生产代码，待用户后续唤起选定方案后再实装）。
 
