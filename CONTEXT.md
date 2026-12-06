@@ -50,7 +50,7 @@
 * **测试**：`app/src/test/java/com/zero/todo/`（含 `LocalizationCompletenessTest`、`MainViewModelStateTest`、`core/geofence/PlaceGeofenceTest.kt`）
 
 ## 3. 已完成功能（默认不要改动）
-* [x] **v2.32.4 审阅加固与边界修复**：修复创建下一期后未同步地理围栏；强化设备日历跨账号移动（支持副日历 `OWNER_ACCOUNT` 归属识别、剥离跨账号不兼容 `EVENT_COLOR`、保留数值列类型、在后续实例清除重复时保留当前打开日程时间）；优化 ZERO 日程移至设备日历（将 `applyBatch` 移出 Room 写事务外、校验证书/日历提醒上限、按目标日历区分幂等标记并刷新视图）；修复 Web 强制更新在 SW 未真正更新时误判成功的问题；扩展 `Q`/`Quarter`/`Term`/`Part` 分期前缀并修复 Web 弹窗全量已保存规则匹配及 Android `InstallmentDialog` 状态键；补齐 Android 无截止日时编辑/关闭待定分期提醒入口；修复快录快捷栏紧凑模式保留带文字按钮边距。
+* [x] **v2.32.4 审阅加固与边界修复**：修复创建下一期后未同步地理围栏；强化设备日历跨账号移动（支持副日历 `OWNER_ACCOUNT` 归属识别、剥离跨账号不兼容 `EVENT_COLOR`、保留数值列类型、在后续实例清除重复时保留当前打开日程时间）；优化 ZERO 日程移至设备日历（将 `applyBatch` 移出 Room 写事务外、校验日历提醒上限、按目标日历区分幂等标记并刷新视图）；修复 Web 强制更新在 SW 未真正更新时误判成功的问题；扩展 `Q`/`Quarter`/`Term`/`Part` 分期前缀并修复 Web 弹窗全量已保存规则匹配及 Android `InstallmentDialog` 状态键；补齐 Android 无截止日时编辑/关闭待定分期提醒入口；修复快录快捷栏紧凑模式保留带文字按钮边距。
 * [x] **v2.32.3 跨账号移动日程**。已有日程的移动入口默认收在备注下方。Android 可在设备上的可写 Google 账号之间移动个人日程，保留重复起点和多条提醒，带受邀者等服务商信息的日程交给原日历应用管理。网页版将单条导出收在编辑页下部。
 * [x] **v2.32.2 修改日程所属日历**。Android 的已有 ZERO 日程可在编辑页移到设备上可写的 Google 等日历，连同重复规则及提醒一起移动。Web / iOS 可在编辑页导出单条日程，导入目标日历后自行删除原件。
 * [x] **v2.32.1 分期任务继承设置**。新一期继承有效标签、提醒、优先级、预计用时、第一步和地点触发方式。截止日期可稍后填写，已有同一期保留单独调整。Room 11 和备份 v9 保存待定日期的提醒规则。
@@ -153,6 +153,8 @@
 * [x] **v2.25.0 公开注册与站内邀请**：打开 Android、Web 或 iOS PWA 即可用邮箱验证码登录或注册。新用户选择唯一昵称，旧账号补填一次。任务详情支持以昵称或邮箱查找用户，显示名字后发送邀请；受邀人查看邀请人昵称并在 ZERO 内接受。
 
 ## 4. 当前进度与待解决问题
+
+**2026-12-06（v2.32.4 审阅修复与发布）**。基于 v2.30.1–v2.32.3 代码审阅完成全部 7 项修复并发布至全端（提交 `cb4edcc`）。Android `testDebugUnitTest` **279 项通过、1 项本地 Supabase 集成测试跳过**；Web `node --test web/tests/*.test.mjs` **48 项全通过**，`python3 web/build.py` 构建资源哈希为 `4f466bc143f80246`（线上 https://zero2do.vercel.app/web-release.json 已核对一致）。通用 APK（`165,471,409` 字节，SHA-256 `5ed3a2c3c3e9bc424950908856a317980392239ee67a3d37db51c42cad918754`）与 ARM64 APK（`73,676,578` 字节，SHA-256 `6236769ddd305316dd782967f2cb31ba5377c5c7e8395ef34bb275fdfb61a213`）均已核对签名（`CN=Android Debug` SHA-1 `9d08b4d7cc77d342b6f7652df09aac076f85feea`）与 HTTP 200 下载，App Labs 发布提交为 `5b63b2d`。[Android 发布记录](https://github.com/shynw1983/zero/releases/tag/v2.32.4)
 
 **2026-12-06 交接**。本轮分期续号与设置继承、提前 7 天和 14 天提醒、清单数量与复用、日历迁移均已发布。最新功能提交为 `81cae76`，本轮功能代码已全部提交。v2.32.3 的通用与 ARM64 安装包均已核对签名和下载校验值，App Labs 发布提交为 `7aec06d`。正式网页版资源版本为 `9fce73dcc7ed16f3`，桌面 Chromium 与 iPhone 尺寸 WebKit 均已验证备注下方的单条导出入口。[Android 发布记录](https://github.com/shynw1983/zero/releases/tag/v2.32.3) · [发布提交的 CI 结果](https://github.com/shynw1983/zero/actions/runs/47456479574)
 
