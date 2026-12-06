@@ -168,7 +168,7 @@
 
 ## 4. 当前进度与待解决问题
 
-**2026-12-06（v2.33.0 全量发布：功能 1–12 全部落地）**。已完成 1–12 全部分步实现与测试：`testDebugUnitTest` **284 项通过、0 失败、1 项本地 Supabase 集成测试跳过**；Web `node --test web/tests/*.test.mjs` **53 项全通过**，`python3 web/build.py` 资源哈希为 `f22d1f2c522ffe68`（44 离线资源）；通用 APK（`165,571,953` 字节，SHA-256 `6802d489094beebc39b992ccb647d0a174b3eab89240c52dc6f15d1a8b51d87b`）与 ARM64 APK（`73,777,122` 字节，SHA-256 `228706c372ca7e8f7857ce2e55c7ef01ff6cfb1d9b72ac4a58b7df39d242ee1a`）均已核对签名（`CN=Android Debug` SHA-1 `9d08b4d7cc77d342b6f7652df09aac076f85feea`）与 `versionCode=107`。
+**2026-12-06（v2.33.0 全量发布：功能 1–12 全部落地）**。已完成 1–12 全部分步实现与测试（代码提交 `1cc8205`，App Labs 提交 `ba77cf4`）：`testDebugUnitTest` **284 项通过、0 失败、1 项本地 Supabase 集成测试跳过**；Web `node --test web/tests/*.test.mjs` **53 项全通过**，`python3 web/build.py` 资源哈希为 `f22d1f2c522ffe68`（44 离线资源，线上 `https://zero2do.vercel.app/web-release.json` 及 `/api/calendar-feed?token=invalid` HTTP 404 已核对上线）；通用 APK（`165,571,953` 字节，SHA-256 `6802d489094beebc39b992ccb647d0a174b3eab89240c52dc6f15d1a8b51d87b`）与 ARM64 APK（`73,777,122` 字节，SHA-256 `228706c372ca7e8f7857ce2e55c7ef01ff6cfb1d9b72ac4a58b7df39d242ee1a`）均已核对签名（`CN=Android Debug` SHA-1 `9d08b4d7cc77d342b6f7652df09aac076f85feea`）、`versionCode=107` 及 HTTP 200 下载。[Android 发布记录](https://github.com/shynw1983/zero/releases/tag/v2.33.0)
 * **一次性云端部署待办（需用户在控制台执行）**：
   1. 在 Supabase SQL Editor 执行 [20261206000100_v233_all_features.sql](supabase/migrations/20261206000100_v233_all_features.sql)（激活 Viewer 权限校验、评论/负责人/文件/模板/偏好云同步 RPC、`.ics` 私密订阅与推送注册表）。
   2. 在 Vercel `zero2do` 环境变量配置 `SUPABASE_URL`、`SUPABASE_SERVICE_ROLE_KEY`、`VAPID_PUBLIC_KEY`、`VAPID_PRIVATE_KEY`、`VAPID_SUBJECT`、`CRON_SECRET`，并用外部定时任务每 1–5 分钟携带 `Authorization: Bearer <CRON_SECRET>` 请求 `https://zero2do.vercel.app/api/push-dispatch`。
