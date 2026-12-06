@@ -594,10 +594,11 @@ async function checkTaskSharing(browser, mobile) {
   const rows = tasks.map(body => ({kind:'tasks', id:body.id, body}));
   const token = '6cdad953-698a-419b-b005-8091b33515e4';
   const invites = [];
+  const roleChanges = [];
   const joins = [];
   const grants=[
-    {handle:'member',name:'Mina',source:tasks[1].id,sourceTitle:tasks[1].title,pending:false},
-    {handle:'pending',name:'Ken',source:tasks[2].id,sourceTitle:tasks[2].title,pending:true},
+    {handle:'member',name:'Mina',role:'editor',source:tasks[1].id,sourceTitle:tasks[1].title,pending:false},
+    {handle:'pending',name:'Ken',role:'editor',source:tasks[2].id,sourceTitle:tasks[2].title,pending:true},
   ];
   const removed=[];
 
@@ -615,11 +616,14 @@ async function checkTaskSharing(browser, mobile) {
     },origin);
     await context.route('**/rest/v1/rpc/zero_*', async route => {
       const req=route.request(), op=req.url().split('/').pop();
-      if(op==='zero_task_sharing' || op==='zero_remove_task_access'){
+      if(op==='zero_task_sharing' || op==='zero_remove_task_access' || op==='zero_update_member_role'){
         const args=req.postDataJSON();
         if(op==='zero_remove_task_access'){
           const i=grants.findIndex(row=>row.handle===args.handle&&row.pending===args.pending&&row.source===args.task_id);
           assert.ok(i>=0);grants.splice(i,1);removed.push(args.handle);
+        } else if(op==='zero_update_member_role'){
+          const entry=grants.find(row=>row.handle===args.handle&&!row.pending&&row.source===args.task_id);
+          assert.ok(entry);entry.role=args.role;roleChanges.push(args);
         }
         return route.fulfill({json:{owner:'Robin',canManage:true,entries:grants.filter(row=>row.source===args.task_id||args.task_id===tasks[2].id)}});
       }
@@ -633,7 +637,7 @@ async function checkTaskSharing(browser, mobile) {
         const name=args.recipient_id.slice(5);
         const direct=grants.find(row=>row.name===name && row.source===args.task_id);
         if(direct)return route.fulfill({json:direct.pending});
-        grants.push({handle:'new-'+name,name,source:args.task_id,sourceTitle:tasks.find(t=>t.id===args.task_id).title,pending:true});
+        grants.push({handle:'new-'+name,name,role:args.invite_role||'editor',source:args.task_id,sourceTitle:tasks.find(t=>t.id===args.task_id).title,pending:true});
         return route.fulfill({json:true});
       }
       if(op==='zero_join') {
@@ -704,9 +708,18 @@ async function checkTaskSharing(browser, mobile) {
     assert.equal(await result.textContent(),'Rin');
     await submit(form);
     await dialog.getByText('Invitation sent. Rin can accept in ZERO.',{exact:true}).waitFor();
+    await roster.filter({hasText:'Rin'}).getByText('Can edit',{exact:true}).waitFor();
     await roster.filter({hasText:'Rin'}).getByRole('button',{name:'Withdraw invitation'}).waitFor();
     assert.equal(await dialog.locator('input[name=link]').count(),0);
-    assert.deepEqual(invites,[{task_id:tasks[1].id,recipient_id:'user-Rin'}]);
+    assert.deepEqual(invites,[{task_id:tasks[1].id,recipient_id:'user-Rin',invite_role:'editor'}]);
+    await control(dialog,'changerole','member:viewer').click();
+    await roster.filter({hasText:'Mina'}).getByText('Can view only',{exact:true}).waitFor();
+    await control(dialog,'changerole','member:editor').click();
+    await roster.filter({hasText:'Mina'}).getByText('Can edit',{exact:true}).waitFor();
+    assert.deepEqual(roleChanges,[
+      {task_id:tasks[1].id,handle:'member',role:'viewer'},
+      {task_id:tasks[1].id,handle:'member',role:'editor'},
+    ]);
     await control(dialog,'close').click();
     const detail=page.locator('form[data-form=detail]:visible');
     await control(detail,'task',tasks[2].id).click();
@@ -720,10 +733,12 @@ async function checkTaskSharing(browser, mobile) {
     assert.equal(await form.getByRole('button',{name:'Send invitation'}).count(),0);
     await lookup('Sora');
     assert.equal(await result.textContent(),'Sora');
+    await form.locator('[name=role]').selectOption('viewer');
     await submit(form);
     await dialog.getByText('Invitation sent. Sora can accept in ZERO.',{exact:true}).waitFor();
+    await roster.filter({hasText:'Sora'}).getByText('Can view only',{exact:true}).waitFor();
     await roster.filter({hasText:'Sora'}).getByRole('button',{name:'Withdraw invitation'}).waitFor();
-    assert.deepEqual(invites[1],{task_id:tasks[2].id,recipient_id:'user-Sora'});
+    assert.deepEqual(invites[1],{task_id:tasks[2].id,recipient_id:'user-Sora',invite_role:'viewer'});
     assert.equal(invites.length,2);
     await control(dialog,'addSharePerson',tasks[2].id).click();
     await lookup('Kai');
