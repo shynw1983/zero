@@ -100,7 +100,7 @@ function aiPage(cfg) {
     <button type="submit" name="op" value="save" class="primary">${esc(tr('action_save'))}</button></div></form>`);
 }
 
-function dataPage(cfg) {
+function dataPage(p,cfg) {
   const backup = row('export','',tr('settings_export_json_title'),tr('settings_export_json_desc'),'all')+
     `<label class="pref-row pref-import">${icon('inbox')}<span><strong>${esc(tr('settings_import_json_title'))}</strong>
     <small>${esc(tr('restore_replace_warning'))}</small></span><input type="file" name="import" accept=".json,application/json"></label>`+
@@ -108,10 +108,14 @@ function dataPage(cfg) {
     row('exportics','',tr('settings_export_ics_title'),tr('settings_export_ics_desc'),'cal')+
     row('recover','',tr('restore_previous_title'),tr('restore_previous_desc'),'clock')+
     `<p class="pref-hint">${esc(tr('web_sync_scope'))}</p>`;
+  const lastPush = p.lastWebDavPushAt
+    ? `<p class="pref-hint">${esc(tr('webdav_last_backup', new Date(p.lastWebDavPushAt).toLocaleString()))}</p>`
+    : '';
   const dav=`<form data-form="dav" class="pref-form">
     ${formLabel(tr('web_endpoint'),input('url',cfg.dav?.url,'url','required autocomplete="url" placeholder="https://…"'))}
     ${formLabel(tr('settings_webdav_user_hint'),input('username',cfg.dav?.username,'text','required autocomplete="username"'))}
     ${formLabel(tr('settings_webdav_pass_hint'),input('password',cfg.dav?.password,'password','autocomplete="off"'))}
+    ${lastPush}
     <p class="pref-hint">${esc(tr('web_session_only'))}</p><div class="pref-ops">${['test','push','pull'].map(key=>
       `<button type="submit" name="op" value="${key}">${esc(tr('settings_webdav_'+key))}</button>`).join('')}</div></form>`;
   return slot('settings_section_backup',backup)+slot('settings_section_webdav',dav)+
@@ -120,6 +124,6 @@ function dataPage(cfg) {
 
 export function settingsView(state,cfg={},page='') {
   const p=state.prefs??{}, views={appearance:()=>appearance(p),interaction:()=>interaction(p),
-    places:()=>placesPage(p),ai:()=>aiPage(cfg),data:()=>dataPage(cfg)};
+    places:()=>placesPage(p),ai:()=>aiPage(cfg),data:()=>dataPage(p,cfg)};
   return `<div class="pref-body" data-settings-page="${esc(Object.hasOwn(views,page)?page:'home')}">${(views[page]??(()=>home(p,cfg)))()}</div>`;
 }

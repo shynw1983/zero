@@ -11,14 +11,22 @@ import com.zero.todo.core.common.ZeroDateFormatter
 import com.zero.todo.data.local.ZeroDatabase
 import com.zero.todo.data.local.dao.FolderDao
 import com.zero.todo.data.local.dao.TaskDao
+import com.zero.todo.data.local.entity.SyncedPreferenceEntity
+import com.zero.todo.data.local.entity.TaskCommentEntity
 import com.zero.todo.data.local.entity.TaskEntity
 import com.zero.todo.data.local.entity.TaskAttachmentEntity
+import com.zero.todo.data.local.entity.TaskFileEntity
 import com.zero.todo.data.local.entity.TaskTagCrossRef
+import com.zero.todo.data.local.entity.TaskTemplateEntity
 import com.zero.todo.domain.model.PlaceTriggerMode
+import com.zero.todo.domain.model.TaskComment
+import com.zero.todo.domain.model.TaskCommentKind
+import com.zero.todo.domain.model.TaskFileItem
 import com.zero.todo.domain.model.TaskItem
 import com.zero.todo.domain.model.TaskPlacement
 import com.zero.todo.domain.model.TaskPlacementChange
 import com.zero.todo.domain.model.TaskPriority
+import com.zero.todo.domain.model.TaskTemplate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.Instant
@@ -141,6 +149,15 @@ class TaskRepositoryImpl @Inject constructor(
                 taskDao.getAttachment(source.id)?.let { jpeg ->
                     taskDao.saveAttachment(TaskAttachmentEntity(copy.id, jpeg))
                 }
+                database.taskFileDao().getFilesForTask(source.id).take(TaskFileEntity.MAX_FILES_PER_TASK).forEach { file ->
+                    database.taskFileDao().upsertFile(
+                        file.copy(
+                            id = UUID.randomUUID().toString(),
+                            taskId = copy.id,
+                            createdAt = System.currentTimeMillis()
+                        )
+                    )
+                }
                 clonedIds[source.id] = copy.id
                 if (isRoot) rootCopy = copy
             }
@@ -192,7 +209,8 @@ class TaskRepositoryImpl @Inject constructor(
         recurrenceAnchor: Long?,
         plannedDate: LocalDate?,
         id: String,
-        installmentReminderRule: String?
+        installmentReminderRule: String?,
+        extraReminders: List<Long>
     ): TaskItem {
         val trimmedTitle = title.trim()
         require(trimmedTitle.isNotEmpty()) { "Task title must not be blank" }
@@ -237,6 +255,7 @@ class TaskRepositoryImpl @Inject constructor(
                 placeTriggerOverride = placeTriggerOverride?.storageValue,
                 reminderDisabled = reminderDisabled,
                 installmentReminderRule = installmentReminderRule,
+                extraReminders = encodeExtraReminders(extraReminders.filter { it != reminderAt }),
                 recurrenceAnchor = recurrenceAnchor.takeIf { recurrenceRule != null },
                 plannedDate = plannedDate?.toString()
             )
@@ -315,6 +334,13 @@ class TaskRepositoryImpl @Inject constructor(
                         source.dueDate, source.reminderAt, due, source.isAllDay, source.isAllDay, zone = zone)
                     else -> shiftDate(source.reminderAt)
                 }
+                val shiftedExtra = if (source.reminderDisabled) emptyList() else source.extraReminders.mapNotNull { rem ->
+                    when {
+                        source.dueDate != null && due != null -> TaskReminderTiming.moved(
+                            source.dueDate, rem, due, source.isAllDay, source.isAllDay, zone = zone)
+                        else -> shiftDate(rem)
+                    }
+                }.filter { it != reminder }
                 val copy = createTask(
                     id = if (root) occurrenceId else UUID.randomUUID().toString(),
                     title = source.title,
@@ -331,6 +357,7 @@ class TaskRepositoryImpl @Inject constructor(
                     placeTriggerOverride = source.placeTriggerOverride,
                     reminderDisabled = source.reminderDisabled,
                     installmentReminderRule = source.installmentReminderRule,
+                    extraReminders = shiftedExtra,
                     recurrenceAnchor = if (root) nextSeriesAnchor else source.recurrenceAnchor?.let(::shiftDate) ?: due
                 )
                 source.tags.forEach { tag -> tagDao.attachTagToTask(TaskTagCrossRef(copy.id, tag.id)) }
@@ -402,9 +429,18 @@ class TaskRepositoryImpl @Inject constructor(
             val after = before.map { current ->
                 val due = if (current.id == taskId) nextDue else shift(current.dueDate)
                 val inherited = due?.let { InstallmentReminder.resolve(current.installmentReminderRule, it, current.isAllDay, zone) }
+                val newReminder = if (current.reminderDisabled) null else inherited ?: shift(current.reminderAt)
+                val newExtra = if (current.reminderDisabled) emptyList() else current.extraReminders.mapNotNull { rem ->
+                    when {
+                        current.dueDate != null && due != null -> TaskReminderTiming.moved(
+                            current.dueDate, rem, due, current.isAllDay, current.isAllDay, zone = zone)
+                        else -> shift(rem)
+                    }
+                }.filter { it != newReminder }
                 current.copy(
                     dueDate = due,
-                    reminderAt = if (current.reminderDisabled) null else inherited ?: shift(current.reminderAt),
+                    reminderAt = newReminder,
+                    extraReminders = newExtra,
                     recurrenceAnchor = if (current.id == taskId) nextSeriesAnchor else current.recurrenceAnchor?.let(::shift),
                     deferCount = if (current.id == taskId) current.deferCount + 1 else current.deferCount,
                     isCompleted = false,
@@ -613,10 +649,19 @@ class TaskRepositoryImpl @Inject constructor(
                 } else {
                     entity.reminderAt
                 }
+                val newExtra = if (entity.reminderDisabled) emptyList() else {
+                    val existing = decodeExtraReminders(entity.extraReminders)
+                    if (entity.dueDate != null) {
+                        existing.map { rem ->
+                            TaskReminderTiming.moved(entity.dueDate, rem, newDueMillis, entity.isAllDay, entity.isAllDay, zone = zoneId)
+                        }
+                    } else existing
+                }.filter { it != newReminder }
                 taskDao.updateTask(
                     entity.copy(
                         dueDate = newDueMillis,
                         reminderAt = newReminder,
+                        extraReminders = encodeExtraReminders(newExtra),
                         deferCount = if (entity.dueDate != null && newDueMillis > entity.dueDate) {
                             entity.deferCount + 1
                         } else {
@@ -743,5 +788,90 @@ class TaskRepositoryImpl @Inject constructor(
                 update.sortOrders.getValue(taskId)
             }
         }
+    }
+
+    override fun observeTaskFiles(taskId: String): Flow<List<TaskFileItem>> =
+        database.taskFileDao().observeFilesForTask(taskId).map { list -> list.map { it.toDomain() } }
+
+    override suspend fun addTaskFile(taskId: String, fileName: String, mimeType: String, data: ByteArray): TaskFileItem? {
+        require(data.isNotEmpty() && data.size <= TaskFileEntity.MAX_FILE_BYTES)
+        val dao = database.taskFileDao()
+        val existing = dao.getFilesForTask(taskId)
+        if (existing.size >= TaskFileEntity.MAX_FILES_PER_TASK) return null
+        val entity = TaskFileEntity(
+            id = UUID.randomUUID().toString(),
+            taskId = taskId,
+            fileName = fileName.ifBlank { "attachment" },
+            mimeType = mimeType.ifBlank { "application/octet-stream" },
+            sizeBytes = data.size,
+            data = data,
+            createdAt = System.currentTimeMillis()
+        )
+        dao.upsertFile(entity)
+        return entity.toDomain()
+    }
+
+    override suspend fun deleteTaskFile(fileId: String) {
+        database.taskFileDao().deleteFile(fileId)
+    }
+
+    override fun observeTaskTemplates(): Flow<List<TaskTemplate>> =
+        database.taskTemplateDao().observeActiveTemplates().map { list -> list.map { it.toDomain() } }
+
+    override suspend fun saveTaskTemplate(template: TaskTemplate) {
+        val now = System.currentTimeMillis()
+        database.taskTemplateDao().upsertTemplate(
+            TaskTemplateEntity(
+                id = template.id.ifBlank { UUID.randomUUID().toString() },
+                name = template.name,
+                description = template.description,
+                itemsJson = template.itemsJson,
+                createdAt = if (template.createdAt > 0L) template.createdAt else now,
+                updatedAt = now,
+                isDeleted = template.isDeleted
+            )
+        )
+    }
+
+    override suspend fun deleteTaskTemplate(templateId: String) {
+        database.taskTemplateDao().softDeleteTemplate(templateId, System.currentTimeMillis())
+    }
+
+    override fun observeSyncedPreferences(): Flow<List<SyncedPreferenceEntity>> =
+        database.syncedPreferenceDao().observeAll()
+
+    override suspend fun upsertSyncedPreference(id: String, valueJson: String, updatedAt: Long) {
+        database.syncedPreferenceDao().upsert(SyncedPreferenceEntity(id = id, payload = valueJson, updatedAt = updatedAt))
+    }
+
+    override fun observeTaskComments(taskId: String): Flow<List<TaskComment>> =
+        database.taskCommentDao().observeCommentsForTask(taskId).map { list -> list.map { it.toDomain() } }
+
+    override fun observeAllActiveComments(): Flow<List<TaskComment>> =
+        database.taskCommentDao().observeAllActiveComments().map { list -> list.map { it.toDomain() } }
+
+    override fun observeRecentComments(sinceMillis: Long): Flow<List<TaskComment>> =
+        database.taskCommentDao().observeRecentComments(sinceMillis).map { list -> list.map { it.toDomain() } }
+
+    override suspend fun addTaskComment(taskId: String, authorName: String, body: String, kind: TaskCommentKind) {
+        val clean = body.trim()
+        if (clean.isEmpty()) return
+        val now = System.currentTimeMillis()
+        database.taskCommentDao().upsertComment(
+            TaskCommentEntity(
+                id = UUID.randomUUID().toString(),
+                taskId = taskId,
+                authorName = authorName.ifBlank { "ZERO" },
+                body = clean,
+                kind = kind.storageValue,
+                createdAt = now,
+                updatedAt = now,
+                isDeleted = false
+            )
+        )
+    }
+
+    override suspend fun deleteTaskComment(commentId: String) {
+        database.taskCommentDao().softDeleteComment(commentId, System.currentTimeMillis())
     }
 }

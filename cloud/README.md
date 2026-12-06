@@ -14,7 +14,17 @@ Sign in with the same email on each device to access the private workspace. Sett
 
 Open a task’s **⋯ → Share task**, find a registered person by their exact nickname or email, check the displayed name and send. The recipient sees the sender’s nickname in **Task invitations** and accepts in ZERO. Grants include the selected task and its current and future descendants. Personal plans, reminders, tags, locations and attachments remain account-specific.
 
-Open **⋯ → Manage sharing** to see the owner, members, pending invitations and inherited access. The owner can withdraw an invitation or remove a membership at its source task. Old invitation tokens cannot restore a removed grant. A separate invitation to another branch still applies.
+Open **⋯ → Manage sharing** to see the owner, members, pending invitations and inherited access. Owners can invite or switch collaborators between **Editor** and **Viewer** (read-only) roles at the source task, withdraw invitations or remove memberships. Old invitation tokens cannot restore a removed grant. A separate invitation to another branch still applies.
+
+## v2.33.0 Server Endpoints (Web Push & Private .ics Feed)
+
+1. Run `supabase/migrations/20261206000100_v233_all_features.sql` on Supabase SQL Editor after previous migrations. This adds `role` support to sharing, `assigneeId`/`assigneeName`/`extraReminders`/`taskComments`/`taskFiles`/`taskTemplates`/`syncedPreferences` sync support, `zero_register_push` / `zero_unregister_push`, `zero_calendar_feed`, and `service_role` RPCs (`zero_internal_calendar_feed`, `zero_internal_due_pushes`, `zero_internal_mark_pushes`, `zero_internal_prune_pushes`).
+2. Configure the following Environment Variables in the Vercel project (`zero2do`):
+   - `SUPABASE_URL` & `SUPABASE_SERVICE_ROLE_KEY` (used only inside serverless `/api/*.mjs` functions)
+   - `VAPID_PUBLIC_KEY` (passed cleanly to `web/build.py` for PWA subscription), `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` (e.g., `mailto:support@zero2do.app`)
+   - `CRON_SECRET` (Bearer secret required by `/api/push-dispatch`)
+3. Point a 1–5 minute external cron ping (e.g., cron-job.org or GitHub Actions schedule) to `GET https://zero2do.vercel.app/api/push-dispatch` with header `Authorization: Bearer <CRON_SECRET>` to deliver background Web Push notifications to Chrome/Safari/iOS Home Screen PWAs.
+4. Users can copy or rotate their private `.ics` subscription URL (`https://zero2do.vercel.app/api/calendar-feed?token=<64-hex>`) in **Settings → Account & sync** on both Android and Web/iOS.
 
 ## Verification
 

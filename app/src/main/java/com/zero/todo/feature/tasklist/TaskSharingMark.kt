@@ -13,6 +13,7 @@ import com.zero.todo.R
 import com.zero.todo.core.designsystem.ZeroTheme
 
 internal val LocalSharedTaskIds = compositionLocalOf<Set<String>> { emptySet() }
+internal val LocalReadOnlyTaskIds = compositionLocalOf<Set<String>> { emptySet() }
 
 @Composable
 internal fun TaskSharingMark(taskId: String) {

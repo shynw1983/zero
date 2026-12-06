@@ -39,7 +39,7 @@ import org.robolectric.shadows.ShadowChoreographer
 import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "en-w400dp-h950dp-mdpi")
+@Config(sdk = [34], qualifiers = "en-w400dp-h1150dp-mdpi")
 class SidebarTreeGestureTest {
     private val frameClock = BroadcastFrameClock()
 
@@ -117,7 +117,7 @@ class SidebarTreeGestureTest {
     fun `dragging near the list edge scrolls while the source is off screen`() {
         val folders = List(20) { index -> Folder("$index", name = "Folder $index", sortOrder = index.toDouble()) }
         val drops = mutableListOf<Drop>()
-        withSidebar(folders, onDrop = { drops += it }) { view ->
+        withSidebar(folders, onDrop = { drops += it }, heightPx = 950) { view ->
             val x = view.width - 36f
             val startY = view.titleBounds("Folder 0").center.y
             val edgeY = view.titleBounds("Trash").center.y - 42f
@@ -143,6 +143,7 @@ class SidebarTreeGestureTest {
         onOpenMenu: () -> Unit = {},
         onDrop: (Drop) -> Unit,
         hapticsEnabled: Boolean = false,
+        heightPx: Int = 1150,
         onHapticFeedback: (HapticFeedbackType) -> Unit = {},
         check: (ComposeView) -> Unit
     ) {
@@ -198,9 +199,9 @@ class SidebarTreeGestureTest {
             activity.setContentView(view)
             view.measure(
                 View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(950, View.MeasureSpec.EXACTLY)
+                View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY)
             )
-            view.layout(0, 0, 400, 950)
+            view.layout(0, 0, 400, heightPx)
             advance(100)
             check(view)
         } finally {

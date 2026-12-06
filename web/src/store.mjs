@@ -6,7 +6,13 @@ function workspaceState(stored) {
     if (!Object.hasOwn(state.backup, 'calendarEvents')) state.backup.calendarEvents = [];
     state.backup.schemaVersion = 8;
   }
-  if (state.backup.schemaVersion === 8) state.backup.schemaVersion = SCHEMA;
+  if (state.backup.schemaVersion === 8) state.backup.schemaVersion = 9;
+  if (state.backup.schemaVersion === 9) {
+    for (const key of ['taskFiles', 'taskTemplates', 'syncedPreferences', 'taskComments']) {
+      if (!Object.hasOwn(state.backup, key)) state.backup[key] = [];
+    }
+    state.backup.schemaVersion = SCHEMA;
+  }
   return state;
 }
 const connect = () => new Promise((resolve,reject)=>{

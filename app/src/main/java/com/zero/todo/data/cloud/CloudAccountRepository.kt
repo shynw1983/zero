@@ -25,16 +25,31 @@ data class AccountIdentity(
     val loaded: Boolean = false,
     val email: String? = null,
     val nickname: String? = null,
-    val offline: Boolean = false
+    val offline: Boolean = false,
+    val accountId: String? = null
 )
 data class RecipientProfile(val id: String, val nickname: String)
 
-data class SharingEntry(val handle: String, val name: String, val pending: Boolean, val source: String, val sourceTitle: String)
+data class SharingEntry(
+    val handle: String,
+    val name: String,
+    val pending: Boolean,
+    val source: String,
+    val sourceTitle: String,
+    val role: String = "editor"
+)
 data class TaskSharing(val owner: String, val canManage: Boolean, val entries: List<SharingEntry>)
 
 private fun JSONObject.taskSharing(): TaskSharing = TaskSharing(getString("owner"), getBoolean("canManage"),
     getJSONArray("entries").objects().map {
-        SharingEntry(it.getString("handle"), it.getString("name"), it.getBoolean("pending"), it.getString("source"), it.getString("sourceTitle"))
+        SharingEntry(
+            handle = it.getString("handle"),
+            name = it.getString("name"),
+            pending = it.getBoolean("pending"),
+            source = it.getString("source"),
+            sourceTitle = it.getString("sourceTitle"),
+            role = it.optString("role", "editor").ifBlank { "editor" }
+        )
     })
 
 @Singleton
@@ -63,6 +78,8 @@ class CloudAccountRepository internal constructor(
     val invitations = _invitations.asStateFlow()
     private val _sharedTaskIds = MutableStateFlow<Set<String>>(emptySet())
     val sharedTaskIds = _sharedTaskIds.asStateFlow()
+    private val _readOnlyTaskIds = MutableStateFlow<Set<String>>(emptySet())
+    val readOnlyTaskIds = _readOnlyTaskIds.asStateFlow()
     private val _lastSyncedAt = MutableStateFlow<Long?>(null)
     val lastSyncedAt = _lastSyncedAt.asStateFlow()
     private val _realtimeConnected = MutableStateFlow(false)
@@ -86,6 +103,10 @@ class CloudAccountRepository internal constructor(
 
     private fun sharedIds(cache: JSONObject?): Set<String> {
         val ids = cache?.optJSONArray("ids") ?: return emptySet()
+        return (0 until ids.length()).mapTo(mutableSetOf()) { ids.getString(it) }
+    }
+    private fun readOnlyIds(cache: JSONObject?): Set<String> {
+        val ids = cache?.optJSONArray("readOnlyIds") ?: return emptySet()
         return (0 until ids.length()).mapTo(mutableSetOf()) { ids.getString(it) }
     }
     private suspend fun sharingCache(id: String) = dao.get("sharing-$id")?.let(::JSONObject)
@@ -118,13 +139,17 @@ class CloudAccountRepository internal constructor(
         repairLegacyFolders()
         val email = dao.get("email").takeIf { dao.get("session") != null }
         val offline = email == null && dao.get("offline_mode") == "1"
-        _sharedTaskIds.value = sharedIds(if (email != null) dao.get("account")?.let { sharingCache(it) } else null)
-        _identity.value = AccountIdentity(true, email, email?.let { dao.get("nickname") }, offline)
+        val accountId = if (email != null) dao.get("account") else null
+        val cache = accountId?.let { sharingCache(it) }
+        _sharedTaskIds.value = sharedIds(cache)
+        _readOnlyTaskIds.value = readOnlyIds(cache)
+        _identity.value = AccountIdentity(true, email, email?.let { dao.get("nickname") }, offline, accountId)
     }
     suspend fun enterOfflineMode() = serialized {
         dao.put(CloudState("offline_mode", "1"))
         _invitations.value = emptyList()
         _sharedTaskIds.value = emptySet()
+        _readOnlyTaskIds.value = emptySet()
         _identity.value = AccountIdentity(loaded = true, offline = true)
         _workspaceChanges.value++
     }
@@ -140,7 +165,7 @@ class CloudAccountRepository internal constructor(
     }
     private suspend fun saveNickname(name: String) {
         dao.put(CloudState("nickname", name))
-        _identity.value = AccountIdentity(true, dao.get("email"), name)
+        _identity.value = AccountIdentity(true, dao.get("email"), name, false, dao.get("account"))
         _workspaceChanges.value++
         com.zero.todo.widget.ZeroWidgetUpdater.refreshIdentity(context)
     }
@@ -182,9 +207,11 @@ class CloudAccountRepository internal constructor(
             dao.put(CloudState("session",seal(auth.toString())))
             repairLegacyFolders()
         }
+        val accountCache = sharingCache(auth.getString("id"))
         _invitations.value = emptyList()
-        _sharedTaskIds.value = sharedIds(sharingCache(auth.getString("id")))
-        _identity.value = AccountIdentity(true, auth.getString("email"), nickname, offline = false)
+        _sharedTaskIds.value = sharedIds(accountCache)
+        _readOnlyTaskIds.value = readOnlyIds(accountCache)
+        _identity.value = AccountIdentity(true, auth.getString("email"), nickname, offline = false, accountId = auth.getString("id"))
         _workspaceChanges.value++
         com.zero.todo.widget.ZeroWidgetUpdater.refreshIdentity(context)
     }
@@ -218,14 +245,16 @@ class CloudAccountRepository internal constructor(
         }
         result.remove("invitations")
         val rows = result.optJSONArray("rows")
+        val roIds = result.optJSONArray("readOnlyTaskIds") ?: JSONArray()
         val shared = result.optJSONArray("sharedTaskIds")?.let {
-            JSONObject().put("ids", it).put("stamp", result.getJSONObject("versions").getString("_sharing"))
+            JSONObject().put("ids", it).put("readOnlyIds", roIds).put("stamp", result.getJSONObject("versions").getString("_sharing"))
         }
         if (rows == null && shared == null) {
             _lastSyncedAt.value = System.currentTimeMillis()
             return
         }
         result.remove("sharedTaskIds")
+        result.remove("readOnlyTaskIds")
         db.withTransaction {
             if (rows != null) {
                 // UI and widget edits made while the request was in flight must survive.
@@ -237,7 +266,10 @@ class CloudAccountRepository internal constructor(
             if (shared != null) dao.put(CloudState("sharing-$id", shared.toString()))
         }
         _lastSyncedAt.value = System.currentTimeMillis()
-        if (shared != null) _sharedTaskIds.value = sharedIds(shared)
+        if (shared != null) {
+            _sharedTaskIds.value = sharedIds(shared)
+            _readOnlyTaskIds.value = readOnlyIds(shared)
+        }
         if (rows != null) {
             _workspaceChanges.value++
             com.zero.todo.widget.ZeroWidgetUpdater.refreshTasks(context)
@@ -280,9 +312,17 @@ class CloudAccountRepository internal constructor(
         val person = rpc("find_recipient", JSONObject().put("lookup", lookup.trim())) as JSONObject
         RecipientProfile(person.getString("id"), person.getString("nickname"))
     }
-    suspend fun sendInvitation(task: String, recipient: String): Boolean = serialized {
+    suspend fun sendInvitation(task: String, recipient: String, role: String = "editor"): Boolean = serialized {
         syncLocked()
-        rpc("invite_person", JSONObject().put("task_id",task).put("recipient_id",recipient)) as Boolean
+        rpc("invite_person", JSONObject().put("task_id", task).put("recipient_id", recipient).put("invite_role", role)) as Boolean
+    }
+    suspend fun updateMemberRole(task: String, handle: String, role: String): TaskSharing = serialized {
+        (rpc("update_member_role", JSONObject().put("task_id", task).put("handle", handle).put("role", role)) as JSONObject).taskSharing().also {
+            try { syncLocked() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
+        }
+    }
+    suspend fun getOrRotateCalendarFeed(rotate: Boolean = false): String = serialized {
+        rpc("calendar_feed", JSONObject().put("rotate", rotate)) as String
     }
     suspend fun join(link: String) = serialized {
         val token = link.trim().substringAfterLast("#invite=")
@@ -316,6 +356,7 @@ class CloudAccountRepository internal constructor(
         }
         _invitations.value = emptyList()
         _sharedTaskIds.value = emptySet()
+        _readOnlyTaskIds.value = emptySet()
         _lastSyncedAt.value = null
         _realtimeConnected.value = false
         _identity.value = AccountIdentity(loaded = true)
@@ -335,6 +376,7 @@ class CloudAccountRepository internal constructor(
             }
             _invitations.value = emptyList()
             _sharedTaskIds.value = emptySet()
+            _readOnlyTaskIds.value = emptySet()
             _lastSyncedAt.value = null
             _realtimeConnected.value = false
             _identity.value = AccountIdentity(loaded = true)

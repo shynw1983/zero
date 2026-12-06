@@ -35,8 +35,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,7 +61,11 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 
 internal enum class FilterStatus(@StringRes val label: Int) {
@@ -80,13 +86,15 @@ internal data class VaultFilter(
     val status: FilterStatus = FilterStatus.OPEN,
     val date: FilterDate = FilterDate.ALL,
     val tagIds: Set<String> = emptySet(),
-    val currentListOnly: Boolean = true
+    val currentListOnly: Boolean = true,
+    val assignedToMeOnly: Boolean = false
 ) {
     fun encode(): String = JSONObject()
         .put("status", status.name)
         .put("date", date.name)
         .put("tags", JSONArray(tagIds.toList()))
         .put("current", currentListOnly)
+        .put("assignedToMe", assignedToMeOnly)
         .toString()
 
     companion object {
@@ -98,14 +106,21 @@ internal data class VaultFilter(
                     status = FilterStatus.valueOf(json.getString("status")),
                     date = FilterDate.valueOf(json.getString("date")),
                     tagIds = (0 until tags.length()).mapTo(linkedSetOf()) { tags.getString(it) },
-                    currentListOnly = json.optBoolean("current", true)
+                    currentListOnly = json.optBoolean("current", true),
+                    assignedToMeOnly = json.optBoolean("assignedToMe", false)
                 )
             }.getOrNull()
         }
     }
 }
 
-internal fun VaultFilter.matching(source: List<TaskItem>, schedule: TaskSchedule, existingTagIds: Set<String>): List<TaskItem> {
+internal fun VaultFilter.matching(
+    source: List<TaskItem>,
+    schedule: TaskSchedule,
+    existingTagIds: Set<String>,
+    currentAccountId: String? = null,
+    currentAccountNickname: String? = null
+): List<TaskItem> {
     val today = schedule.today
     val requiredTags = tagIds.intersect(existingTagIds)
     return source.filter { task ->
@@ -123,7 +138,11 @@ internal fun VaultFilter.matching(source: List<TaskItem>, schedule: TaskSchedule
             FilterDate.OVERDUE -> schedule.isOverdue(task)
             FilterDate.NO_DATE -> due == null && plan == null
         }
-        statusMatches && dateMatches && requiredTags.all { tagId -> task.tags.any { it.id == tagId } }
+        val assignedMatches = !assignedToMeOnly || (
+            (!currentAccountId.isNullOrBlank() && task.assigneeId == currentAccountId) ||
+                (!currentAccountNickname.isNullOrBlank() && task.assigneeName.equals(currentAccountNickname, ignoreCase = true))
+            )
+        statusMatches && dateMatches && assignedMatches && requiredTags.all { tagId -> task.tags.any { it.id == tagId } }
     }.distinctBy(TaskItem::id)
 }
 
@@ -163,6 +182,11 @@ internal fun VaultFilterDialog(
                         label = { Text(stringResource(R.string.nav_all_tasks)) }
                     )
                 }
+                FilterChip(
+                    selected = filter.assignedToMeOnly,
+                    onClick = { update(filter.copy(assignedToMeOnly = !filter.assignedToMeOnly)) },
+                    label = { Text(stringResource(R.string.filter_assigned_to_me)) }
+                )
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterStatus.entries.forEach { status ->
                         FilterChip(
@@ -433,15 +457,40 @@ fun WeeklyReviewDialog(
     focusSessions: List<FocusSession> = emptyList()
 ) {
     val schedule = remember(scheduleNowMillis) { TaskSchedule(scheduleNowMillis) }
+    var activeTab by rememberSaveable { mutableIntStateOf(0) }
     val weekStart = schedule.today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-    val start = ZeroDateFormatter.startOfDayMillis(weekStart)
-    val end = ZeroDateFormatter.startOfDayMillis(weekStart.plusWeeks(1))
+    val monthStart = schedule.today.withDayOfMonth(1)
+    val start = if (activeTab == 1) ZeroDateFormatter.startOfDayMillis(monthStart)
+        else ZeroDateFormatter.startOfDayMillis(weekStart)
+    val end = if (activeTab == 1) ZeroDateFormatter.startOfDayMillis(monthStart.plusMonths(1))
+        else ZeroDateFormatter.startOfDayMillis(weekStart.plusWeeks(1))
     val locale = LocalConfiguration.current.locales[0]
     val calibration = remember(allTasks, focusSessions, start, end) {
         buildWeeklyFocusCalibration(allTasks, focusSessions, start, end)
     }
     val completed = allTasks.filter { it.isCompleted && (it.completedAt ?: 0) in start until end }
         .sortedByDescending { it.completedAt }
+    val periodFocusMinutes = remember(focusSessions, start, end) {
+        focusSessions.filter { !it.isDeleted && (it.completedAt in start until end) }
+            .sumOf { (it.durationSeconds / 60).coerceAtLeast(if (it.durationSeconds > 0) 1 else 0) }
+    }
+    val zoneId = remember { ZoneId.systemDefault() }
+    val archiveMonths = remember(allTasks, focusSessions) {
+        val doneByMonth = allTasks
+            .filter { it.isCompleted && it.completedAt != null }
+            .groupBy { YearMonth.from(Instant.ofEpochMilli(it.completedAt!!).atZone(zoneId)) }
+        val focusByMonth = focusSessions
+            .filter { !it.isDeleted && it.completedAt > 0L }
+            .groupBy { YearMonth.from(Instant.ofEpochMilli(it.completedAt).atZone(zoneId)) }
+        (doneByMonth.keys + focusByMonth.keys)
+            .distinct()
+            .sortedDescending()
+            .map { ym ->
+                val tasks = doneByMonth[ym].orEmpty().sortedByDescending { it.completedAt }
+                val mins = focusByMonth[ym].orEmpty().sumOf { it.durationSeconds / 60 }
+                Triple(ym, tasks, mins)
+            }
+    }
     val deferred = allTasks.filter { !it.isCompleted && it.deferCount >= 2 }.sortedByDescending { it.deferCount }
     val byId = allTasks.associateBy(TaskItem::id)
     val parentIds = allTasks.mapNotNullTo(hashSetOf()) { it.parentTaskId }
@@ -463,14 +512,59 @@ fun WeeklyReviewDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.weekly_review_title)) },
         text = {
-            LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LazyColumn(Modifier.heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                item(key = "review_tabs") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            R.string.review_tab_week,
+                            R.string.review_tab_month,
+                            R.string.review_tab_archive
+                        ).forEachIndexed { idx, labelRes ->
+                            FilterChip(
+                                selected = activeTab == idx,
+                                onClick = { activeTab = idx },
+                                label = { Text(stringResource(labelRes)) }
+                            )
+                        }
+                    }
+                }
+                if (activeTab == 2) {
+                    if (archiveMonths.isEmpty()) {
+                        item { Text(stringResource(R.string.review_archive_empty)) }
+                    } else {
+                        val ymFormatter = DateTimeFormatter.ofPattern("yyyy-MM", locale)
+                        archiveMonths.forEach { (ym, monthTasks, monthFocusMins) ->
+                            item(key = "arch_hdr_$ym") {
+                                Text(
+                                    text = stringResource(
+                                        R.string.review_archive_month_row,
+                                        ym.format(ymFormatter),
+                                        monthTasks.size,
+                                        monthFocusMins
+                                    ),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    modifier = Modifier.padding(top = 6.dp)
+                                )
+                            }
+                            items(monthTasks.take(25), key = { "arch_${ym}_${it.id}" }) { task ->
+                                TextButton(onClick = { onOpenTask(task); onDismiss() }) { Text(task.title) }
+                            }
+                        }
+                    }
+                } else {
                 item {
+                    val rangeStart = if (activeTab == 1) monthStart else weekStart
+                    val rangeEnd = if (activeTab == 1) monthStart.plusMonths(1).minusDays(1) else weekStart.plusDays(6)
+                    val shownMinutes = if (activeTab == 1) periodFocusMinutes else focusMinutes
                     Text(stringResource(
                         R.string.weekly_review_dates,
-                        ZeroDateFormatter.formatMonthDayWeekday(weekStart, locale),
-                        ZeroDateFormatter.formatMonthDayWeekday(weekStart.plusDays(6), locale)
+                        ZeroDateFormatter.formatMonthDayWeekday(rangeStart, locale),
+                        ZeroDateFormatter.formatMonthDayWeekday(rangeEnd, locale)
                     ))
-                    Text(stringResource(R.string.weekly_review_summary, completed.size, focusMinutes))
+                    Text(stringResource(R.string.weekly_review_summary, completed.size, shownMinutes))
                 }
                 item {
                     Text(stringResource(R.string.weekly_review_calibration_title), style = MaterialTheme.typography.titleSmall)
@@ -539,6 +633,7 @@ fun WeeklyReviewDialog(
                 if (singles.isNotEmpty()) item { Text(stringResource(R.string.review_single), style = MaterialTheme.typography.titleSmall) }
                 items(singles, key = { "single_" + it.id }) { task ->
                     TextButton(onClick = { onOpenTask(task); onDismiss() }) { Text(task.title) }
+                }
                 }
             }
         },

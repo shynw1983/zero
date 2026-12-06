@@ -16,13 +16,20 @@ import com.zero.todo.data.local.dao.TaskDao
 import com.zero.todo.data.local.entity.CalendarEventEntity
 import com.zero.todo.data.local.entity.FocusSessionEntity
 import com.zero.todo.data.local.entity.FolderEntity
+import com.zero.todo.data.local.entity.SyncedPreferenceEntity
 import com.zero.todo.data.local.entity.TagEntity
 import com.zero.todo.data.local.entity.TagPlaceEntity
+import com.zero.todo.data.local.entity.TaskCommentEntity
 import com.zero.todo.data.local.entity.TaskEntity
 import com.zero.todo.data.local.entity.TaskAttachmentEntity
+import com.zero.todo.data.local.entity.TaskFileEntity
 import com.zero.todo.data.local.entity.TaskTagCrossRef
+import com.zero.todo.data.local.entity.TaskTemplateEntity
+import com.zero.todo.data.repository.decodeExtraReminders
+import com.zero.todo.data.repository.encodeExtraReminders
 import com.zero.todo.data.repository.toDomain
 import com.zero.todo.domain.model.TagPlace
+import com.zero.todo.domain.model.TaskItem
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -58,7 +65,11 @@ private data class BackupSnapshot(
     val crossRefs: List<TaskTagCrossRef>,
     val sessions: List<FocusSessionEntity>,
     val attachments: List<TaskAttachmentEntity>,
-    val calendarEvents: List<CalendarEventEntity> = emptyList()
+    val calendarEvents: List<CalendarEventEntity> = emptyList(),
+    val taskFiles: List<TaskFileEntity> = emptyList(),
+    val taskTemplates: List<TaskTemplateEntity> = emptyList(),
+    val syncedPreferences: List<SyncedPreferenceEntity> = emptyList(),
+    val taskComments: List<TaskCommentEntity> = emptyList()
 ) {
     fun summary() = BackupSummary(
         foldersCount = folders.count { !it.isDeleted },
@@ -116,7 +127,11 @@ class ZeroBackupManager @Inject constructor(
         attachments = taskDao.getAttachmentTaskIds().mapNotNull { taskId ->
             taskDao.getAttachment(taskId)?.let { TaskAttachmentEntity(taskId, it) }
         },
-        calendarEvents = database.calendarEventDao().getAllEventsSnapshot()
+        calendarEvents = database.calendarEventDao().getAllEventsSnapshot(),
+        taskFiles = database.taskFileDao().getAllFilesSnapshot(),
+        taskTemplates = database.taskTemplateDao().getAllTemplatesSnapshot(),
+        syncedPreferences = database.syncedPreferenceDao().getAllSnapshot(),
+        taskComments = database.taskCommentDao().getAllCommentsSnapshot()
     )
 
     private fun encodeSnapshot(snapshot: BackupSnapshot): String {
@@ -152,6 +167,18 @@ class ZeroBackupManager @Inject constructor(
             })
             put("calendarEvents", JSONArray().apply {
                 snapshot.calendarEvents.forEach { put(it.toJson()) }
+            })
+            put("taskFiles", JSONArray().apply {
+                snapshot.taskFiles.forEach { put(it.toJson()) }
+            })
+            put("taskTemplates", JSONArray().apply {
+                snapshot.taskTemplates.forEach { put(it.toJson()) }
+            })
+            put("syncedPreferences", JSONArray().apply {
+                snapshot.syncedPreferences.forEach { put(it.toJson()) }
+            })
+            put("taskComments", JSONArray().apply {
+                snapshot.taskComments.forEach { put(it.toJson()) }
             })
         }
         return root.toString(2)
@@ -247,9 +274,50 @@ class ZeroBackupManager @Inject constructor(
         } else {
             emptyList()
         }
+        val taskFiles = if (root.has("taskFiles")) {
+            parseArray(root.getJSONArray("taskFiles")) {
+                val encoded = it.getString("data")
+                if (encoded.length > (TaskFileEntity.MAX_FILE_BYTES + 2) / 3 * 4 + 4) {
+                    throw InvalidBackupException()
+                }
+                val bytes = try {
+                    Base64.decode(encoded, Base64.DEFAULT)
+                } catch (_: IllegalArgumentException) {
+                    throw InvalidBackupException()
+                }
+                if (bytes.isEmpty() || bytes.size > TaskFileEntity.MAX_FILE_BYTES) throw InvalidBackupException()
+                TaskFileEntity(
+                    id = it.getString("id"),
+                    taskId = it.getString("taskId"),
+                    fileName = it.getString("fileName"),
+                    mimeType = it.optString("mimeType", "application/octet-stream"),
+                    sizeBytes = optIntOrSize(it, bytes.size),
+                    data = bytes,
+                    createdAt = it.optLong("createdAt", System.currentTimeMillis())
+                )
+            }.filter { it.taskId in taskIds }
+        } else {
+            emptyList()
+        }
+        val taskTemplates = if (root.has("taskTemplates")) {
+            parseArray(root.getJSONArray("taskTemplates")) { it.toTaskTemplateEntity() }
+        } else {
+            emptyList()
+        }
+        val syncedPreferences = if (root.has("syncedPreferences")) {
+            parseArray(root.getJSONArray("syncedPreferences")) { it.toSyncedPreferenceEntity() }
+        } else {
+            emptyList()
+        }
+        val taskComments = if (root.has("taskComments")) {
+            parseArray(root.getJSONArray("taskComments")) { it.toTaskCommentEntity() }
+                .filter { it.taskId in taskIds }
+        } else {
+            emptyList()
+        }
         BackupSnapshot(
             sanitizedFolders, sanitizedTasks, sanitizedTags, validTagPlaces, validCrossRefs, validSessions,
-            attachments, calendarEvents
+            attachments, calendarEvents, taskFiles, taskTemplates, syncedPreferences, taskComments
         ) to root.optNullableLong("exportedAt")
     } catch (error: JSONException) {
         throw InvalidBackupException(error)
@@ -329,6 +397,10 @@ class ZeroBackupManager @Inject constructor(
                 tagDao.clearAllCrossRefs()
                 tagDao.clearAllTagPlaces()
                 focusSessionDao.clearAllSessions()
+                database.taskFileDao().clearAllFiles()
+                database.taskCommentDao().clearAllComments()
+                database.taskTemplateDao().clearAllTemplates()
+                database.syncedPreferenceDao().clearAll()
                 taskDao.clearAllTasks()
                 tagDao.clearAllTags()
                 folderDao.clearAllFolders()
@@ -341,9 +413,13 @@ class ZeroBackupManager @Inject constructor(
             if (snapshot.tagPlaces.isNotEmpty()) tagDao.upsertTagPlaces(snapshot.tagPlaces)
             snapshot.tasks.forEach { taskDao.upsertTask(it) }
             snapshot.attachments.forEach { taskDao.saveAttachment(it) }
+            if (snapshot.taskFiles.isNotEmpty()) database.taskFileDao().upsertFiles(snapshot.taskFiles)
             if (snapshot.crossRefs.isNotEmpty()) tagDao.insertCrossRefs(snapshot.crossRefs)
             if (snapshot.sessions.isNotEmpty()) focusSessionDao.insertSessions(snapshot.sessions)
             if (snapshot.calendarEvents.isNotEmpty()) database.calendarEventDao().upsertEvents(snapshot.calendarEvents)
+            if (snapshot.taskTemplates.isNotEmpty()) database.taskTemplateDao().upsertTemplates(snapshot.taskTemplates)
+            if (snapshot.syncedPreferences.isNotEmpty()) database.syncedPreferenceDao().upsertAll(snapshot.syncedPreferences)
+            if (snapshot.taskComments.isNotEmpty()) database.taskCommentDao().upsertComments(snapshot.taskComments)
             snapshot.summary()
         }
     }
@@ -584,44 +660,62 @@ class ZeroBackupManager @Inject constructor(
         put("plannedStartMinute", plannedStartMinute ?: JSONObject.NULL)
         put("deferCount", deferCount)
         put("projectStartMonth", projectStartMonth ?: JSONObject.NULL)
+        val extra = decodeExtraReminders(extraReminders)
+        if (extra.isNotEmpty()) put("extraReminders", JSONArray(extra))
+        if (assigneeId != null) put("assigneeId", assigneeId)
+        if (assigneeName != null) put("assigneeName", assigneeName)
     }
 
-    private fun JSONObject.toTaskEntity(): TaskEntity = TaskEntity(
-        id = getString("id"),
-        folderId = optNullableString("folderId"),
-        parentTaskId = optNullableString("parentTaskId"),
-        title = getString("title"),
-        description = optString("description", ""),
-        priority = optInt("priority", 4),
-        isCompleted = optBoolean("isCompleted", false),
-        completedAt = optNullableLong("completedAt"),
-        dueDate = optNullableLong("dueDate"),
-        isAllDay = optBoolean("isAllDay", true),
-        reminderAt = optNullableLong("reminderAt"),
-        recurrenceRule = optNullableString("recurrenceRule"),
-        firstStep = optNullableString("firstStep"),
-        firstStepCompleted = optBoolean("firstStepCompleted", false),
-        estimatedMinutes = optNullableInt("estimatedMinutes"),
-        sortOrder = optDouble("sortOrder", 0.0),
-        createdAt = optLong("createdAt", System.currentTimeMillis()),
-        updatedAt = optLong("updatedAt", System.currentTimeMillis()),
-        isDeleted = optBoolean("isDeleted", false),
-        placeTriggerOverride = optNullableString("placeTriggerOverride"),
-        installmentReminderRule = optNullableString("installmentReminderRule"),
-        reminderDisabled = optBoolean(
-            "reminderDisabled",
-            optNullableLong("dueDate") != null && !optBoolean("isAllDay", true) &&
-                optNullableLong("reminderAt") == null
-        ),
-        recurrenceAnchor = optNullableLong("recurrenceAnchor")
-            ?: optNullableLong("dueDate").takeIf { optNullableString("recurrenceRule") != null },
-        plannedDate = optNullableString("plannedDate")?.takeIf {
-            runCatching { java.time.LocalDate.parse(it) }.isSuccess
-        },
-        plannedStartMinute = optNullableInt("plannedStartMinute")?.takeIf { it in 0..1439 },
-        deferCount = optInt("deferCount", 0).coerceAtLeast(0),
-        projectStartMonth = ZeroDateFormatter.parseProjectMonth(optNullableString("projectStartMonth"))?.toString()
-    )
+    private fun JSONObject.toTaskEntity(): TaskEntity {
+        val extraArr = optJSONArray("extraReminders")
+        val extraList = if (extraArr != null) {
+            buildList(extraArr.length()) {
+                for (i in 0 until extraArr.length()) {
+                    val v = extraArr.optLong(i, Long.MIN_VALUE)
+                    if (v != Long.MIN_VALUE) add(v)
+                }
+            }
+        } else emptyList()
+        return TaskEntity(
+            id = getString("id"),
+            folderId = optNullableString("folderId"),
+            parentTaskId = optNullableString("parentTaskId"),
+            title = getString("title"),
+            description = optString("description", ""),
+            priority = optInt("priority", 4),
+            isCompleted = optBoolean("isCompleted", false),
+            completedAt = optNullableLong("completedAt"),
+            dueDate = optNullableLong("dueDate"),
+            isAllDay = optBoolean("isAllDay", true),
+            reminderAt = optNullableLong("reminderAt"),
+            recurrenceRule = optNullableString("recurrenceRule"),
+            firstStep = optNullableString("firstStep"),
+            firstStepCompleted = optBoolean("firstStepCompleted", false),
+            estimatedMinutes = optNullableInt("estimatedMinutes"),
+            sortOrder = optDouble("sortOrder", 0.0),
+            createdAt = optLong("createdAt", System.currentTimeMillis()),
+            updatedAt = optLong("updatedAt", System.currentTimeMillis()),
+            isDeleted = optBoolean("isDeleted", false),
+            placeTriggerOverride = optNullableString("placeTriggerOverride"),
+            installmentReminderRule = optNullableString("installmentReminderRule"),
+            reminderDisabled = optBoolean(
+                "reminderDisabled",
+                optNullableLong("dueDate") != null && !optBoolean("isAllDay", true) &&
+                    optNullableLong("reminderAt") == null
+            ),
+            recurrenceAnchor = optNullableLong("recurrenceAnchor")
+                ?: optNullableLong("dueDate").takeIf { optNullableString("recurrenceRule") != null },
+            plannedDate = optNullableString("plannedDate")?.takeIf {
+                runCatching { java.time.LocalDate.parse(it) }.isSuccess
+            },
+            plannedStartMinute = optNullableInt("plannedStartMinute")?.takeIf { it in 0..1439 },
+            deferCount = optInt("deferCount", 0).coerceAtLeast(0),
+            projectStartMonth = ZeroDateFormatter.parseProjectMonth(optNullableString("projectStartMonth"))?.toString(),
+            extraReminders = encodeExtraReminders(extraList),
+            assigneeId = optNullableString("assigneeId"),
+            assigneeName = optNullableString("assigneeName")
+        )
+    }
 
     private fun TagEntity.toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -755,6 +849,79 @@ class ZeroBackupManager @Inject constructor(
         )
     }
 
+    private fun TaskFileEntity.toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("taskId", taskId)
+        put("fileName", fileName)
+        put("mimeType", mimeType)
+        put("sizeBytes", sizeBytes)
+        put("data", Base64.encodeToString(data, Base64.NO_WRAP))
+        put("createdAt", createdAt)
+    }
+
+    private fun TaskTemplateEntity.toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("name", name)
+        put("description", description)
+        put("itemsJson", itemsJson)
+        put("createdAt", createdAt)
+        put("updatedAt", updatedAt)
+        put("isDeleted", isDeleted)
+    }
+
+    private fun JSONObject.toTaskTemplateEntity(): TaskTemplateEntity {
+        val now = System.currentTimeMillis()
+        return TaskTemplateEntity(
+            id = getString("id"),
+            name = getString("name"),
+            description = optString("description", ""),
+            itemsJson = getString("itemsJson"),
+            createdAt = optLong("createdAt", now),
+            updatedAt = optLong("updatedAt", now),
+            isDeleted = optBoolean("isDeleted", false)
+        )
+    }
+
+    private fun SyncedPreferenceEntity.toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("payload", payload)
+        put("updatedAt", updatedAt)
+    }
+
+    private fun JSONObject.toSyncedPreferenceEntity(): SyncedPreferenceEntity = SyncedPreferenceEntity(
+        id = getString("id"),
+        payload = getString("payload"),
+        updatedAt = optLong("updatedAt", System.currentTimeMillis())
+    )
+
+    private fun TaskCommentEntity.toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("taskId", taskId)
+        put("authorName", authorName)
+        put("body", body)
+        put("kind", kind)
+        put("createdAt", createdAt)
+        put("updatedAt", updatedAt)
+        put("isDeleted", isDeleted)
+    }
+
+    private fun JSONObject.toTaskCommentEntity(): TaskCommentEntity {
+        val now = System.currentTimeMillis()
+        return TaskCommentEntity(
+            id = getString("id"),
+            taskId = getString("taskId"),
+            authorName = optString("authorName", ""),
+            body = getString("body"),
+            kind = optString("kind", "COMMENT"),
+            createdAt = optLong("createdAt", now),
+            updatedAt = optLong("updatedAt", now),
+            isDeleted = optBoolean("isDeleted", false)
+        )
+    }
+
+    private fun optIntOrSize(json: JSONObject, fallback: Int): Int =
+        json.optNullableInt("sizeBytes")?.takeIf { it > 0 } ?: fallback
+
     private fun JSONObject.optNullableString(key: String): String? =
         if (isNull(key)) null else optString(key).takeIf { it.isNotEmpty() }
 
@@ -768,6 +935,6 @@ class ZeroBackupManager @Inject constructor(
         if (isNull(key) || !has(key)) null else optDouble(key).takeIf { it.isFinite() }
 
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 9
+        const val CURRENT_SCHEMA_VERSION = 10
     }
 }

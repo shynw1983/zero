@@ -42,10 +42,20 @@ data class TaskItem(
     val plannedStartMinute: Int? = null,
     val deferCount: Int = 0,
     val projectStartMonth: YearMonth? = null,
-    val installmentReminderRule: String? = null
+    val installmentReminderRule: String? = null,
+    val extraReminders: List<Long> = emptyList(),
+    val assigneeId: String? = null,
+    val assigneeName: String? = null
 ) {
     val rootProjectStartMonth: YearMonth?
         get() = projectStartMonth.takeIf { parentTaskId == null }
+
+    val allReminderMillis: List<Long>
+        get() = (listOfNotNull(reminderAt) + extraReminders).distinct().sorted().take(MAX_REMINDERS)
+
+    companion object {
+        const val MAX_REMINDERS = 5
+    }
 }
 
 enum class PlaceTriggerMode(val storageValue: String) {

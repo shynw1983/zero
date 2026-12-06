@@ -6,7 +6,10 @@ import com.zero.todo.data.local.entity.FocusSessionEntity
 import com.zero.todo.data.local.entity.FolderEntity
 import com.zero.todo.data.local.entity.TagEntity
 import com.zero.todo.data.local.entity.TagPlaceEntity
+import com.zero.todo.data.local.entity.TaskCommentEntity
 import com.zero.todo.data.local.entity.TaskEntity
+import com.zero.todo.data.local.entity.TaskFileEntity
+import com.zero.todo.data.local.entity.TaskTemplateEntity
 import com.zero.todo.data.local.entity.TaskWithTags
 import com.zero.todo.domain.model.CalendarEvent
 import com.zero.todo.domain.model.FocusMode
@@ -15,8 +18,13 @@ import com.zero.todo.domain.model.Folder
 import com.zero.todo.domain.model.PlaceTriggerMode
 import com.zero.todo.domain.model.TagItem
 import com.zero.todo.domain.model.TagPlace
+import com.zero.todo.domain.model.TaskComment
+import com.zero.todo.domain.model.TaskCommentKind
+import com.zero.todo.domain.model.TaskFileItem
 import com.zero.todo.domain.model.TaskItem
 import com.zero.todo.domain.model.TaskPriority
+import com.zero.todo.domain.model.TaskTemplate
+import org.json.JSONArray
 
 fun FolderEntity.toDomain(): Folder = Folder(
     id = id,
@@ -85,6 +93,21 @@ fun TagPlace.toEntity(): TagPlaceEntity = TagPlaceEntity(
     updatedAt = updatedAt
 )
 
+internal fun decodeExtraReminders(raw: String?): List<Long> =
+    if (raw.isNullOrBlank()) emptyList()
+    else runCatching {
+        val arr = JSONArray(raw)
+        buildList(arr.length()) {
+            for (i in 0 until arr.length()) {
+                val v = arr.optLong(i, Long.MIN_VALUE)
+                if (v != Long.MIN_VALUE) add(v)
+            }
+        }.distinct().sorted().take(TaskItem.MAX_REMINDERS)
+    }.getOrDefault(emptyList())
+
+internal fun encodeExtraReminders(list: List<Long>): String? =
+    list.distinct().sorted().take(TaskItem.MAX_REMINDERS).takeIf { it.isNotEmpty() }?.let { JSONArray(it).toString() }
+
 fun TaskEntity.toDomain(tags: List<TagItem> = emptyList()): TaskItem = TaskItem(
     id = id,
     folderId = folderId,
@@ -113,7 +136,10 @@ fun TaskEntity.toDomain(tags: List<TagItem> = emptyList()): TaskItem = TaskItem(
     plannedDate = plannedDate,
     plannedStartMinute = plannedStartMinute,
     deferCount = deferCount,
-    projectStartMonth = ZeroDateFormatter.parseProjectMonth(projectStartMonth)
+    projectStartMonth = ZeroDateFormatter.parseProjectMonth(projectStartMonth),
+    extraReminders = decodeExtraReminders(extraReminders),
+    assigneeId = assigneeId,
+    assigneeName = assigneeName
 )
 
 fun TaskWithTags.toDomain(): TaskItem = task.toDomain(
@@ -147,7 +173,10 @@ fun TaskItem.toEntity(): TaskEntity = TaskEntity(
     plannedDate = plannedDate,
     plannedStartMinute = plannedStartMinute,
     deferCount = deferCount,
-    projectStartMonth = projectStartMonth?.toString()
+    projectStartMonth = projectStartMonth?.toString(),
+    extraReminders = encodeExtraReminders(extraReminders.filter { it != reminderAt }),
+    assigneeId = assigneeId,
+    assigneeName = assigneeName
 )
 
 fun FocusSessionEntity.toDomain(): FocusSession = FocusSession(
@@ -194,6 +223,37 @@ fun CalendarEvent.toEntity(): CalendarEventEntity = CalendarEventEntity(
     colorKey = colorKey,
     recurrenceRule = recurrenceRule,
     reminderMinutesBefore = reminderMinutesBefore,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    isDeleted = isDeleted
+)
+
+fun TaskFileEntity.toDomain(): TaskFileItem = TaskFileItem(
+    id = id,
+    taskId = taskId,
+    fileName = fileName,
+    mimeType = mimeType,
+    sizeBytes = sizeBytes,
+    data = data,
+    createdAt = createdAt
+)
+
+fun TaskTemplateEntity.toDomain(): TaskTemplate = TaskTemplate(
+    id = id,
+    name = name,
+    description = description,
+    itemsJson = itemsJson,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    isDeleted = isDeleted
+)
+
+fun TaskCommentEntity.toDomain(): TaskComment = TaskComment(
+    id = id,
+    taskId = taskId,
+    authorName = authorName,
+    body = body,
+    kind = TaskCommentKind.fromStorage(kind),
     createdAt = createdAt,
     updatedAt = updatedAt,
     isDeleted = isDeleted

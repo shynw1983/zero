@@ -8,6 +8,7 @@ sealed interface NavigationDestination {
     data object Tomorrow : NavigationDestination
     data object Next7Days : NavigationDestination
     data object Calendar : NavigationDestination
+    data object AssignedToMe : NavigationDestination
     data object All : NavigationDestination
     data object Matrix : NavigationDestination
     data object Trash : NavigationDestination
@@ -30,6 +31,7 @@ sealed interface NavigationDestination {
         Tomorrow -> KEY_TOMORROW
         Next7Days -> KEY_NEXT_7_DAYS
         Calendar -> KEY_CALENDAR
+        AssignedToMe -> KEY_ASSIGNED_TO_ME
         All -> KEY_ALL
         Matrix -> KEY_MATRIX
         Trash -> KEY_TRASH
@@ -43,6 +45,7 @@ sealed interface NavigationDestination {
         private const val KEY_TOMORROW = "tomorrow"
         private const val KEY_NEXT_7_DAYS = "next7"
         private const val KEY_CALENDAR = "calendar"
+        private const val KEY_ASSIGNED_TO_ME = "assigned"
         private const val KEY_ALL = "all"
         private const val KEY_MATRIX = "matrix"
         private const val KEY_TRASH = "trash"
@@ -55,6 +58,7 @@ sealed interface NavigationDestination {
             key == KEY_TOMORROW -> Tomorrow
             key == KEY_NEXT_7_DAYS -> Next7Days
             key == KEY_CALENDAR -> Calendar
+            key == KEY_ASSIGNED_TO_ME -> AssignedToMe
             key == KEY_ALL -> All
             key == KEY_MATRIX -> Matrix
             key == KEY_TRASH -> Trash
@@ -77,6 +81,7 @@ data class SmartViewCounts(
     val overdue: Int = 0,
     val tomorrow: Int = 0,
     val next7Days: Int = 0,
+    val assignedToMe: Int = 0,
     val all: Int = 0,
     val trash: Int = 0
 )

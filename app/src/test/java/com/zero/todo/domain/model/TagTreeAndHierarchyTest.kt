@@ -166,7 +166,7 @@ class TagTreeAndHierarchyTest {
     }
 
     @Test
-    fun `v5 database migrates through v11 and keeps tag and task data`() {
+    fun `v5 database migrates through v12 and keeps tag and task data`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "zero_tag_sort_migration.db"
         val schema = File("schemas/com.zero.todo.data.local.ZeroDatabase/5.json")
@@ -204,7 +204,8 @@ class TagTreeAndHierarchyTest {
                     ZeroDatabase.MIGRATION_7_8,
                     ZeroDatabase.MIGRATION_8_9,
                     ZeroDatabase.MIGRATION_9_10,
-                    ZeroDatabase.MIGRATION_10_11
+                    ZeroDatabase.MIGRATION_10_11,
+                    ZeroDatabase.MIGRATION_11_12
                 )
                 .allowMainThreadQueries()
                 .build()
@@ -217,7 +218,10 @@ class TagTreeAndHierarchyTest {
                 assertEquals("Existing task", task.title)
                 assertEquals(null, task.projectStartMonth)
                 assertEquals(null, task.installmentReminderRule)
+                assertEquals(null, task.extraReminders)
+                assertEquals(null, task.assigneeName)
                 assertTrue(runBlocking { migrated.calendarEventDao().getAllEventsSnapshot() }.isEmpty())
+                assertTrue(runBlocking { migrated.taskTemplateDao().getAllTemplatesSnapshot() }.isEmpty())
             } finally {
                 migrated.close()
             }

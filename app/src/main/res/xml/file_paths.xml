@@ -3,4 +3,7 @@
     <cache-path
         name="ai_captures"
         path="ai_captures/" />
+    <cache-path
+        name="task_files"
+        path="task_files/" />
 </paths>

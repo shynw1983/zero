@@ -32,6 +32,7 @@ export function filterDialog(u,savedFilters=[]) {
     field(tr('web_filters'),select('status',[['',tr('vault_filter_any_status')],['open',tr('vault_filter_open')],['done',tr('action_completed')]],f.status))+
     field(tr('deadline'),select('date',[['',tr('vault_filter_any_date')],['late',tr('vault_filter_overdue')],['none',tr('vault_filter_no_date')]],f.date))+
     field(tr('detail_priority'),select('priority',[['',tr('web_all')],...[1,2,3,4].map(i=>[i,priority(i)])],f.priority))+
+    `<label class="checkline"><input type="checkbox" name="assigned" ${f.assigned?'checked':''}>${esc(tr('filter_assigned_to_me'))}</label>`+
     field(tr('vault_filter_name_hint'),input('viewName','','text',`maxlength="48" placeholder="${esc(tr('vault_filter_name_hint'))}"`))+
     `<div class="wrap">${submit('action_apply')}<button type="submit" value="save" name="op">${tr('vault_filter_save')}</button></div>`)+savedRows;
 }
@@ -149,4 +150,32 @@ export function eventDialog(ev, defaultDate, defaultHour = null) {
         <div class="wrap">${btn('delevent', tr('cal_event_delete'), {id: ev.id, cls: 'danger'})}</div>` : ''),
     ev?.id ?? ''
   );
+}
+
+export function saveTemplateDialog(task) {
+  return form('saveTemplate',
+    field(tr('template_name_label'), input('name', task?.title ?? '', 'text', 'required autofocus maxlength="120"')) +
+    `<div class="wrap">${submit('action_save')}${btn('close', tr('action_cancel'))}</div>`,
+    task?.id ?? ''
+  );
+}
+
+export function templatesDialog(db, defaultDate = dateKey(), defaultFolderId = '') {
+  const active = (db.taskTemplates ?? []).filter(t => !t.isDeleted);
+  if (!active.length) {
+    return `<p class="muted">${esc(tr('template_empty'))}</p>`;
+  }
+  const folders = [['', tr('nav_inbox')], ...pathsFor(db.folders)];
+  return `<div class="stack">${active.map(tpl => {
+    let count = 1;
+    try { count = JSON.parse(tpl.itemsJson || '[]').length || 1; } catch {}
+    return `<article class="pref-card template-card">
+      <div class="template-head"><strong>${esc(tpl.name)}</strong><small>${count}</small>${btn('deltemplate', tr('action_delete'), {id: tpl.id, art: 'close', only: true})}</div>
+      ${tpl.description ? `<p class="muted">${esc(tpl.description)}</p>` : ''}
+      ${form('applyTemplate',
+        `<div class="pair">${field(tr('template_start_date'), input('startDate', defaultDate, 'date', 'required'))}${field(tr('web_folder'), select('folderId', folders, defaultFolderId ?? ''))}</div>` +
+        `<div class="wrap">${submit('template_apply_btn')}</div>`,
+        tpl.id)}
+    </article>`;
+  }).join('')}</div>`;
 }

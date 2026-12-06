@@ -19,3 +19,28 @@ self.addEventListener('fetch',event=>{
   if(!FILES.includes(key)) return;
   event.respondWith(caches.open(NAME).then(async cache=>(await cache.match(key)) || fetch(event.request)));
 });
+self.addEventListener('push',event=>{
+  let data={};
+  try{data=event.data?event.data.json():{};}catch{data={body:event.data?.text?.()??''};}
+  const title=data.title||'ZERO';
+  const options={
+    body:data.body||'',
+    icon:'/art/icon-192.png',
+    badge:'/art/icon-192.png',
+    tag:data.tag||'zero-reminder',
+    data:{url:data.url||'/'}
+  };
+  event.waitUntil(self.registration.showNotification(title,options));
+});
+self.addEventListener('notificationclick',event=>{
+  event.notification.close();
+  const target=new URL(event.notification.data?.url||'/',self.location.origin).href;
+  event.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(clients=>{
+    for(const client of clients) {
+      if(client.url.startsWith(self.location.origin) && 'focus' in client) {
+        return client.navigate(target).catch(()=>client).then(()=>client.focus());
+      }
+    }
+    return self.clients.openWindow(target);
+  }));
+});

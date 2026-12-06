@@ -215,7 +215,8 @@ interface TaskDao {
         """
         SELECT * FROM tasks
         WHERE isDeleted = 0 AND isCompleted = 0
-          AND reminderAt IS NOT NULL AND reminderAt > :nowMillis
+          AND ((reminderAt IS NOT NULL AND reminderAt > :nowMillis)
+               OR (extraReminders IS NOT NULL AND extraReminders != ''))
         ORDER BY reminderAt ASC
         """
     )

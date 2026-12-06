@@ -3,7 +3,11 @@ package com.zero.todo.data.cloud
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal val cloudTables = listOf("folders", "tags", "tasks", "tagPlaces", "taskTagCrossRefs", "taskAttachments", "focusSessions", "calendarEvents")
+internal val cloudTables = listOf(
+    "folders", "tags", "tasks", "tagPlaces", "taskTagCrossRefs",
+    "taskAttachments", "focusSessions", "calendarEvents",
+    "taskFiles", "taskTemplates", "syncedPreferences", "taskComments"
+)
 internal fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
 private fun same(a: Any?, b: Any?) = when {
     a is Number && b is Number -> a.toDouble() == b.toDouble()
@@ -27,7 +31,11 @@ private fun id(kind: String, row: JSONObject): String = when (kind) {
 }
 
 private fun JSONObject.syncRows(kind: String): List<JSONObject> {
-    if (kind == "calendarEvents" && !has(kind) && getInt("schemaVersion") in 1..7) return emptyList()
+    val schema = optInt("schemaVersion", com.zero.todo.data.backup.ZeroBackupManager.CURRENT_SCHEMA_VERSION)
+    if (kind == "calendarEvents" && !has(kind) && schema in 1..7) return emptyList()
+    if (kind in setOf("taskFiles", "taskTemplates", "syncedPreferences", "taskComments") && !has(kind) && schema in 1..9) {
+        return emptyList()
+    }
     return getJSONArray(kind).objects()
 }
 

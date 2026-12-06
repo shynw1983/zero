@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -1032,6 +1033,48 @@ fun SettingsOverlay(
 
                             TextButton(onClick = { onUpdateWebDavConfig(draft) }, enabled = draft != webDavConfig && !isBusy) {
                                 Text(stringResource(R.string.action_save))
+                            }
+                            Text(
+                                text = stringResource(R.string.webdav_auto_label),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.textSecondary
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf(
+                                    0 to R.string.webdav_auto_off,
+                                    24 to R.string.webdav_auto_daily,
+                                    168 to R.string.webdav_auto_weekly
+                                ).forEach { (hours, labelRes) ->
+                                    val active = webDavConfig.autoBackupIntervalHours == hours
+                                    WebDavActionChip(
+                                        icon = Icons.Rounded.Schedule,
+                                        label = stringResource(labelRes),
+                                        enabled = !isBusy,
+                                        onClick = {
+                                            haptics.reorderTick()
+                                            onUpdateWebDavConfig(draft.copy(autoBackupIntervalHours = hours))
+                                        },
+                                        modifier = Modifier.weight(1f).then(
+                                            if (active) Modifier.hairlineBorder(shape = ZeroSmallShape, color = colors.accent) else Modifier
+                                        )
+                                    )
+                                }
+                            }
+                            webDavConfig.lastAutoBackupAt?.let { ts ->
+                                val stamp = remember(ts) {
+                                    java.text.DateFormat.getDateTimeInstance(
+                                        java.text.DateFormat.SHORT,
+                                        java.text.DateFormat.SHORT
+                                    ).format(java.util.Date(ts))
+                                }
+                                Text(
+                                    text = stringResource(R.string.webdav_last_backup, stamp),
+                                    style = tabular.dateCompact,
+                                    color = colors.textSecondary
+                                )
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),

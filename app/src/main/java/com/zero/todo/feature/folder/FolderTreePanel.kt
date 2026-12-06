@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.Today
@@ -112,7 +113,10 @@ fun FolderTreePanel(
     modifier: Modifier = Modifier,
     savedFilterViews: List<SavedVaultFilterView> = emptyList(),
     activeFilterJson: String? = null,
-    onSelectSavedFilterView: (SavedVaultFilterView) -> Unit = {}
+    onSelectSavedFilterView: (SavedVaultFilterView) -> Unit = {},
+    onOpenTemplates: () -> Unit = {},
+    unreadActivityCount: Int = 0,
+    onMarkActivityRead: () -> Unit = {}
 ) {
     val colors = ZeroTheme.colors
     val tabular = ZeroTheme.tabularTypography
@@ -292,6 +296,34 @@ fun FolderTreePanel(
                 modifier = Modifier.fillMaxSize().onGloballyPositioned { drag.listCoordinates = it },
                 contentPadding = PaddingValues(vertical = 8.dp)
             ) {
+                if (unreadActivityCount > 0) {
+                    item(key = "unread_activity_banner") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                .heightIn(min = 44.dp)
+                                .clip(ZeroSmallShape)
+                                .background(colors.accentSubtle)
+                                .hairlineBorder(shape = ZeroSmallShape, color = colors.accent.copy(alpha = 0.5f))
+                                .clickable { onMarkActivityRead() }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = stringResource(R.string.activity_unread_badge, unreadActivityCount),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.accent
+                            )
+                            Text(
+                                text = stringResource(R.string.action_clear),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textSecondary
+                            )
+                        }
+                    }
+                }
                 if (triageCount > 0) {
                     item(key = "quick_triage_banner") {
                         Row(
@@ -378,6 +410,15 @@ fun FolderTreePanel(
                         onClick = { onSelectDestination(NavigationDestination.Calendar) }
                     )
                 }
+                item(key = "smart_assigned") {
+                    SmartViewRow(
+                        label = stringResource(R.string.nav_assigned_to_me),
+                        icon = Icons.Rounded.Person,
+                        count = smartViewCounts.assignedToMe,
+                        selected = selectedDestination == NavigationDestination.AssignedToMe,
+                        onClick = { onSelectDestination(NavigationDestination.AssignedToMe) }
+                    )
+                }
                 item(key = "smart_all") {
                     SmartViewRow(
                         label = stringResource(R.string.nav_all_tasks),
@@ -394,6 +435,15 @@ fun FolderTreePanel(
                         count = 0,
                         selected = selectedDestination == NavigationDestination.Matrix,
                         onClick = { onSelectDestination(NavigationDestination.Matrix) }
+                    )
+                }
+                item(key = "smart_templates") {
+                    SmartViewRow(
+                        label = stringResource(R.string.templates_title),
+                        icon = Icons.Rounded.Layers,
+                        count = 0,
+                        selected = false,
+                        onClick = onOpenTemplates
                     )
                 }
 

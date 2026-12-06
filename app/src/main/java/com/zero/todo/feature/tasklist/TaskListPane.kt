@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -165,6 +166,10 @@ fun TaskListPane(
     onToggleIncludeSubfolders: () -> Unit,
     onToggleSearch: (Boolean) -> Unit,
     onSearchQueryChange: (String) -> Unit,
+    searchIncludeCompleted: Boolean = true,
+    onToggleSearchIncludeCompleted: (Boolean) -> Unit = {},
+    currentAccountId: String? = null,
+    currentAccountNickname: String? = null,
     onSetSortMode: (TaskSortMode) -> Unit,
     onSetProjectStartMonth: (TaskItem, YearMonth?) -> Unit = { _, _ -> },
     onPlanOverdueForToday: () -> Unit,
@@ -230,9 +235,9 @@ fun TaskListPane(
             else -> tasks
         }
     }
-    val visibleTasks = remember(source, filter, allTags, schedule, hierarchical, treeRows, hideCompletedTasks) {
+    val visibleTasks = remember(source, filter, allTags, schedule, hierarchical, treeRows, hideCompletedTasks, currentAccountId, currentAccountNickname) {
         when {
-            filter != null -> filter.matching(source, schedule, allTags.mapTo(hashSetOf()) { it.id })
+            filter != null -> filter.matching(source, schedule, allTags.mapTo(hashSetOf()) { it.id }, currentAccountId, currentAccountNickname)
             hierarchical -> treeRows.map { it.task }
             hideCompletedTasks -> source.filterNot { it.isCompleted }
             else -> source
@@ -534,51 +539,58 @@ fun TaskListPane(
                 }
                 // Inline Global Search Bar
                 AnimatedVisibility(visible = isSearchOpen) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp)
-                            .heightIn(min = ZeroDimens.ToolbarControl)
-                            .clip(ZeroSmallShape)
-                            .background(colors.surface)
-                            .hairlineBorder(
-                                shape = ZeroSmallShape,
-                                color = if (searchQuery.isNotBlank()) colors.accent else colors.hairlineBorder
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp)
+                                .heightIn(min = ZeroDimens.ToolbarControl)
+                                .clip(ZeroSmallShape)
+                                .background(colors.surface)
+                                .hairlineBorder(
+                                    shape = ZeroSmallShape,
+                                    color = if (searchQuery.isNotBlank()) colors.accent else colors.hairlineBorder
+                                )
+                                .padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = null,
+                                tint = colors.textMuted,
+                                modifier = Modifier.size(15.dp)
                             )
-                            .padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = null,
-                            tint = colors.textMuted,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Box(modifier = Modifier.weight(1f)) {
-                            if (searchQuery.isEmpty()) {
-                                Text(
-                                    text = stringResource(R.string.search_placeholder),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.textMuted
+                            Box(modifier = Modifier.weight(1f)) {
+                                if (searchQuery.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.search_placeholder),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.textMuted
+                                    )
+                                }
+                                BasicTextField(
+                                    value = searchQuery,
+                                    onValueChange = onSearchQueryChange,
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodySmall.copy(color = colors.textPrimary),
+                                    cursorBrush = SolidColor(colors.accent),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(searchFocusRequester)
                                 )
                             }
-                            BasicTextField(
-                                value = searchQuery,
-                                onValueChange = onSearchQueryChange,
-                                singleLine = true,
-                                textStyle = MaterialTheme.typography.bodySmall.copy(color = colors.textPrimary),
-                                cursorBrush = SolidColor(colors.accent),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .focusRequester(searchFocusRequester)
-                            )
-                        }
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { onSearchQueryChange("") }, modifier = Modifier.size(ZeroDimens.ToolbarControl)) {
-                                Icon(Icons.Rounded.Close, stringResource(R.string.action_clear), tint = colors.textMuted, modifier = Modifier.size(16.dp))
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { onSearchQueryChange("") }, modifier = Modifier.size(ZeroDimens.ToolbarControl)) {
+                                    Icon(Icons.Rounded.Close, stringResource(R.string.action_clear), tint = colors.textMuted, modifier = Modifier.size(16.dp))
+                                }
                             }
                         }
+                        FilterChip(
+                            selected = searchIncludeCompleted,
+                            onClick = { onToggleSearchIncludeCompleted(!searchIncludeCompleted) },
+                            label = { Text(stringResource(R.string.search_include_completed)) }
+                        )
                     }
                 }
 
@@ -772,6 +784,7 @@ fun TaskListPane(
                                 onSelectTask = onSelectTask,
                                 onOpenTaskActions = onOpenTaskActions,
                                 onTagClick = onSelectTag,
+                                searchQuery = if (filtering) searchQuery else "",
                                 modifier = Modifier.animateItem(placementSpec = ZeroMotion.IntOffsetSpring)
                                     .padding(start = taskIndent(row.depth))
                             )
@@ -855,6 +868,7 @@ fun TaskListPane(
                                 }
                             },
                             onReorderDragCancel = { endDrag(task.id) },
+                            searchQuery = if (filtering) searchQuery else "",
                             modifier = Modifier
                                 .animateItem(placementSpec = ZeroMotion.IntOffsetSpring)
                                 .zIndex(if (isDragging) 10f else 0f)
@@ -936,6 +950,7 @@ fun TaskListPane(
                                     onOpenTaskActions = onOpenTaskActions,
                                     onTagClick = onSelectTag,
                                     onEditProjectMonth = onEditProjectMonth,
+                                    searchQuery = if (filtering) searchQuery else "",
                                     modifier = Modifier.animateItem(placementSpec = ZeroMotion.IntOffsetSpring)
                                         .padding(start = taskIndent(row.depth))
                                 )

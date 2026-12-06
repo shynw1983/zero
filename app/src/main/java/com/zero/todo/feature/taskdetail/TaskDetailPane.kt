@@ -97,11 +97,18 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.zero.todo.R
+import com.zero.todo.feature.tasklist.SaveTaskTemplateDialog
 import com.zero.todo.feature.tasklist.TaskSharingMark
 import com.zero.todo.core.common.RecurrenceRule
+import com.zero.todo.core.common.TaskFileHelper
 import com.zero.todo.core.common.ZeroDateFormatter
 import com.zero.todo.core.common.buildSystemCalendarIntent
 import com.zero.todo.core.common.readSharedTaskImage
+import com.zero.todo.data.local.entity.TaskFileEntity
+import com.zero.todo.domain.model.TaskComment
+import com.zero.todo.domain.model.TaskCommentKind
+import com.zero.todo.domain.model.TaskFileItem
+import com.zero.todo.feature.tasklist.LocalReadOnlyTaskIds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -192,6 +199,7 @@ fun TaskDetailPane(
     onUpdateFirstStep: (task: TaskItem, firstStep: String?) -> Unit,
     onUpdateDueDate: (task: TaskItem, dueDateMillis: Long?, isAllDay: Boolean) -> Unit,
     onUpdateReminder: (task: TaskItem, reminderAtMillis: Long?) -> Unit,
+    onUpdateReminders: (task: TaskItem, triggerMillisList: List<Long>) -> Unit = { t, list -> onUpdateReminder(t, list.firstOrNull()) },
     onUpdatePendingReminderRule: (task: TaskItem, rule: String?) -> Unit = { _, _ -> },
     onUpdateRecurrenceRule: (task: TaskItem, rrule: String?) -> Unit,
     onAddSubtask: (parentTaskId: String, title: String) -> Unit,
@@ -215,6 +223,17 @@ fun TaskDetailPane(
     attachmentJpeg: ByteArray? = null,
     onSaveAttachment: (String, ByteArray) -> Unit = { _, _ -> },
     onDeleteAttachment: (String) -> Unit = {},
+    files: List<TaskFileItem> = emptyList(),
+    onAddFile: (taskId: String, fileName: String, mimeType: String, data: ByteArray, onResult: (Boolean) -> Unit) -> Unit = { _, _, _, _, _ -> },
+    onDeleteFile: (String) -> Unit = {},
+    onSaveAsTemplate: (task: TaskItem, name: String) -> Unit = { _, _ -> },
+    comments: List<TaskComment> = emptyList(),
+    currentAccountId: String? = null,
+    currentAccountNickname: String? = null,
+    onUpdateAssignee: (TaskItem, String?, String?) -> Unit = { _, _, _ -> },
+    onAddComment: (taskId: String, body: String) -> Unit = { _, _ -> },
+    onDeleteComment: (String) -> Unit = {},
+    onMarkActivityRead: () -> Unit = {},
     onStartTaskNow: (TaskItem) -> Unit = {},
     tagPathById: Map<String, String> = emptyMap(),
     allTags: List<TagItem> = emptyList(),
@@ -228,16 +247,21 @@ fun TaskDetailPane(
     val context = LocalContext.current
     val activeLocale = LocalConfiguration.current.locales[0]
     val coroutineScope = rememberCoroutineScope()
+    val isReadOnly = task?.id in LocalReadOnlyTaskIds.current
+    LaunchedEffect(task?.id, comments.size) {
+        if (task != null && comments.isNotEmpty()) onMarkActivityRead()
+    }
 
-    var pendingReminderMillis by remember { mutableStateOf<Long?>(null) }
+    var pendingRemindersList by remember { mutableStateOf<List<Long>?>(null) }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { _ ->
-        val pending = pendingReminderMillis
+        val pending = pendingRemindersList
         if (task != null && pending != null) {
-            onUpdateReminder(task, pending)
+            if (pending.size <= 1) onUpdateReminder(task, pending.firstOrNull())
+            else onUpdateReminders(task, pending)
         }
-        pendingReminderMillis = null
+        pendingRemindersList = null
     }
     val attachmentPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -255,20 +279,56 @@ fun TaskDetailPane(
             }
         }
     }
+    val filesPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        val currentTask = task ?: return@rememberLauncherForActivityResult
+        if (uris.isEmpty() || currentTask.isDeleted) return@rememberLauncherForActivityResult
+        val remainingSlots = (TaskFileEntity.MAX_FILES_PER_TASK - files.size).coerceAtLeast(0)
+        if (remainingSlots == 0) {
+            Toast.makeText(context, R.string.detail_file_limit, Toast.LENGTH_SHORT).show()
+            return@rememberLauncherForActivityResult
+        }
+        if (uris.size > remainingSlots) {
+            Toast.makeText(context, R.string.detail_file_limit, Toast.LENGTH_SHORT).show()
+        }
+        coroutineScope.launch {
+            uris.take(remainingSlots).forEach { uri ->
+                val picked = withContext(Dispatchers.IO) {
+                    runCatching { TaskFileHelper.readPickedFile(context, uri) }.getOrNull()
+                }
+                when {
+                    picked == null -> Toast.makeText(context, R.string.detail_attachment_error, Toast.LENGTH_SHORT).show()
+                    picked.tooLarge -> Toast.makeText(context, R.string.detail_file_too_large, Toast.LENGTH_SHORT).show()
+                    else -> onAddFile(currentTask.id, picked.fileName, picked.mimeType, picked.data) { added ->
+                        if (!added) {
+                            Toast.makeText(context, R.string.detail_file_limit, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+        }
+    }
 
-    fun applyReminderWithPermission(targetTask: TaskItem, reminderMillis: Long?) {
-        if (reminderMillis == null) {
-            onUpdateReminder(targetTask, null)
+    fun applyRemindersWithPermission(targetTask: TaskItem, triggers: List<Long>) {
+        val clean = triggers.distinct().sorted().take(TaskItem.MAX_REMINDERS)
+        if (clean.isEmpty()) {
+            onUpdateReminders(targetTask, emptyList())
             return
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             !ZeroNotificationHelper.canPostNotifications(context)
         ) {
-            pendingReminderMillis = reminderMillis
+            pendingRemindersList = clean
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            onUpdateReminder(targetTask, reminderMillis)
+            if (clean.size <= 1) onUpdateReminder(targetTask, clean.firstOrNull())
+            else onUpdateReminders(targetTask, clean)
         }
+    }
+
+    fun applyReminderWithPermission(targetTask: TaskItem, reminderMillis: Long?) {
+        applyRemindersWithPermission(targetTask, if (reminderMillis == null) emptyList() else listOf(reminderMillis))
     }
 
     if (task == null) {
@@ -355,6 +415,7 @@ fun TaskDetailPane(
     }
 
     fun updateDescription(updated: String) {
+        if (isReadOnly) return
         descriptionDraft = updated
         pendingDescription = updated
         onUpdateTitleAndDescription(task, titleDraft.ifBlank { task.title }, updated)
@@ -503,7 +564,7 @@ fun TaskDetailPane(
                         )
                     }
                     DropdownMenu(expanded = showTaskActions, onDismissRequest = { showTaskActions = false }) {
-                        if (!task.isDeleted) {
+                        if (!task.isDeleted && !isReadOnly) {
                             DropdownMenuItem(
                                 text = {
                                     Text(stringResource(if (task.isCompleted) R.string.cd_reopen_task else R.string.cd_complete_task))
@@ -597,6 +658,25 @@ fun TaskDetailPane(
                             )
                         }
                         if (!task.isDeleted) {
+                            var showSaveTemplate by remember { mutableStateOf(false) }
+                            if (showSaveTemplate) {
+                                SaveTaskTemplateDialog(
+                                    defaultName = task.title,
+                                    onConfirm = { tplName ->
+                                        showSaveTemplate = false
+                                        onSaveAsTemplate(task, tplName)
+                                        Toast.makeText(context, R.string.template_saved, Toast.LENGTH_SHORT).show()
+                                    },
+                                    onDismiss = { showSaveTemplate = false }
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.template_save_action)) },
+                                onClick = {
+                                    showTaskActions = false
+                                    showSaveTemplate = true
+                                }
+                            )
                             DropdownMenuItem(
                                 text = {
                                     Text(stringResource(
@@ -611,14 +691,16 @@ fun TaskDetailPane(
                                 }
                             )
                         }
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.action_delete), color = colors.priorityUrgent) },
-                            onClick = {
-                                showTaskActions = false
-                                haptics.confirm()
-                                onDeleteTask(task)
-                            }
-                        )
+                        if (!isReadOnly) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.action_delete), color = colors.priorityUrgent) },
+                                onClick = {
+                                    showTaskActions = false
+                                    haptics.confirm()
+                                    onDeleteTask(task)
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -679,6 +761,7 @@ fun TaskDetailPane(
                 TaskSharingMark(task.id)
                 BasicTextField(
                     value = titleDraft,
+                    enabled = !isReadOnly,
                     onValueChange = { updated ->
                         titleDraft = updated
                         if (updated.isNotBlank()) {
@@ -693,8 +776,25 @@ fun TaskDetailPane(
                     modifier = Modifier.weight(1f)
                 )
                 TaskPriorityMenu(task.priority) { level ->
-                    haptics.reorderTick()
-                    onUpdatePriority(task, level)
+                    if (!isReadOnly) {
+                        haptics.reorderTick()
+                        onUpdatePriority(task, level)
+                    }
+                }
+            }
+            if (isReadOnly) {
+                Box(
+                    modifier = Modifier
+                        .clip(ZeroSmallShape)
+                        .background(colors.surfaceElevated)
+                        .hairlineBorder(shape = ZeroSmallShape)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.task_read_only_badge),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textSecondary
+                    )
                 }
             }
 
@@ -705,8 +805,10 @@ fun TaskDetailPane(
                     plannedDate = plannedDate,
                     startMinute = task.plannedStartMinute,
                     onClick = {
-                        haptics.reorderTick()
-                        showPlanDialog = true
+                        if (!isReadOnly) {
+                            haptics.reorderTick()
+                            showPlanDialog = true
+                        }
                     }
                 )
                 TaskSummaryField(
@@ -714,11 +816,13 @@ fun TaskDetailPane(
                     value = task.dueDate?.let { ZeroDateFormatter.formatDueDateWithContext(it, task.isAllDay, locale = activeLocale) }
                         ?: stringResource(R.string.detail_no_due_date),
                     active = task.dueDate != null,
-                    onClick = { editingDeadline = !editingDeadline }
+                    onClick = { if (!isReadOnly) editingDeadline = !editingDeadline }
                 )
                 TaskEffortMenu(task.estimatedMinutes) { minutes ->
-                    haptics.reorderTick()
-                    onUpdateEffort(task, minutes)
+                    if (!isReadOnly) {
+                        haptics.reorderTick()
+                        onUpdateEffort(task, minutes)
+                    }
                 }
             }
 
@@ -958,7 +1062,8 @@ fun TaskDetailPane(
                     task = task,
                     defaultAllDayReminderMinutes = defaultAllDayReminderMinutes,
                     zoneId = zoneId,
-                    onSetPendingReminderRule = { onUpdatePendingReminderRule(task, it) }
+                    onSetPendingReminderRule = { onUpdatePendingReminderRule(task, it) },
+                    onSetReminders = { applyRemindersWithPermission(task, it) }
                 ) { applyReminderWithPermission(task, it) }
             }
 
@@ -1048,6 +1153,107 @@ fun TaskDetailPane(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.priorityUrgent
                             )
+                        }
+                    }
+                }
+            }
+
+            if (files.isNotEmpty() || !task.isDeleted) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "${stringResource(R.string.detail_files_title)} (${files.size}/${TaskFileEntity.MAX_FILES_PER_TASK})",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.textSecondary
+                        )
+                        if (!task.isDeleted && files.size < TaskFileEntity.MAX_FILES_PER_TASK) {
+                            Box(
+                                modifier = Modifier
+                                    .heightIn(min = 44.dp)
+                                    .clip(ZeroSmallShape)
+                                    .background(colors.surface)
+                                    .hairlineBorder(shape = ZeroSmallShape)
+                                    .clickable(role = Role.Button) {
+                                        haptics.reorderTick()
+                                        filesPickerLauncher.launch(arrayOf("image/*", "application/pdf", "text/*"))
+                                    }
+                                    .padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.detail_add_file),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.accent
+                                )
+                            }
+                        }
+                    }
+                    files.forEach { file ->
+                        val previewBitmap = remember(file.id, file.sizeBytes) {
+                            if (file.isImage) {
+                                android.graphics.BitmapFactory.decodeByteArray(file.data, 0, file.data.size)?.asImageBitmap()
+                            } else null
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clip(ZeroSmallShape)
+                                .background(colors.surface)
+                                .hairlineBorder(shape = ZeroSmallShape)
+                                .clickable(role = Role.Button) {
+                                    if (!TaskFileHelper.openFile(context, file)) {
+                                        Toast.makeText(context, R.string.detail_file_open_failed, Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (previewBitmap != null) {
+                                Image(
+                                    bitmap = previewBitmap,
+                                    contentDescription = file.fileName,
+                                    modifier = Modifier.size(36.dp).clip(ZeroSmallShape),
+                                    contentScale = ContentScale.Crop
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = file.fileName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${TaskFileHelper.formatSize(file.sizeBytes)} · ${file.mimeType}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (!task.isDeleted) {
+                                IconButton(
+                                    onClick = {
+                                        haptics.confirm()
+                                        onDeleteFile(file.id)
+                                    },
+                                    modifier = Modifier.size(44.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = stringResource(R.string.detail_file_remove),
+                                        tint = colors.priorityUrgent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1192,7 +1398,8 @@ fun TaskDetailPane(
                     task = task,
                     defaultAllDayReminderMinutes = defaultAllDayReminderMinutes,
                     zoneId = zoneId,
-                    onSetPendingReminderRule = { onUpdatePendingReminderRule(task, it) }
+                    onSetPendingReminderRule = { onUpdatePendingReminderRule(task, it) },
+                    onSetReminders = { applyRemindersWithPermission(task, it) }
                 ) { applyReminderWithPermission(task, it) }
             }
 
@@ -1635,6 +1842,153 @@ fun TaskDetailPane(
                 }
             }
 
+            TaskDetailSection(stringResource(R.string.detail_assignee)) {
+                var customAssignee by rememberSaveable(task.id, task.assigneeName) {
+                    mutableStateOf(task.assigneeName.orEmpty())
+                }
+                val collaboratorNames = remember(installmentTasks, currentAccountNickname) {
+                    buildList {
+                        currentAccountNickname?.takeIf { it.isNotBlank() }?.let(::add)
+                        addAll(installmentTasks.mapNotNull { it.assigneeName?.takeIf(String::isNotBlank) })
+                    }.distinctBy { it.lowercase() }.take(6)
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    androidx.compose.material3.FilterChip(
+                        selected = task.assigneeName.isNullOrBlank(),
+                        enabled = !isReadOnly,
+                        onClick = { onUpdateAssignee(task, null, null) },
+                        label = { Text(stringResource(R.string.assignee_unassigned)) }
+                    )
+                    collaboratorNames.forEach { name ->
+                        val isMe = currentAccountNickname != null && name.equals(currentAccountNickname, ignoreCase = true)
+                        val selected = task.assigneeName.equals(name, ignoreCase = true)
+                        androidx.compose.material3.FilterChip(
+                            selected = selected,
+                            enabled = !isReadOnly,
+                            onClick = {
+                                val targetId = if (isMe) currentAccountId else null
+                                onUpdateAssignee(task, targetId, name)
+                            },
+                            label = {
+                                Text(if (isMe) stringResource(R.string.assignee_me, name) else name)
+                            }
+                        )
+                    }
+                }
+                if (!isReadOnly) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = customAssignee,
+                            onValueChange = { customAssignee = it },
+                            placeholder = { Text(stringResource(R.string.assignee_custom_hint)) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        androidx.compose.material3.TextButton(
+                            enabled = customAssignee.trim().isNotEmpty(),
+                            onClick = {
+                                val name = customAssignee.trim()
+                                val isMe = currentAccountNickname != null && name.equals(currentAccountNickname, ignoreCase = true)
+                                onUpdateAssignee(task, if (isMe) currentAccountId else null, name)
+                            },
+                            modifier = Modifier.heightIn(min = 44.dp)
+                        ) {
+                            Text(stringResource(R.string.action_apply))
+                        }
+                    }
+                }
+            }
+
+            TaskDetailSection(stringResource(R.string.detail_comments_title)) {
+                var commentDraft by rememberSaveable(task.id) { mutableStateOf("") }
+                if (comments.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.comment_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textMuted
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        comments.forEach { item ->
+                            val isActivity = item.kind == TaskCommentKind.ACTIVITY
+                            val timestamp = remember(item.createdAt) {
+                                java.text.DateFormat.getDateTimeInstance(
+                                    java.text.DateFormat.SHORT,
+                                    java.text.DateFormat.SHORT
+                                ).format(java.util.Date(item.createdAt))
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(ZeroSmallShape)
+                                    .background(if (isActivity) colors.surfaceElevated else colors.surface)
+                                    .hairlineBorder(shape = ZeroSmallShape)
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = "${item.authorName} · $timestamp",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.textSecondary
+                                    )
+                                    Text(
+                                        text = item.body,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (isActivity) colors.accent else colors.textPrimary
+                                    )
+                                }
+                                val isAuthor = currentAccountNickname == null || item.authorName.equals(currentAccountNickname, ignoreCase = true)
+                                if (!isActivity && isAuthor) {
+                                    IconButton(
+                                        onClick = { onDeleteComment(item.id) },
+                                        modifier = Modifier.size(44.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = stringResource(R.string.action_delete),
+                                            tint = colors.textMuted,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = commentDraft,
+                        onValueChange = { commentDraft = it },
+                        placeholder = { Text(stringResource(R.string.comment_input_hint)) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    androidx.compose.material3.TextButton(
+                        enabled = commentDraft.trim().isNotEmpty(),
+                        onClick = {
+                            onAddComment(task.id, commentDraft)
+                            commentDraft = ""
+                        },
+                        modifier = Modifier.heightIn(min = 44.dp)
+                    ) {
+                        Text(stringResource(R.string.comment_send))
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(24.dp))
         }
     }
@@ -1791,6 +2145,7 @@ internal fun TaskDeadlineReminder(
     defaultAllDayReminderMinutes: Int,
     zoneId: ZoneId,
     onSetPendingReminderRule: ((String?) -> Unit)? = null,
+    onSetReminders: ((List<Long>) -> Unit)? = null,
     onSetReminder: (Long?) -> Unit
 ) {
     val colors = ZeroTheme.colors
@@ -1837,18 +2192,58 @@ internal fun TaskDeadlineReminder(
         val presetTimes = deadlineReminderPresets.map { (label, minutes) ->
             label to TaskReminderTiming.trigger(task.dueDate, task.isAllDay, minutes, defaultAllDayReminderMinutes, zoneId)
         }
-        val reminderTimeText = task.reminderAt?.let { millis ->
-            DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withLocale(locale)
-                .format(Instant.ofEpochMilli(millis).atZone(zoneId))
+        val activeReminders = task.allReminderMillis
+        val activeSet = activeReminders.toSet()
+        val presetSet = presetTimes.map { it.second }.toSet()
+        val shortFmt = remember(locale, zoneId) {
+            DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withLocale(locale).withZone(zoneId)
         }
-        val isCustomSelected = task.reminderAt != null && presetTimes.none { it.second == task.reminderAt }
+        val reminderSummaryText = when (activeReminders.size) {
+            0 -> null
+            1 -> shortFmt.format(Instant.ofEpochMilli(activeReminders.first()))
+            else -> "${shortFmt.format(Instant.ofEpochMilli(activeReminders.first()))} (+${activeReminders.size - 1})"
+        }
+        val customReminders = activeReminders.filter { it !in presetSet }
+        val isCustomSelected = customReminders.isNotEmpty()
         val touchTarget = Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp)
 
+        fun toggleTrigger(trigger: Long) {
+            if (onSetReminders != null) {
+                val next = if (trigger in activeSet) {
+                    activeReminders.filterNot { it == trigger }
+                } else {
+                    (activeReminders + trigger).distinct().sorted().take(TaskItem.MAX_REMINDERS)
+                }
+                onSetReminders(next)
+            } else {
+                onSetReminder(trigger)
+            }
+        }
+
         TaskDetailSection(stringResource(R.string.detail_reminder), trailing = {
-            if (reminderTimeText != null) {
-                Text(reminderTimeText, style = tabular.dateCompact, color = colors.accent)
+            if (reminderSummaryText != null) {
+                Text(reminderSummaryText, style = tabular.dateCompact, color = colors.accent)
             }
         }) {
+            if (activeReminders.size > 1) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    activeReminders.forEach { trigger ->
+                        QuickChip(
+                            label = "${shortFmt.format(Instant.ofEpochMilli(trigger))} ×",
+                            selected = true,
+                            useTabular = true,
+                            modifier = touchTarget
+                        ) {
+                            haptics.reorderTick()
+                            toggleTrigger(trigger)
+                        }
+                    }
+                }
+            }
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1856,20 +2251,20 @@ internal fun TaskDeadlineReminder(
             ) {
                 QuickChip(
                     label = stringResource(R.string.reminder_off),
-                    selected = task.reminderAt == null,
+                    selected = activeReminders.isEmpty(),
                     modifier = touchTarget
                 ) {
                     haptics.reorderTick()
-                    onSetReminder(null)
+                    if (onSetReminders != null) onSetReminders(emptyList()) else onSetReminder(null)
                 }
                 presetTimes.forEach { (label, trigger) ->
-                    QuickChip(stringResource(label), selected = task.reminderAt == trigger, modifier = touchTarget) {
+                    QuickChip(stringResource(label), selected = trigger in activeSet, modifier = touchTarget) {
                         haptics.reorderTick()
-                        onSetReminder(trigger)
+                        toggleTrigger(trigger)
                     }
                 }
                 val customLabel = if (isCustomSelected) {
-                    Instant.ofEpochMilli(requireNotNull(task.reminderAt))
+                    Instant.ofEpochMilli(customReminders.first())
                         .atZone(zoneId)
                         .toLocalTime()
                         .format(DateTimeFormatter.ofPattern("HH:mm"))
@@ -1882,7 +2277,7 @@ internal fun TaskDeadlineReminder(
                     useTabular = isCustomSelected,
                     modifier = touchTarget
                 ) {
-                    val initTime = task.reminderAt?.let {
+                    val initTime = activeReminders.firstOrNull()?.let {
                         Instant.ofEpochMilli(it).atZone(zoneId).toLocalTime()
                     } ?: defaultReminderTime
                     android.app.TimePickerDialog(
@@ -1893,13 +2288,25 @@ internal fun TaskDeadlineReminder(
                                 .toInstant()
                                 .toEpochMilli()
                             haptics.confirm()
-                            onSetReminder(pickedMillis)
+                            if (onSetReminders != null) {
+                                val next = (activeReminders + pickedMillis).distinct().sorted().take(TaskItem.MAX_REMINDERS)
+                                onSetReminders(next)
+                            } else {
+                                onSetReminder(pickedMillis)
+                            }
                         },
                         initTime.hour,
                         initTime.minute,
                         true
                     ).show()
                 }
+            }
+            if (activeReminders.size >= TaskItem.MAX_REMINDERS) {
+                Text(
+                    text = stringResource(R.string.reminder_multi_limit),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textMuted
+                )
             }
         }
     }

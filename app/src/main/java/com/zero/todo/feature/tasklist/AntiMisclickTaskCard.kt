@@ -162,6 +162,7 @@ fun AntiMisclickTaskCard(
     onReorderDragDelta: (Float) -> Unit = {},
     onReorderDragEnd: () -> Unit = {},
     onReorderDragCancel: () -> Unit = {},
+    searchQuery: String = "",
     modifier: Modifier = Modifier
 ) {
     val colors = ZeroTheme.colors
@@ -195,10 +196,11 @@ fun AntiMisclickTaskCard(
         TaskPriority.MEDIUM -> colors.priorityMedium
         TaskPriority.NONE -> colors.textMuted
     }
+    val isReadOnly = task.id in LocalReadOnlyTaskIds.current
 
     val swipeAction = swipeActions.actionForOffset(swipeOffsetX)
-    val canIndent = indentParentId != null
-    val canOutdent = task.parentTaskId != null && onOutdent != null
+    val canIndent = indentParentId != null && !isReadOnly
+    val canOutdent = task.parentTaskId != null && onOutdent != null && !isReadOnly
     val stage = taskCardSwipeStage(swipeOffsetX, cardWidthPx, canIndent, canOutdent)
     val showIndent = canIndent && swipeOffsetX > 0f && stage != TaskCardSwipeStage.FULL
     val showOutdent = canOutdent && swipeOffsetX < 0f && stage != TaskCardSwipeStage.FULL
@@ -208,7 +210,7 @@ fun AntiMisclickTaskCard(
         0f
     }
     val swipeArmedVisual = stage != TaskCardSwipeStage.BELOW_THRESHOLD
-    val swipeModifier = if (antiMisclickMode.allowSwipe && (swipeActions.hasEnabledAction || canIndent || canOutdent)) {
+    val swipeModifier = if (!isReadOnly && antiMisclickMode.allowSwipe && (swipeActions.hasEnabledAction || canIndent || canOutdent)) {
         Modifier.pointerInput(task.id, swipeActions, indentParentId, canOutdent) {
             fun canStart(offset: Float) = swipeActions.actionForOffset(offset) != TaskSwipeAction.NONE ||
                 (canIndent && offset > 0f) || (canOutdent && offset < 0f)
@@ -395,7 +397,7 @@ fun AntiMisclickTaskCard(
             val completeLabel = stringResource(if (task.isCompleted) R.string.cd_reopen_task else R.string.cd_complete_task)
             var completionFocused by remember(task.id) { mutableStateOf(false) }
             fun activateCompletion(): Boolean {
-                if (scrollingLocked || reorderInProgress) return false
+                if (isReadOnly || scrollingLocked || reorderInProgress) return false
                 toggleCompleteCallback(currentTask)
                 return true
             }
@@ -412,18 +414,18 @@ fun AntiMisclickTaskCard(
                     }
                     .onFocusChanged { completionFocused = it.isFocused }
                     .onKeyEvent { event ->
-                        if (event.key != Key.Enter && event.key != Key.NumPadEnter &&
-                            event.key != Key.Spacebar && event.key != Key.DirectionCenter
+                        if (isReadOnly || (event.key != Key.Enter && event.key != Key.NumPadEnter &&
+                            event.key != Key.Spacebar && event.key != Key.DirectionCenter)
                         ) return@onKeyEvent false
                         if (event.type == KeyEventType.KeyUp) activateCompletion()
                         true
                     }
                     .focusable()
                     .then(if (completionFocused) Modifier.hairlineBorder(ZeroSmallShape, colors.accent) else Modifier)
-                    .pointerInput(task.id) {
+                    .pointerInput(task.id, isReadOnly) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false)
-                            if (scrollingLocked || !currentMode.allowHoldConfirm) {
+                            if (isReadOnly || scrollingLocked || !currentMode.allowHoldConfirm) {
                                 waitForUpOrCancellation()
                                 return@awaitEachGesture
                             }
@@ -548,12 +550,37 @@ fun AntiMisclickTaskCard(
                     )
                 }
 
+                val searchSnippet = remember(task, searchQuery) {
+                    val q = searchQuery.trim().lowercase()
+                    if (q.isEmpty() || task.title.lowercase().contains(q)) {
+                        null
+                    } else {
+                        val candidateLines = buildList {
+                            task.firstStep?.takeIf { it.isNotBlank() }?.let(::add)
+                            addAll(task.description.lines().filter { it.isNotBlank() })
+                            task.assigneeName?.takeIf { it.isNotBlank() }?.let { add("@$it") }
+                        }
+                        candidateLines.firstOrNull { it.lowercase().contains(q) }?.trim()
+                    }
+                }
+                if (!searchSnippet.isNullOrBlank()) {
+                    Text(
+                        text = searchSnippet,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
                 val parsedRecurrence = remember(task.recurrenceRule) { RecurrenceRule.parse(task.recurrenceRule) }
                 val hasMetadata = task.dueDate != null ||
                     parsedRecurrence != null ||
                     task.priority != TaskPriority.NONE ||
                     location != null ||
-                    task.tags.isNotEmpty()
+                    task.tags.isNotEmpty() ||
+                    !task.assigneeName.isNullOrBlank() ||
+                    isReadOnly
 
                 if (hasMetadata) {
                     FlowRow(
@@ -602,6 +629,23 @@ fun AntiMisclickTaskCard(
                                 contentDescription = null,
                                 tint = colors.accent,
                                 modifier = aligned.size(12.dp)
+                            )
+                        }
+
+                        task.assigneeName?.takeIf { it.isNotBlank() }?.let { assignee ->
+                            Text(
+                                text = "@$assignee",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.accent,
+                                modifier = aligned
+                            )
+                        }
+                        if (isReadOnly) {
+                            Text(
+                                text = stringResource(R.string.cloud_viewer),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textMuted,
+                                modifier = aligned
                             )
                         }
 

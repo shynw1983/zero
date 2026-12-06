@@ -2,7 +2,12 @@ import {checklistLabel} from './checklist.mjs';
 import {tr,esc,icon,btn,formLabel,input,select,textArea,fmtDate,clockTime,minute,priority,named,pathsFor,checklist,lang} from './ui.mjs';
 import {dateKey,localDay,overdue,triageItems,treeRows,treeRowsFrom,taskCardLocations,weeklyCalibration,parseRecurrenceRule,serializeRecurrenceRule,expandCalendarEventsForRange,EVENT_COLORS} from './model.mjs';
 import {quickCapsule} from './quick-input.mjs';
-export const pages={now:['web_now','now'],all:['nav_all_tasks','all'],inbox:['nav_inbox','inbox'],today:['nav_today','today'],tomorrow:['nav_tomorrow','cal'],week:['nav_next_7_days','cal'],calendar:['nav_calendar','cal'],matrix:['nav_matrix','matrix'],review:['weekly_review_title','review'],trash:['nav_trash','trash']};
+export function formatFileSize(bytes=0) {
+  if(bytes>=1048576) return (bytes/1048576).toFixed(1)+' MB';
+  if(bytes>=1024) return Math.max(1,Math.round(bytes/1024))+' KB';
+  return bytes+' B';
+}
+export const pages={now:['web_now','now'],all:['nav_all_tasks','all'],inbox:['nav_inbox','inbox'],assigned:['nav_assigned_to_me','people'],today:['nav_today','today'],tomorrow:['nav_tomorrow','cal'],week:['nav_next_7_days','cal'],calendar:['nav_calendar','cal'],matrix:['nav_matrix','matrix'],review:['weekly_review_title','review'],trash:['nav_trash','trash']};
 export const priorityChoices=[1,2,3,4].map(i=>[i,()=>priority(i)]);
 const active=db=>db.tasks.filter(t=>!t.isDeleted);
 const titleOf=(db,u)=>pages[u.page] ? tr(pages[u.page][0]) : (db[u.page==='folder'?'folders':'tags'].find(r=>r.id===u.scope)?.name??tr('web_vault'));
@@ -32,7 +37,9 @@ export function sidebar(db,u,savedFilters=[]) {
   return `<aside class="side" aria-label="${tr('mode_vault')}"><header class="sidehead"><b class="dot-title">ZERO</b><div class="side-tools">
   ${btn('cycleaccent',tr('settings_section_accent'),{only:true,cls:'accent-button'})}${btn('toggletheme',tr('cd_toggle_theme'),{art:'moon',only:true})}${btn('settings',tr('cd_open_settings'),{art:'gear',only:true})}</div></header>
   <div class="sidenav">${triage?`<div class="triagelink">${btn('triage',tr('triage_title'),{art:'triage'})}<small>${tally(triage)}</small></div>`:''}
-  ${['inbox','today','tomorrow','week','calendar','all','matrix'].map(key=>navLink(key,tr(pages[key][0]),pages[key][1],['calendar','matrix'].includes(key)?null:count(key)||null,u)).join('')}
+  ${u.unreadActivityCount>0?`<div class="triagelink">${btn('markactivityread',tr('activity_unread_badge',u.unreadActivityCount),{art:'people'})}<small>${tally(u.unreadActivityCount)}</small></div>`:''}
+  ${['inbox','assigned','today','tomorrow','week','calendar','all','matrix'].map(key=>navLink(key,tr(pages[key][0]),pages[key][1],['calendar','matrix'].includes(key)?null:count(key)||null,u)).join('')}
+  ${btn('templates',tr('templates_title'),{art:'all',cls:'navitem'})}
   ${savedSection}${sideTree(db,'folders',u)}${sideTree(db,'tags',u)}</div>
   <footer class="sidefoot"><small>${tr('section_folders')} <b>${tally(named(db.folders).length)}</b></small>${navLink('trash',tr('nav_trash'),'trash',db.tasks.filter(t=>t.isDeleted).length||null,u)}</footer></aside>`;
 }
@@ -65,24 +72,40 @@ function recurrenceLabel(raw) {
   return rule.scheduleMode === 'completion' ? `${core} · ${tr('recur_mode_completion')}` : core;
 }
 export function taskRow(t,db,u,{grip=false,indent=0,location}={}) {
+  const readOnly=Boolean(u.readOnlyTaskIds?.has(t.id));
   const edit=taskButton(t,u,'rowtitle');
   const dateLabel=stamp=>fmtDate(stamp,{weekday:'short',month:'numeric',day:'numeric'});
   const meta=[!t.parentTaskId && t.projectStartMonth,t.plannedDate && tr('quick_plan_date',dateLabel(t.plannedDate+'T12:00')),
-    t.dueDate!=null && tr('quick_deadline_date',dateLabel(t.dueDate)),t.priority<4&&priority(t.priority)].filter(Boolean).join(' · ');
+    t.dueDate!=null && tr('quick_deadline_date',dateLabel(t.dueDate)),t.priority<4&&priority(t.priority),
+    t.assigneeName?'@'+t.assigneeName:'',readOnly?tr('task_read_only_badge'):''].filter(Boolean).join(' · ');
   const repeatRule = parseRecurrenceRule(t.recurrenceRule);
   const repeatBadge = repeatRule ? `<span class="meta-repeat" title="${esc(recurrenceLabel(t.recurrenceRule))}" aria-label="${esc(recurrenceLabel(t.recurrenceRule))}">${icon('repeat')}</span>` : '';
+  const q=(u.search??'').trim().toLocaleLowerCase();
+  const snippet=(q && !String(t.title||'').toLocaleLowerCase().includes(q))
+    ? [t.firstStep, ...String(t.description||'').split('\n'), t.assigneeName ? '@'+t.assigneeName : '']
+      .find(line=>line && String(line).toLocaleLowerCase().includes(q))?.trim() ?? ''
+    : '';
+  const roAttr=readOnly?'disabled':'';
   const choice=u.batch ? btn('choose',tr('list_select'),{id:t.id,only:true,art:u.chosen.has(t.id)?'check':'',cls:'check'}) :
-    t.isDeleted ? btn('restore',tr('action_restore'),{id:t.id,art:'trash',only:true}) : btn('complete',tr(t.isCompleted?'cd_reopen_task':'cd_complete_task'),{id:t.id,art:t.isCompleted?'check':'',only:true,cls:'check'});
-  return `<div class="taskrow ${t.isCompleted?'done':''} ${u.selected===t.id?'selected':''}" data-row="${esc(t.id)}" data-priority="${t.priority??4}" style="--depth:${Math.min(indent,4)}">
-    ${choice}<div class="taskbody">${edit}${meta || repeatBadge || location?`<small class="taskmeta">${meta?`<span>${esc(meta)}</span>`:''}${repeatBadge}${locationBadge('project',location?.project)}${locationBadge('folder',location?.folder)}</small>`:''}</div>
-    ${t.isDeleted?btn('purge',tr('action_delete_forever'),{id:t.id,art:'close',only:true}):grip?btn('rowoptions',tr('cd_task_actions'),{id:t.id,art:'grip',cls:'rowgrip',only:true,attr:'data-task-grip'}):''}</div>`;
+    t.isDeleted ? btn('restore',tr('action_restore'),{id:t.id,art:'trash',only:true,attr:roAttr}) : btn('complete',tr(t.isCompleted?'cd_reopen_task':'cd_complete_task'),{id:t.id,art:t.isCompleted?'check':'',only:true,cls:'check',attr:roAttr});
+  return `<div class="taskrow ${t.isCompleted?'done':''} ${u.selected===t.id?'selected':''} ${readOnly?'readonly':''}" data-row="${esc(t.id)}" data-priority="${t.priority??4}" style="--depth:${Math.min(indent,4)}">
+    ${choice}<div class="taskbody">${edit}${snippet?`<small class="search-snippet">${esc(snippet)}</small>`:''}${meta || repeatBadge || location?`<small class="taskmeta">${meta?`<span>${esc(meta)}</span>`:''}${repeatBadge}${locationBadge('project',location?.project)}${locationBadge('folder',location?.folder)}</small>`:''}</div>
+    ${t.isDeleted?(readOnly?'':btn('purge',tr('action_delete_forever'),{id:t.id,art:'close',only:true})):grip?btn('rowoptions',tr('cd_task_actions'),{id:t.id,art:'grip',cls:'rowgrip',only:true,attr:'data-task-grip'}):''}</div>`;
 }
 
 export const isTaskList = page => !['calendar','matrix','trash','review','now'].includes(page);
 
+function isAssignedToCurrentUser(t,u) {
+  if(!t.assigneeId && !t.assigneeName) return false;
+  if(u.accountId && t.assigneeId===u.accountId) return true;
+  if(u.accountNickname && t.assigneeName) return t.assigneeName.toLowerCase()===u.accountNickname.toLowerCase();
+  return !u.accountId && !u.accountNickname && Boolean(t.assigneeName);
+}
+
 export function listTasks(db,u,hideCompleted = true) {
   const today=dateKey(),criteria=u.filters??{},search=u.search.toLocaleLowerCase();
-  const hideByDefault = hideCompleted && isTaskList(u.page) && !Object.hasOwn(criteria,'status');
+  const hideByDefault = hideCompleted && isTaskList(u.page) && !Object.hasOwn(criteria,'status') && !search;
+  const searchIncludeDone = u.searchIncludeCompleted !== false;
   const tags=new Set(db.taskTagCrossRefs.filter(r=>r.tagId===u.scope).map(r=>r.taskId));
   const tagNames=search?new Map(pathsFor(db.tags)):new Map(),folderNames=search?new Map(pathsFor(db.folders)):new Map();
   const tagsFor=new Map();
@@ -95,16 +118,18 @@ export function listTasks(db,u,hideCompleted = true) {
   }
   return source.filter(t=>{
     if(u.page==='tag' && !tags.has(t.id)) return false;
+    if(u.page==='assigned' && !isAssignedToCurrentUser(t,u)) return false;
     if(u.page==='today' && !(t.plannedDate===today || (t.dueDate!=null && dateKey(t.dueDate)===today) || overdue(t))) return false;
     if(u.page==='tomorrow' || u.page==='week'){
       const start=dateKey(localDay(u.page==='tomorrow'?1:0)),end=dateKey(localDay(u.page==='tomorrow'?2:7));
       if(![t.plannedDate,t.dueDate!=null?dateKey(t.dueDate):null].some(d=>d&&d>=start&&d<end))return false;
     }
-    if(hideByDefault && t.isCompleted) return false;
+    if((hideByDefault || (search && !searchIncludeDone)) && t.isCompleted) return false;
     if(criteria.status==='open' && t.isCompleted || criteria.status==='done' && !t.isCompleted) return false;
     if(criteria.priority && t.priority!==+criteria.priority) return false;
+    if(criteria.assigned && !isAssignedToCurrentUser(t,u)) return false;
     if(criteria.date==='late'&&!overdue(t) || criteria.date==='none'&&(t.dueDate!=null||t.plannedDate)) return false;
-    return !search || [t.title,t.description,'/'+(folderNames.get(t.folderId)??''),...(tagsFor.get(t.id)??[])].join(' ').toLocaleLowerCase().includes(search);
+    return !search || [t.title,t.description,t.firstStep??'',t.assigneeName??'','/'+(folderNames.get(t.folderId)??''),...(tagsFor.get(t.id)??[])].join(' ').toLocaleLowerCase().includes(search);
   }).sort((a,b)=>Number(a.isCompleted)-Number(b.isCompleted) ||
     (u.sort==='priority'?a.priority-b.priority:u.sort==='due'?(a.dueDate??Infinity)-(b.dueDate??Infinity):u.sort==='month'?(a.parentTaskId?'':a.projectStartMonth??'').localeCompare(b.parentTaskId?'':b.projectStartMonth??''):u.sort==='created'?b.createdAt-a.createdAt:0) || a.sortOrder-b.sortOrder);
 }
@@ -220,9 +245,36 @@ export function calendarView(db,u,weekStart='monday') {
 }
 
 export function weeklyView(db,u,weekStart='monday') {
+  const tab=u.reviewTab??'week';
+  const tabs=`<div class="cal-tabs review-tabs">${[['week','review_tab_week'],['month','review_tab_month'],['archive','review_tab_archive']].map(([id,k])=>`<button type="button" data-action="reviewtab" data-id="${id}" aria-pressed="${tab===id}">${esc(tr(k))}</button>`).join('')}</div>`;
   const today=localDay(),startDow=weekStart==='sunday'?0:weekStart==='saturday'?6:1;
-  const start=localDay(-((today.getDay()-startDow+7)%7),today),end=localDay(7,start);
-  const items=active(db),completed=items.filter(t=>t.isCompleted&&t.completedAt>=+start&&t.completedAt<+end).sort((a,b)=>b.completedAt-a.completedAt);
+  const items=active(db), item=(t,label=t.title)=>btn('task',label,{id:t.id});
+  if(tab==='archive') {
+    const months=new Map();
+    for(const t of items.filter(r=>r.isCompleted&&r.completedAt!=null)) {
+      const d=new Date(t.completedAt),ym=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+      if(!months.has(ym))months.set(ym,{tasks:[],seconds:0});
+      months.get(ym).tasks.push(t);
+    }
+    for(const s of (db.focusSessions??[]).filter(r=>!r.isDeleted && r.completedAt!=null)) {
+      const d=new Date(s.completedAt),ym=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+      if(!months.has(ym))months.set(ym,{tasks:[],seconds:0});
+      months.get(ym).seconds+=(s.durationSeconds||0);
+    }
+    const keys=[...months.keys()].sort((a,b)=>b.localeCompare(a));
+    const body=keys.length ? keys.map(ym=>{
+      const entry=months.get(ym);
+      const mins=Math.floor(entry.seconds/60);
+      const rows=entry.tasks.sort((a,b)=>b.completedAt-a.completedAt).slice(0,25).map(t=>item(t)).join('');
+      return `<section class="review-section"><h3>${esc(tr('review_archive_month_row',ym,entry.tasks.length,mins))}</h3>${rows||`<p class="emptyline">${esc(tr('weekly_review_none'))}</p>`}</section>`;
+    }).join('') : `<p class="emptyline">${esc(tr('review_archive_empty'))}</p>`;
+    return `<div class="review-pane">${tabs}${body}</div>`;
+  }
+  const monthStart=new Date(today.getFullYear(),today.getMonth(),1), monthEnd=new Date(today.getFullYear(),today.getMonth()+1,1);
+  const start=tab==='month'?monthStart:localDay(-((today.getDay()-startDow+7)%7),today);
+  const end=tab==='month'?monthEnd:localDay(7,start);
+  const endDisplay=tab==='month'?new Date(monthEnd.getTime()-86400000):localDay(6,start);
+  const completed=items.filter(t=>t.isCompleted&&t.completedAt>=+start&&t.completedAt<+end).sort((a,b)=>b.completedAt-a.completedAt);
   const cal=weeklyCalibration(db,+start,+end);
   const minutes=cal.totalFocusMinutes;
   const groups=items.filter(t=>!t.parentTaskId).map(root=>{
@@ -230,12 +282,11 @@ export function weeklyView(db,u,weekStart='monday') {
     return {root,project:members.length>1||root.projectStartMonth,late:members.filter(t=>overdue(t)).length};
   }).filter(g=>g.late).sort((a,b)=>b.late-a.late);
   const section=(key,rows,empty='weekly_review_none')=>`<section class="review-section"><h3>${esc(tr(key))}</h3>${rows.join('')||`<p class="emptyline">${esc(tr(empty))}</p>`}</section>`;
-  const item=(t,label=t.title)=>btn('task',label,{id:t.id});
   const bias=cal.biasPercent??0,biasLabel=bias>0?'+'+bias+'%':bias+'%';
   const calSummary=cal.entries.length?`<p class="calibration-summary">${esc(tr('weekly_review_calibration_summary',cal.totalEstimatedMinutes,cal.totalActualMinutes,biasLabel))}</p>`:'';
   const calRows=cal.entries.map(e=>item(e.task,tr('weekly_review_calibration_item',e.task.title,e.estimatedMinutes,e.actualMinutes)));
   const focusRows=cal.projectBreakdown.map(e=>item(e.root,tr('weekly_review_focus_item',e.root.title,e.minutes)));
-  return `<div class="review-pane"><p>${esc(tr('weekly_review_dates',fmtDate(start),fmtDate(localDay(6,start))))}</p><p>${tr('weekly_review_summary',completed.length,minutes)}</p>
+  return `<div class="review-pane">${tabs}<p>${esc(tr('weekly_review_dates',fmtDate(start),fmtDate(endDisplay)))}</p><p>${tr('weekly_review_summary',completed.length,minutes)}</p>
     <section class="review-section"><h3>${esc(tr('weekly_review_calibration_title'))}</h3>${calSummary}${calRows.join('')||`<p class="emptyline">${esc(tr('weekly_review_calibration_empty'))}</p>`}</section>
     ${section('weekly_review_focus_breakdown',focusRows)}
     ${section('section_completed_tasks',completed.map(t=>item(t)))}
@@ -318,11 +369,12 @@ export function vault(state,u) {
   const showCompactTriage=triageCount>0 && !u.searchOpen && !filtered && (u.page==='today'||u.page==='inbox');
   let filterBar='';
   if (standard && filtered) {
-    const {status,date,priority:level}=u.filters;
+    const {status,date,priority:level,assigned}=u.filters;
     const terms=[tr('vault_filter_current'),
       tr(status==='done'?'section_completed_tasks':status==='open'?'vault_filter_open':'vault_filter_any_status'),
       tr(date==='late'?'vault_filter_overdue':date==='none'?'vault_filter_no_date':'vault_filter_any_date')];
     if (level) terms.push(priority(Number(level)));
+    if (assigned) terms.push(tr('filter_assigned_to_me'));
     filterBar='<div class="toolbar filter-summary">'+btn('filters',terms.join(' · '),{art:'sort',cls:'action-pill tinted'})+
       btn('clearfilters',tr('action_clear'),{art:'close',only:true,cls:'flat'})+'</div>';
   }
@@ -331,7 +383,7 @@ export function vault(state,u) {
     ${triagePill}${standard?btn('filters',tr('list_filter'),{art:'sort',cls:filtered?'wide-action action-pill tinted':'wide-action action-pill'})+btn('focus',tr('cd_enter_focus'),{art:'clock',only:true,cls:'wide-action'}):''}
     ${btn('search',tr('cd_search_tasks'),{art:u.searchOpen?'close':'search',only:true})}
     ${btn('listmenu',tr('more_options'),{art:'more',only:true})}</div>
-    ${filterBar}${u.searchOpen?`<label class="searchbox">${icon('search')}${input('search',u.search,'search',`aria-label="${esc(tr('cd_search_tasks'))}" placeholder="${esc(tr('search_placeholder'))}"`)}</label>`:''}</header>`;
+    ${filterBar}${u.searchOpen?`<div class="search-row"><label class="searchbox">${icon('search')}${input('search',u.search,'search',`aria-label="${esc(tr('cd_search_tasks'))}" placeholder="${esc(tr('search_placeholder'))}"`)}</label>${btn('togglesearchdone',tr('search_include_completed'),{cls:'action-pill'+(u.searchIncludeCompleted!==false?' tinted':''),attr:`aria-pressed="${u.searchIncludeCompleted!==false}"`})}</div>`:''}</header>`;
   let content;
   if(u.page==='calendar')return calendarView(db,u,state.prefs.weekStart??'monday')+`<div class="capture-dock">${quickCapsule(u)}</div>`;
   else if(u.page==='review')content=weeklyView(db,u,state.prefs.weekStart??'monday');
@@ -381,19 +433,29 @@ export function detail(db,t,u,hideCompleted = true) {
   const reminderChoices = [['keep',tr('web_keep_reminder')],['off',tr('reminder_off')],
     ...[[0,'on_time'],[5,'5m_before'],[15,'15m_before'],[60,'1h_before'],[1440,'1d_before'],
       [10080,'7d_before'],[20160,'14d_before']].map(([minutes,key])=>[minutes,tr('reminder_'+key)])];
-  const reminder=formLabel(tr('detail_reminder'),select('reminder',reminderChoices,'keep')
-    +`<small data-reminder-preview aria-live="polite">${esc(reminderStamp(t.reminderAt) || (t.dueDate==null && t.installmentReminderRule && !t.reminderDisabled ? tr('installment_reminder_pending') : ''))}</small>`);
+  const extras=(t.extraReminders??[]).filter(ts=>ts!==t.reminderAt);
+  const totalReminders=(t.reminderAt!=null?1:0)+extras.length;
+  const reminder=`<div data-reminder-block>${formLabel(tr('detail_reminder'),`<div class="reminder-controls">${select('reminder',reminderChoices,'keep')}${btn('addreminder',tr('reminder_add_more'),{id:t.id,art:'plus',only:true,attr:(t.dueDate==null||t.reminderDisabled||totalReminders>=5?'disabled':'')})}</div>`
+    +`<small data-reminder-preview aria-live="polite">${esc(reminderStamp(t.reminderAt) || (t.dueDate==null && t.installmentReminderRule && !t.reminderDisabled ? tr('installment_reminder_pending') : ''))}</small>`)}
+    ${extras.length?`<div class="extra-reminders">${extras.map(ts=>`<button type="button" class="chip extra-reminder-chip" data-action="removeextrareminder" data-id="${esc(t.id)}:${ts}">${esc(reminderStamp(ts))} ×</button>`).join('')}</div>`:''}</div>`;
 
+  const readOnly=Boolean(u.readOnlyTaskIds?.has(t.id));
+  const comments=(db.taskComments??[]).filter(c=>c.taskId===t.id && !c.isDeleted).sort((a,b)=>(a.createdAt??0)-(b.createdAt??0));
+  const selfName=u.accountNickname||'ZERO';
+  const commentsHtml=`<section class="contentblock comments-panel"><h3>${esc(tr('detail_comments_title'))} <small>${comments.length}</small></h3>`+
+    (comments.length?`<div class="comments-list">${comments.map(c=>`<div class="comment-row ${c.kind==='ACTIVITY'?'activity':''}"><div><strong>${esc(c.authorName||'ZERO')}</strong><small>${esc(fmtDate(c.createdAt,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}))}</small></div><p>${esc(c.body)}</p>${c.kind!=='ACTIVITY'?btn('delcomment',tr('action_delete'),{id:t.id+':'+c.id,art:'close',only:true}):''}</div>`).join('')}</div>`:`<p class="emptyline">${esc(tr('comment_empty'))}</p>`)+
+    `<div class="comment-compose">${input('commentBody','','text',`placeholder="${esc(tr('comment_input_hint'))}"`)}${btn('addcomment',tr('comment_send'),{id:t.id,cls:'primary'})}</div></section>`;
   const estimates=[['',tr('plan_unset')],...Array.from(new Set([5,25,60,120,t.estimatedMinutes].filter(Boolean))).map(n=>[n,tr('web_min',n)])];
-  return `<form data-form="detail" data-id="${esc(t.id)}" class="detailform"><header class="detailbar">
+  return `<form data-form="detail" data-id="${esc(t.id)}" class="detailform ${readOnly?'readonly-form':''}"><header class="detailbar">
   ${btn('closeDetail',tr('cd_back_to_list'),{art:'prev',only:true,cls:'detailback'})}
   ${btn('folderpick',folder?.name??tr('nav_inbox'),{art:'folder',id:t.id,cls:'folderchip'})}<div class="spacer"></div>
   ${btn('execstarter',tr('detail_start_2min'),{art:'play',id:t.id,cls:'tinted'})}${btn('rowoptions',tr('cd_task_actions'),{art:'more',id:t.id,only:true})}</header>
   <div class="detailbody">
   ${parent?btn('task',tr('task_parent_link',parent.title),{id:parent.id,art:'prev',cls:'parentlink action-pill'}):''}
+  ${readOnly?`<div class="readonly-banner">${esc(tr('task_read_only_badge'))}</div>`:''}
   <div class="detailheading">
     ${sharingMark(t,u)}
-    ${input('title',t.title,'text',`class="detailtitle" aria-label="${esc(tr('web_title'))}" required maxlength="4096"`)}
+    ${input('title',t.title,'text',`class="detailtitle" aria-label="${esc(tr('web_title'))}" required maxlength="4096" ${readOnly?'disabled':''}`)}
     <label class="prioritypick" data-priority="${Number(t.priority)}">
       ${icon('flag')}<span>${esc(t.priority===4?tr('detail_priority'):priority(t.priority))}</span>
       ${select('priority',priorityChoices.map(([v,f])=>[v,f()]),t.priority,`aria-label="${esc(tr('detail_priority'))}"`)}
@@ -410,14 +472,15 @@ export function detail(db,t,u,hideCompleted = true) {
     ${urls.map(url=>`<a class="link" href="${esc(url)}" target="_blank" rel="noreferrer">${esc(url)}</a>`).join('')}
   ${db.taskAttachments.filter(a=>a.taskId===t.id).map(a=>`<img class="attachment" alt="${esc(tr('ai_capture_image_attached'))}" src="data:image/jpeg;base64,${esc(a.jpeg)}">`).join('')}
   ${(()=>{const hasAtt=db.taskAttachments.some(a=>a.taskId===t.id);return t.isDeleted?'':`<input type="file" accept="image/*" data-attachment-input="${esc(t.id)}" hidden><div class="wrap attachment-actions">${btn('addattachment',tr(hasAtt?'detail_replace_attachment':'detail_add_attachment'),{id:t.id})}${hasAtt?btn('removeattachment',tr('detail_remove_attachment'),{id:t.id,cls:'danger'}):''}</div>`;})()}
+  ${(()=>{const files=(db.taskFiles??[]).filter(f=>f.taskId===t.id);return (files.length || !t.isDeleted)?`<div class="taskfiles"><div class="taskfiles-head"><span>${esc(tr('detail_files_title'))} (${files.length}/6)</span>${!t.isDeleted && files.length<6 ? `<input type="file" multiple accept="image/*,application/pdf,text/plain,text/markdown,.md,.txt,.pdf,.csv" data-files-input="${esc(t.id)}" hidden>${btn('addfile',tr('detail_add_file'),{id:t.id,art:'plus'})}` : ''}</div>${files.map(f=>`<div class="taskfile-row">${f.mimeType?.startsWith('image/')?`<img class="taskfile-thumb" alt="${esc(f.fileName)}" src="data:${esc(f.mimeType)};base64,${esc(f.data)}">`:''}<a class="taskfile-link" href="data:${esc(f.mimeType||'application/octet-stream')};base64,${esc(f.data)}" download="${esc(f.fileName)}"><span>${esc(f.fileName)}</span><small>${esc(formatFileSize(f.sizeBytes))} · ${esc(f.mimeType||'')}</small></a>${t.isDeleted?'':btn('removefile',tr('detail_file_remove'),{id:t.id+':'+f.id,art:'close',only:true})}</div>`).join('')}</div>`:'';})()}
   </section>
   <section class="contentblock"><div class="stepheading"><label for="step-${esc(t.id)}">${tr('now_first_step_label')}</label>${btn('breakdown',tr('detail_ai_breakdown_btn'),{id:t.id})}</div>${input('firstStep',t.firstStep,'text',`id="step-${esc(t.id)}"`)}</section>
   <section class="contentblock">
-    <h3 class="checkheading"><span>${tr('detail_checklist_title')}</span><small>${checks.filter(c=>c.done).length} / ${checks.length}</small>${checks.length?btn('checkmenu',tr('checklist_actions'),{art:'more',only:true,id:t.id}):''}</h3>
+    <h3 class="checkheading"><span>${tr('detail_checklist_title')}</span><small>${checks.filter(c=>c.done).length} / ${checks.length}</small>${btn('checkmenu',tr('checklist_actions'),{art:'more',only:true,id:t.id})}</h3>
     ${checks.some(c=>!c.done||u.hideChecked!==t.id)?`<div class="detailchecks">${checks.filter(c=>!c.done||u.hideChecked!==t.id).map(c=>{
       const label=checklistLabel(c.label);
-      return `<div class="checkrow" data-line="${c.index}" data-label="${esc(c.label)}" data-done="${c.done}"><label class="checkline"><input type="checkbox" data-check="${c.index}" data-id="${esc(t.id)}" ${c.done?'checked':''}><span>${esc(label.name)}</span></label>
-        ${label.quantity?btn('checkquantity',label.quantity,{id:t.id,cls:'checkamount'}):''}${btn('checkrowmenu',tr('detail_checklist_item_actions'),{id:t.id,art:'more',only:true})}</div>`;
+      return `<div class="checkrow" data-line="${c.index}" data-label="${esc(c.label)}" data-done="${c.done}"><label class="checkline"><input type="checkbox" data-check="${c.index}" data-id="${esc(t.id)}" ${c.done?'checked':''} ${readOnly?'disabled':''}><span>${esc(label.name)}</span></label>
+        ${readOnly?'':((label.quantity?btn('checkquantity',label.quantity,{id:t.id,cls:'checkamount'}):'')+btn('checkrowmenu',tr('detail_checklist_item_actions'),{id:t.id,art:'more',only:true}))}</div>`;
     }).join('')}</div>`:''}
     <div class="detailadd">${textArea('newCheck','','rows="1" enterkeyhint="done" aria-label="'+esc(tr('detail_add_checklist_item'))+'" placeholder="'+esc(tr('checklist_input_hint'))+'"')}
       ${btn('addcheck',tr('detail_add_checklist_item'),{art:'plus',only:true,id:t.id,attr:'disabled'})}</div>
@@ -435,6 +498,8 @@ export function detail(db,t,u,hideCompleted = true) {
   ${!t.parentTaskId?formLabel(tr('project_month_title'),input('projectStartMonth',t.projectStartMonth,'month')):''}
   ${named(db.tags).length?`<fieldset><legend>${tr('detail_tags')}</legend>${pathsFor(db.tags).map(([id,name])=>`<label class="checkline"><input type="checkbox" name="tagId" value="${esc(id)}" ${tagIds.has(id)?'checked':''}>${esc(name)}</label>`).join('')}</fieldset>`:''}
   ${db.tags.some(tag=>tag.isPlaceTag&&!tag.isDeleted)?formLabel(tr('place_trigger_mode_label'),select('placeTriggerOverride',[['',tr('place_trigger_follow_tag')],['ENTER',tr('place_trigger_enter')],['EXIT',tr('place_trigger_exit')],['BOTH',tr('place_trigger_both')]],t.placeTriggerOverride)):''}
+  <div class="assignee-box">${formLabel(tr('detail_assignee'),input('assigneeName',t.assigneeName??'','text',`placeholder="${esc(tr('assignee_custom_hint'))}" ${readOnly?'disabled':''}`))}${readOnly?'':`<div class="wrap">${btn('assignme',tr('assignee_me',selfName),{id:t.id})}${t.assigneeName?btn('clearassignee',tr('action_clear'),{id:t.id}):''}</div>`}</div>
   </div>
-  <button type="submit" class="primary detail-save">${tr('action_save')}</button></div></form>`;
+  ${commentsHtml}
+  ${readOnly?'':`<button type="submit" class="primary detail-save">${tr('action_save')}</button>`}</div></form>`;
 }

@@ -76,6 +76,7 @@ internal fun TaskChecklistSection(
     var manage by remember { mutableStateOf(false) }
     var hideDone by rememberSaveable(taskId) { mutableStateOf(false) }
     var reuse by rememberSaveable(taskId) { mutableStateOf(false) }
+    var batchAdd by rememberSaveable(taskId) { mutableStateOf(false) }
     var quantityLine by rememberSaveable(taskId) { mutableStateOf<Int?>(null) }
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
@@ -95,22 +96,26 @@ internal fun TaskChecklistSection(
             Text(stringResource(R.string.detail_checklist_count, checked, items.size),
                 style = ZeroTheme.tabularTypography.dateCompact, color = colors.textSecondary,
                 modifier = Modifier.semantics { contentDescription = description })
-            if (items.isNotEmpty()) Box {
+            Box {
                 IconButton(onClick = { manage = true }, modifier = Modifier.size(44.dp)) {
                     Icon(Icons.Rounded.MoreHoriz, stringResource(R.string.checklist_actions), tint = colors.textSecondary)
                 }
                 DropdownMenu(expanded = manage, onDismissRequest = { manage = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.checklist_copy_open)) }, enabled = checked < items.size,
-                        onClick = {
-                            manage = false
-                            val text = items.filterNot { it.checked }.joinToString("\n") { checklistLabel(it.text).plainText() }
-                            clipboard.setText(AnnotatedString(text))
-                            if (android.os.Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(context, R.string.checklist_copied, android.widget.Toast.LENGTH_SHORT).show()
-                        })
-                    DropdownMenuItem(text = { Text(stringResource(if (hideDone) R.string.checklist_show_all else R.string.checklist_hide_done)) },
-                        onClick = { manage = false; hideDone = !hideDone })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.checklist_reuse)) },
-                        onClick = { manage = false; reuse = true })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.checklist_batch_add)) },
+                        onClick = { manage = false; batchAdd = true })
+                    if (items.isNotEmpty()) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.checklist_copy_open)) }, enabled = checked < items.size,
+                            onClick = {
+                                manage = false
+                                val text = items.filterNot { it.checked }.joinToString("\n") { checklistLabel(it.text).plainText() }
+                                clipboard.setText(AnnotatedString(text))
+                                if (android.os.Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(context, R.string.checklist_copied, android.widget.Toast.LENGTH_SHORT).show()
+                            })
+                        DropdownMenuItem(text = { Text(stringResource(if (hideDone) R.string.checklist_show_all else R.string.checklist_hide_done)) },
+                            onClick = { manage = false; hideDone = !hideDone })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.checklist_reuse)) },
+                            onClick = { manage = false; reuse = true })
+                    }
                 }
             }
         }
@@ -145,6 +150,20 @@ internal fun TaskChecklistSection(
         TaskDetailAddRow(draft, { draft = it }, stringResource(R.string.checklist_input_hint), hint, multiline = true, onSubmit = ::add)
     }
 
+    if (batchAdd) {
+        ChecklistEditDialog(
+            initial = "",
+            onSave = {
+                batchAdd = false
+                onAdd(it)
+                haptics.confirm()
+            },
+            onDismiss = { batchAdd = false },
+            title = stringResource(R.string.checklist_batch_add),
+            hint = stringResource(R.string.checklist_batch_hint),
+            multiline = true
+        )
+    }
     if (reuse) {
         ChecklistEditDialog(taskTitle + stringResource(R.string.task_copy_suffix),
             onSave = { reuse = false; onReuse(it.trim()) }, onDismiss = { reuse = false },
@@ -272,7 +291,8 @@ private fun ChecklistTextInput(
     placeholder: String,
     onSubmit: () -> Unit,
     modifier: Modifier = Modifier,
-    multiline: Boolean = false
+    multiline: Boolean = false,
+    imeDone: Boolean = true
 ) {
     val colors = ZeroTheme.colors
     BasicTextField(
@@ -280,15 +300,15 @@ private fun ChecklistTextInput(
         onValueChange = onEdit,
         modifier = modifier,
         singleLine = !multiline,
-        maxLines = if (multiline) 4 else 1,
+        maxLines = if (multiline) 8 else 1,
         textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
         cursorBrush = SolidColor(colors.accent),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { onSubmit() }),
+        keyboardOptions = KeyboardOptions(imeAction = if (imeDone) ImeAction.Done else ImeAction.Default),
+        keyboardActions = if (imeDone) KeyboardActions(onDone = { onSubmit() }) else KeyboardActions.Default,
         decorationBox = { field ->
             Box(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
-                contentAlignment = Alignment.CenterStart
+                contentAlignment = if (multiline && !imeDone) Alignment.TopStart else Alignment.CenterStart
             ) {
                 if (value.isEmpty()) {
                     Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
@@ -303,6 +323,7 @@ private fun ChecklistTextInput(
 private fun ChecklistEditDialog(
     initial: String, onSave: (String) -> Unit, onDismiss: () -> Unit,
     title: String = stringResource(R.string.detail_edit_checklist_item), hint: String = title,
+    multiline: Boolean = false,
     valid: (String) -> Boolean = { it.isNotBlank() }
 ) {
     val colors = ZeroTheme.colors
@@ -324,14 +345,14 @@ private fun ChecklistEditDialog(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 48.dp)
+                    .heightIn(min = if (multiline) 120.dp else 48.dp)
                     .clip(ZeroSmallShape)
                     .background(colors.surface)
                     .hairlineBorder(shape = ZeroSmallShape)
-                    .padding(horizontal = 12.dp),
-                contentAlignment = Alignment.CenterStart
+                    .padding(horizontal = 12.dp, vertical = if (multiline) 8.dp else 0.dp),
+                contentAlignment = if (multiline) Alignment.TopStart else Alignment.CenterStart
             ) {
-                ChecklistTextInput(draft, { draft = it }, hint, ::save, Modifier.fillMaxWidth())
+                ChecklistTextInput(draft, { draft = it }, hint, ::save, Modifier.fillMaxWidth(), multiline = multiline, imeDone = !multiline)
             }
             Row(
                 modifier = Modifier.align(Alignment.End),

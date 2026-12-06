@@ -156,9 +156,28 @@ fun ManageTaskSharing(taskId: String, title: String, @StringRes heading: Int, on
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         SharingPerson(person.name, when {
                                             !direct -> stringResource(R.string.cloud_inherited, person.sourceTitle)
-                                            pending -> null
-                                            else -> stringResource(R.string.cloud_editor)
+                                            pending -> stringResource(if (person.role == "viewer") R.string.cloud_viewer else R.string.cloud_editor)
+                                            else -> stringResource(if (person.role == "viewer") R.string.cloud_viewer else R.string.cloud_editor)
                                         })
+                                    }
+                                    if (direct && !pending) {
+                                        TextButton(
+                                            enabled = !busy,
+                                            modifier = Modifier.heightIn(min = 44.dp),
+                                            onClick = {
+                                                val nextRole = if (person.role == "viewer") "editor" else "viewer"
+                                                busy = true
+                                                error = 0
+                                                scope.launch {
+                                                    try { details = vm.account.updateMemberRole(source, person.handle, nextRole) }
+                                                    catch (cancel: CancellationException) { throw cancel }
+                                                    catch (failure: Exception) { error = accountError(failure) }
+                                                    finally { busy = false }
+                                                }
+                                            }
+                                        ) {
+                                            Text(stringResource(if (person.role == "viewer") R.string.cloud_editor else R.string.cloud_viewer), color = zc.accent)
+                                        }
                                     }
                                     TextButton(
                                         enabled = !busy,
@@ -239,6 +258,7 @@ private fun TaskInviteForm(
     val zc = ZeroTheme.colors
     val scope = rememberCoroutineScope()
     var recipient by rememberSaveable { mutableStateOf("") }
+    var role by rememberSaveable { mutableStateOf("editor") }
     var person by remember { mutableStateOf<RecipientProfile?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableIntStateOf(0) }
@@ -263,11 +283,22 @@ private fun TaskInviteForm(
         )
     } else {
         selected?.let {
-            Box(
-                modifier = Modifier.fillMaxWidth().clip(ZeroSmallShape).background(zc.surfaceElevated)
-                    .hairlineBorder(shape = ZeroSmallShape).padding(horizontal = 12.dp, vertical = 10.dp)
-            ) {
-                Text(it.nickname, style = MaterialTheme.typography.titleMedium, color = zc.textPrimary)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().clip(ZeroSmallShape).background(zc.surfaceElevated)
+                        .hairlineBorder(shape = ZeroSmallShape).padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Text(it.nickname, style = MaterialTheme.typography.titleMedium, color = zc.textPrimary)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("editor" to R.string.cloud_editor, "viewer" to R.string.cloud_viewer).forEach { (rKey, labelRes) ->
+                        FilterChip(
+                            selected = role == rKey,
+                            onClick = { role = rKey },
+                            label = { Text(stringResource(labelRes)) }
+                        )
+                    }
+                }
             }
         }
         Button(
@@ -284,7 +315,7 @@ private fun TaskInviteForm(
                         if (selected == null) {
                             person = vm.account.findRecipient(recipient)
                         } else {
-                            val sent = vm.account.sendInvitation(taskId, selected.id)
+                            val sent = vm.account.sendInvitation(taskId, selected.id, role)
                             onResult(if (sent) R.string.cloud_invite_sent else R.string.cloud_already_joined, selected.nickname)
                         }
                     } catch (cancel: CancellationException) {

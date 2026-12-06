@@ -3,13 +3,13 @@
 > **给 AI 的强制指令**：
 > 1. **禁止全盘扫描项目**。先阅读本文件，仅根据下方列出的“当前涉及文件”按需读取代码。
 > 2. 忽略 `build/`、`app/build/`、`.gradle/`、`.kotlin/`、`.codex-attachments/` 等构建、缓存与附件目录。
-> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.32.4）。
+> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.33.0）。
 
 ---
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.32.4`（`versionCode = 106`，Room **11**，备份 **v9**）。
+* **当前发布版本**：`v2.33.0`（`versionCode = 107`，Room **12**，备份 **v10**）。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -29,10 +29,11 @@
   * `feature/main/MainViewModel.kt`（全局状态与几乎所有业务操作入口，体量很大，请按函数名定位读取）
 * **数据模型 / 状态管理**：
   * `domain/model/TaskItem.kt`（`TaskItem`、`TagItem`、`TagPlace`、`PlaceTriggerMode`、`FocusMode`）、`domain/model/CalendarWeekStart.kt`、`domain/model/CalendarEvent.kt`
-  * `data/local/ZeroDatabase.kt`（Room **`version = 11`**，`MIGRATION_1_2`..`MIGRATION_10_11`）
-  * `data/local/DatabaseModule.kt`（Hilt 注册迁移）、`data/local/entity/`（实体，含 `CalendarEventEntity`）、`data/repository/`（`TaskRepository(Impl)`、`CalendarEventRepository(Impl)`、`EntityMappers.kt`）
-  * `data/backup/ZeroBackupManager.kt`（JSON 备份 `CURRENT_SCHEMA_VERSION = 9`，支持恢复 v1–v9）
+  * `data/local/ZeroDatabase.kt`（Room **`version = 12`**，`MIGRATION_1_2`..`MIGRATION_11_12`）
+  * `data/local/DatabaseModule.kt`（Hilt 注册迁移）、`data/local/entity/`（含 `CalendarEventEntity`、`TaskFileEntity`、`TaskTemplateEntity`、`SyncedPreferenceEntity`、`TaskCommentEntity`）、`data/local/dao/WorkspaceExtraDao.kt`、`data/repository/`（`TaskRepository(Impl)`、`CalendarEventRepository(Impl)`、`EntityMappers.kt`）
+  * `data/backup/ZeroBackupManager.kt`（JSON 备份 `CURRENT_SCHEMA_VERSION = 10`，支持恢复 v1–v10）、`data/backup/WebDavAutoBackupWorker.kt`（WorkManager 每日/每周后台自动备份）
   * `data/ai/`（AI 提供方调用）、`data/preferences/`（设置存储）
+  * Serverless 端点（Vercel `api/`）：`api/calendar-feed.mjs`、`api/_lib/ics-feed.mjs`、`api/push-dispatch.mjs`、`api/_lib/web-push.mjs`（零依赖 Node VAPID + RFC 8291 加密）与 Supabase 迁移 `supabase/migrations/20261206000100_v233_all_features.sql`
 * **核心 UI / 页面**：
   * 执行页：`feature/execute/ExecuteHostScreen.kt`（主题切换宿主）、`MonolithThemeView.kt`、`RunwayThemeView.kt`、`AtlasThemeView.kt`（3D 地图主题，含 GroundOverlay 高斯渐变光晕 + 60fps `AtlasSpatialMotionOverlay`）、`AtlasMapStyles.kt`、`AtlasQuestBuilder.kt`
   * 整理库：`feature/tasklist/`（`TaskListPane`、`QuickInputCapsule`、`AntiMisclickTaskCard`、`UndoCapsule`）、`feature/folder/`（`FolderTreePanel`、`TagPlaceConfigDialog` 地点标签配置与 Google Places 实时联想）、`feature/taskdetail/TaskDetailPane.kt`、`feature/calendar/`（`CalendarPane`、`CalendarEventEditorDialog` 含 Google Places 自动补全、`GoogleCalendarIntegration`）、`feature/matrix/`、`feature/trash/`
@@ -45,11 +46,24 @@
   * 本地 NLP 快速输入解析：`core/nlp/`；日期/重复格式化：`core/common/`
 * **配置文件**：
   * `app/build.gradle.kts`（版本号、签名和地图 SDK。Google `MAPS_API_KEY`、可选高德 `AMAP_API_KEY` 由本地配置或环境变量提供）
-  * `app/schemas/com.zero.todo.data.local.ZeroDatabase/*.json`（Room 导出 schema，最新 `11.json`）
+  * `app/schemas/com.zero.todo.data.local.ZeroDatabase/*.json`（Room 导出 schema，最新 `12.json`）
   * 资源：`app/src/main/res/values{,-zh,-ja,-ko}/strings.xml`
 * **测试**：`app/src/test/java/com/zero/todo/`（含 `LocalizationCompletenessTest`、`MainViewModelStateTest`、`core/geofence/PlaceGeofenceTest.kt`）
 
 ## 3. 已完成功能（默认不要改动）
+* [x] **v2.33.0 全量能力补齐（1–12 全部落地 Android + Web / iOS PWA + Supabase + Vercel API）**：
+  * **1. 单任务多条提醒**：`TaskItem.extraReminders`（单任务最多 5 条提醒，Room 12 / 备份 v10），Android `ReminderScheduler` 多槽位闹钟、Web 详情 `+` 增删与 `shiftExtraReminders` 改期顺延。
+  * **2. Web / iOS PWA 后台 Web Push**：`web/src/sw.js`（`push` / `notificationclick`）+ `web/src/push.mjs` + `api/_lib/web-push.mjs`（零依赖 ES256 VAPID + RFC 8291 `aes128gcm`）+ `api/push-dispatch.mjs` + Supabase `zero_register_push` / `zero_internal_due_pushes`。
+  * **3. 任务多图与 PDF/文档附件**：`TaskFileEntity` / `TaskFileHelper.kt`（单文件 `<= 3 MB`、每任务最多 6 个，共享存储于 `task_files/` `FileProvider`），Web 端支持图片缩略图与一键下载。
+  * **4. 私人日历 `.ics` 订阅源**：`api/calendar-feed.mjs` + `api/_lib/ics-feed.mjs` + Android/Web 设置「账户与同步」一键复制/重置私密订阅链接（供 Apple 日历、Google 日历、Outlook 订阅）。
+  * **5. 偏好、筛选与分期规则跨端云同步**：`SyncedPreferenceEntity` + `SyncedPreferencesCodec.kt` + Web 双向镜像，自动同步周起始日、全天提醒时间、每日容量、隐藏已完成、已保存智能筛选视图及分期系列规则。
+  * **6. 任务负责人与「分配给我」视图**：`TaskItem.assigneeId` / `assigneeName`，双端详情快捷「分配给我 (@昵称)」或清除，VAULT 新增「分配给我」智能视图与筛选开关。
+  * **7. 协作评论与操作日志 + 未读角标**：`TaskCommentEntity`（用户评论 `COMMENT` + 完成/重开/指派自动操作日志 `ACTIVITY`），支持增删、云端按分支可见性同步及未读动态提示徽章。
+  * **8. 协作只读访客角色（Viewer）**：分享邀请与成员管理支持 `editor` / `viewer` 权限切换，Server 端 RLS/RPC 严格拦截只读访客写入，双端呈现「只读（查看权限）」标识并仍允许发表评论。
+  * **9. 可复用任务与项目子树模板**：`TaskTemplateBuilder.kt` / `TaskTemplatesDialog.kt` / `web/src/templates.mjs`，一键将含多级子任务/清单/标签的任务保存为模板，套用时按指定开始日期相对平移计划/截止日并重置清单。
+  * **10. 长期历史归档（周 / 月 / 按月归档）与深度搜索摘录**：`WeeklyReviewDialog` / `weeklyView` 新增「本月」「归档」三标签（按 `YearMonth` 统计已完成数与专注分钟）；全局搜索支持「包含已完成」开关，命中备注/第一步/负责人时在卡片下展示单行摘要。
+  * **11. 快录 NLP 循环/`@event` 前缀与后台自动 WebDAV 备份**：4 语本地识别 `daily`/`每天`/`毎日`/`매일`/`every N days` 及 `@event`/`日程:`/`予定:`/`일정:` 直建日程；Android 新增 WorkManager 每日/每周后台自动 WebDAV 备份，双端展示最近备份时间戳。
+  * **12. 清单多行批量录入**：任务清单 `···` 菜单新增「批量添加项目」（支持每行数量后缀自动解析）。
 * [x] **v2.32.4 审阅加固与边界修复**：修复创建下一期后未同步地理围栏；强化设备日历跨账号移动（支持副日历 `OWNER_ACCOUNT` 归属识别、剥离跨账号不兼容 `EVENT_COLOR`、保留数值列类型、在后续实例清除重复时保留当前打开日程时间）；优化 ZERO 日程移至设备日历（将 `applyBatch` 移出 Room 写事务外、校验日历提醒上限、按目标日历区分幂等标记并刷新视图）；修复 Web 强制更新在 SW 未真正更新时误判成功的问题；扩展 `Q`/`Quarter`/`Term`/`Part` 分期前缀并修复 Web 弹窗全量已保存规则匹配及 Android `InstallmentDialog` 状态键；补齐 Android 无截止日时编辑/关闭待定分期提醒入口；修复快录快捷栏紧凑模式保留带文字按钮边距。
 * [x] **v2.32.3 跨账号移动日程**。已有日程的移动入口默认收在备注下方。Android 可在设备上的可写 Google 账号之间移动个人日程，保留重复起点和多条提醒，带受邀者等服务商信息的日程交给原日历应用管理。网页版将单条导出收在编辑页下部。
 * [x] **v2.32.2 修改日程所属日历**。Android 的已有 ZERO 日程可在编辑页移到设备上可写的 Google 等日历，连同重复规则及提醒一起移动。Web / iOS 可在编辑页导出单条日程，导入目标日历后自行删除原件。
@@ -153,6 +167,12 @@
 * [x] **v2.25.0 公开注册与站内邀请**：打开 Android、Web 或 iOS PWA 即可用邮箱验证码登录或注册。新用户选择唯一昵称，旧账号补填一次。任务详情支持以昵称或邮箱查找用户，显示名字后发送邀请；受邀人查看邀请人昵称并在 ZERO 内接受。
 
 ## 4. 当前进度与待解决问题
+
+**2026-12-06（v2.33.0 全量发布：功能 1–12 全部落地）**。已完成 1–12 全部分步实现与测试：`testDebugUnitTest` **284 项通过、0 失败、1 项本地 Supabase 集成测试跳过**；Web `node --test web/tests/*.test.mjs` **53 项全通过**，`python3 web/build.py` 资源哈希为 `f22d1f2c522ffe68`（44 离线资源）；通用 APK（`165,571,953` 字节，SHA-256 `6802d489094beebc39b992ccb647d0a174b3eab89240c52dc6f15d1a8b51d87b`）与 ARM64 APK（`73,777,122` 字节，SHA-256 `228706c372ca7e8f7857ce2e55c7ef01ff6cfb1d9b72ac4a58b7df39d242ee1a`）均已核对签名（`CN=Android Debug` SHA-1 `9d08b4d7cc77d342b6f7652df09aac076f85feea`）与 `versionCode=107`。
+* **一次性云端部署待办（需用户在控制台执行）**：
+  1. 在 Supabase SQL Editor 执行 [20261206000100_v233_all_features.sql](supabase/migrations/20261206000100_v233_all_features.sql)（激活 Viewer 权限校验、评论/负责人/文件/模板/偏好云同步 RPC、`.ics` 私密订阅与推送注册表）。
+  2. 在 Vercel `zero2do` 环境变量配置 `SUPABASE_URL`、`SUPABASE_SERVICE_ROLE_KEY`、`VAPID_PUBLIC_KEY`、`VAPID_PRIVATE_KEY`、`VAPID_SUBJECT`、`CRON_SECRET`，并用外部定时任务每 1–5 分钟携带 `Authorization: Bearer <CRON_SECRET>` 请求 `https://zero2do.vercel.app/api/push-dispatch`。
+  3. 注：本机暂未安装 Playwright，浏览器像素级 Playwright 回归（`theme-parity.cjs` / `browser-smoke.cjs`）待后续补跑。
 
 **2026-12-06（v2.32.4 审阅修复与发布）**。基于 v2.30.1–v2.32.3 代码审阅完成全部 7 项修复并发布至全端（提交 `cb4edcc`）。Android `testDebugUnitTest` **279 项通过、1 项本地 Supabase 集成测试跳过**；Web `node --test web/tests/*.test.mjs` **48 项全通过**，`python3 web/build.py` 构建资源哈希为 `4f466bc143f80246`（线上 https://zero2do.vercel.app/web-release.json 已核对一致）。通用 APK（`165,471,409` 字节，SHA-256 `5ed3a2c3c3e9bc424950908856a317980392239ee67a3d37db51c42cad918754`）与 ARM64 APK（`73,676,578` 字节，SHA-256 `6236769ddd305316dd782967f2cb31ba5377c5c7e8395ef34bb275fdfb61a213`）均已核对签名（`CN=Android Debug` SHA-1 `9d08b4d7cc77d342b6f7652df09aac076f85feea`）与 HTTP 200 下载，App Labs 发布提交为 `5b63b2d`。[Android 发布记录](https://github.com/shynw1983/zero/releases/tag/v2.32.4)
 

@@ -1,4 +1,4 @@
-export const SCHEMA = 9;
+export const SCHEMA = 10;
 export function dateKey(input = Date.now()) {
   const d = new Date(input);
   return [d.getFullYear(), d.getMonth()+1, d.getDate()].map((n,i)=>i ? String(n).padStart(2,'0') : n).join('-');
@@ -10,7 +10,8 @@ export function localDay(offset = 0, now = Date.now()) {
   return d;
 }
 export const emptyBackup = () => ({app:'ZERO',schemaVersion:SCHEMA,exportedAt:Date.now(),
-  tasks:[],folders:[],tags:[],tagPlaces:[],taskTagCrossRefs:[],focusSessions:[],taskAttachments:[],calendarEvents:[]});
+  tasks:[],folders:[],tags:[],tagPlaces:[],taskTagCrossRefs:[],focusSessions:[],taskAttachments:[],calendarEvents:[],
+  taskFiles:[],taskTemplates:[],syncedPreferences:[],taskComments:[]});
 export function newCalendarEvent(title, fields = {}) {
   const now = Date.now();
   const startMillis = fields.startMillis ?? now;
@@ -25,7 +26,8 @@ export function newTask(title, fields = {}) {
     isCompleted:false, completedAt:null, dueDate:null, isAllDay:true, reminderAt:null, reminderDisabled:false,
     recurrenceRule:null, recurrenceAnchor:null, plannedDate:null, plannedStartMinute:null,
     firstStep:null, firstStepCompleted:false, estimatedMinutes:null, sortOrder:now, createdAt:now,
-    updatedAt:now, isDeleted:false, placeTriggerOverride:null, projectStartMonth:null, deferCount:0, ...fields};
+    updatedAt:now, isDeleted:false, placeTriggerOverride:null, projectStartMonth:null, deferCount:0,
+    extraReminders:[], assigneeId:null, assigneeName:null, ...fields};
 }
 // Old drag operations could leave a branch unfiled under a filed parent.
 export function repairLegacySubtaskFolders(state) {
@@ -62,8 +64,14 @@ export function validateBackup(input) {
   if (!('tagPlaces' in db) && db.schemaVersion<3) db.tagPlaces=[];
   if (!('taskAttachments' in db)) db.taskAttachments=[];
   if (!('calendarEvents' in db)) db.calendarEvents=[];
+  if (!('taskFiles' in db)) db.taskFiles=[];
+  if (!('taskTemplates' in db)) db.taskTemplates=[];
+  if (!('syncedPreferences' in db)) db.syncedPreferences=[];
+  if (!('taskComments' in db)) db.taskComments=[];
   const required = {tasks:['id','title'],folders:['id','name'],tags:['id','name'],tagPlaces:['id','tagId','label'],
-    taskTagCrossRefs:['taskId','tagId'],taskAttachments:['taskId','jpeg'],focusSessions:['id'],calendarEvents:['id','title']};
+    taskTagCrossRefs:['taskId','tagId'],taskAttachments:['taskId','jpeg'],focusSessions:['id'],calendarEvents:['id','title'],
+    taskFiles:['id','taskId','fileName','data'],taskTemplates:['id','name','itemsJson'],
+    syncedPreferences:['id','payload'],taskComments:['id','taskId','body']};
   for (const [table,fields] of Object.entries(required)) {
     if (!Array.isArray(db[table])) reject();
     const ids = new Set();
@@ -72,12 +80,17 @@ export function validateBackup(input) {
       ids.add(row.id);
       if (table==='tagPlaces' && (!Number.isFinite(row.latitude)||!Number.isFinite(row.longitude))) reject();
       if (table==='taskAttachments' && (!row.jpeg || row.jpeg.length%4===1 || !/^[A-Za-z0-9+/]+={0,2}$/.test(row.jpeg))) reject();
+      if (table==='taskFiles' && (!row.data || row.data.length%4===1 || !/^[A-Za-z0-9+/]+={0,2}$/.test(row.data))) reject();
       if (table==='calendarEvents' && (!Number.isFinite(row.startMillis) || !Number.isFinite(row.endMillis))) reject();
     }
   }
   for (const task of db.tasks) {
-    for(const key of ['description','folderId','parentTaskId','firstStep','recurrenceRule','plannedDate','projectStartMonth','placeTriggerOverride','installmentReminderRule']){
+    for(const key of ['description','folderId','parentTaskId','firstStep','recurrenceRule','plannedDate','projectStartMonth','placeTriggerOverride','installmentReminderRule','assigneeId','assigneeName']){
       if(task[key]!=null && typeof task[key]!=='string')reject();
+    }
+    if(task.extraReminders!=null){
+      if(!Array.isArray(task.extraReminders) || task.extraReminders.some(n=>!Number.isFinite(n)))reject();
+      task.extraReminders=[...new Set(task.extraReminders)].sort((a,b)=>a-b).slice(0,5);
     }
     for(const key of ['dueDate','reminderAt','completedAt','estimatedMinutes','plannedStartMinute','recurrenceAnchor','sortOrder','deferCount']){
       if(task[key]!=null && !Number.isFinite(task[key]))reject();
@@ -96,6 +109,8 @@ export function validateBackup(input) {
   }
   db.taskTagCrossRefs=db.taskTagCrossRefs.filter(r=>taskIds.has(r.taskId)&&tagIds.has(r.tagId));
   db.taskAttachments=db.taskAttachments.filter(r=>taskIds.has(r.taskId));
+  db.taskFiles=db.taskFiles.filter(r=>taskIds.has(r.taskId));
+  db.taskComments=db.taskComments.filter(r=>taskIds.has(r.taskId));
   db.tagPlaces=db.tagPlaces.filter(r=>tagIds.has(r.tagId));
   for (const [table,parent] of [['tasks','parentTaskId'],['folders','parentId'],['tags','parentId']]) {
     const byId = new Map(db[table].map(r=>[r.id,r])), seen = new Set();
@@ -263,6 +278,14 @@ export function moveTaskReminder(oldDue, reminder, newDue, oldAllDay, newAllDay,
   return newDue - (oldDue - reminder);
 }
 
+export function shiftExtraReminders(extraReminders, oldDue, newDue, oldAllDay, newAllDay, days, allDayMinutes = 540, disabled = false) {
+  if (disabled || newDue == null || !Array.isArray(extraReminders) || !extraReminders.length) return [];
+  const next = extraReminders
+    .map(ts => oldDue != null ? moveTaskReminder(oldDue, ts, newDue, oldAllDay, newAllDay, allDayMinutes) : (days != null ? ts + days * 86400000 : ts))
+    .filter(ts => Number.isFinite(ts));
+  return Array.from(new Set(next)).sort((a, b) => a - b).slice(0, 4);
+}
+
 export function parseRecurrenceRule(raw) {
   const cleaned = String(raw ?? '').trim().replace(/^RRULE:/i, '');
   if (!cleaned) return null;
@@ -367,8 +390,10 @@ export function completeTask(db,id,now=Date.now()) {
   for(const old of treeRows(db.tasks,id).filter(row=>!row.isDeleted)) {
     const root=t===old, due=root ? next : shift(old.dueDate,days);
     const reminder=resolveInstallmentReminder(old.installmentReminderRule,due,old.isAllDay);
+    const nextPrimary=old.reminderDisabled ? null : reminder ?? (old.reminderAt!=null && old.dueDate!=null && due!=null ? moveTaskReminder(old.dueDate,old.reminderAt,due,old.isAllDay,old.isAllDay) : shift(old.reminderAt,days));
+    const nextExtra=shiftExtraReminders(old.extraReminders,old.dueDate,due,old.isAllDay,old.isAllDay,days,540,old.reminderDisabled).filter(ts=>ts!==nextPrimary);
     const copy=newTask(old.title,{...old,id:root?occurrenceId:crypto.randomUUID(),parentTaskId:root ? old.parentTaskId : links.get(old.parentTaskId),
-      dueDate:due,reminderAt:old.reminderDisabled ? null : reminder ?? (old.reminderAt!=null && old.dueDate!=null && due!=null ? moveTaskReminder(old.dueDate,old.reminderAt,due,old.isAllDay,old.isAllDay) : shift(old.reminderAt,days)),
+      dueDate:due,reminderAt:nextPrimary,extraReminders:nextExtra,
       recurrenceAnchor:root ? nextSeriesAnchor : shift(old.recurrenceAnchor,days) ?? due,firstStepCompleted:false,
       plannedDate:null,plannedStartMinute:null,projectStartMonth:null,deferCount:0,isCompleted:false,completedAt:null,createdAt:+now,updatedAt:+now});
     links.set(old.id,copy.id);
@@ -390,8 +415,11 @@ export function skipOccurrence(db,id,now=Date.now()) {
   const nextSeriesAnchor=parsed.scheduleMode==='completion' ? next : anchor;
   const days=(Date.parse(dateKey(next))-Date.parse(dateKey(from)))/86400000;
   for(const t of treeRows(db.tasks,id).filter(t=>!t.isDeleted)) {
+    const oldDue=t.dueDate;
     t.dueDate=t===root?next:shift(t.dueDate,days);
-    t.reminderAt=t.reminderDisabled ? null : resolveInstallmentReminder(t.installmentReminderRule,t.dueDate,t.isAllDay) ?? shift(t.reminderAt,days);t.recurrenceAnchor=t===root?nextSeriesAnchor:shift(t.recurrenceAnchor,days);
+    t.reminderAt=t.reminderDisabled ? null : resolveInstallmentReminder(t.installmentReminderRule,t.dueDate,t.isAllDay) ?? shift(t.reminderAt,days);
+    t.extraReminders=shiftExtraReminders(t.extraReminders,oldDue,t.dueDate,t.isAllDay,t.isAllDay,days,540,t.reminderDisabled).filter(ts=>ts!==t.reminderAt);
+    t.recurrenceAnchor=t===root?nextSeriesAnchor:shift(t.recurrenceAnchor,days);
     if(t===root)t.deferCount=(t.deferCount??0)+1;
     Object.assign(t,{isCompleted:false,completedAt:null,firstStepCompleted:false,updatedAt:now});
   }
@@ -414,6 +442,7 @@ export function duplicateTaskSubtree(db,id,copySuffix=' (Copy)',now=Date.now()) 
       dueDate:null,
       isAllDay:true,
       reminderAt:null,
+      extraReminders:[],
       plannedDate:null,
       plannedStartMinute:null,
       recurrenceAnchor:null,
@@ -434,6 +463,9 @@ export function duplicateTaskSubtree(db,id,copySuffix=' (Copy)',now=Date.now()) 
     }
     for(const att of db.taskAttachments.filter(a=>a.taskId===old.id)) {
       db.taskAttachments.push({taskId:copy.id,jpeg:att.jpeg});
+    }
+    for(const f of (db.taskFiles??[]).filter(r=>r.taskId===old.id).slice(0,6)) {
+      db.taskFiles.push({...f,id:crypto.randomUUID(),taskId:copy.id,createdAt:+now});
     }
     if(isRoot) rootCopy=copy;
   }

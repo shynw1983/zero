@@ -7,16 +7,24 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.zero.todo.data.local.dao.CalendarEventDao
 import com.zero.todo.data.local.dao.FocusSessionDao
 import com.zero.todo.data.local.dao.FolderDao
+import com.zero.todo.data.local.dao.SyncedPreferenceDao
 import com.zero.todo.data.local.dao.TagDao
+import com.zero.todo.data.local.dao.TaskCommentDao
 import com.zero.todo.data.local.dao.TaskDao
+import com.zero.todo.data.local.dao.TaskFileDao
+import com.zero.todo.data.local.dao.TaskTemplateDao
 import com.zero.todo.data.local.entity.CalendarEventEntity
 import com.zero.todo.data.local.entity.FocusSessionEntity
 import com.zero.todo.data.local.entity.FolderEntity
+import com.zero.todo.data.local.entity.SyncedPreferenceEntity
 import com.zero.todo.data.local.entity.TagEntity
 import com.zero.todo.data.local.entity.TagPlaceEntity
+import com.zero.todo.data.local.entity.TaskCommentEntity
 import com.zero.todo.data.local.entity.TaskEntity
 import com.zero.todo.data.local.entity.TaskAttachmentEntity
+import com.zero.todo.data.local.entity.TaskFileEntity
 import com.zero.todo.data.local.entity.TaskTagCrossRef
+import com.zero.todo.data.local.entity.TaskTemplateEntity
 
 @Database(
     entities = [
@@ -24,13 +32,17 @@ import com.zero.todo.data.local.entity.TaskTagCrossRef
         FolderEntity::class,
         TaskEntity::class,
         TaskAttachmentEntity::class,
+        TaskFileEntity::class,
         TagEntity::class,
         TagPlaceEntity::class,
         TaskTagCrossRef::class,
         FocusSessionEntity::class,
-        CalendarEventEntity::class
+        CalendarEventEntity::class,
+        TaskTemplateEntity::class,
+        SyncedPreferenceEntity::class,
+        TaskCommentEntity::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = true
 )
 abstract class ZeroDatabase : RoomDatabase() {
@@ -40,6 +52,10 @@ abstract class ZeroDatabase : RoomDatabase() {
     abstract fun tagDao(): TagDao
     abstract fun focusSessionDao(): FocusSessionDao
     abstract fun calendarEventDao(): CalendarEventDao
+    abstract fun taskFileDao(): TaskFileDao
+    abstract fun taskTemplateDao(): TaskTemplateDao
+    abstract fun syncedPreferenceDao(): SyncedPreferenceDao
+    abstract fun taskCommentDao(): TaskCommentDao
 
     companion object {
         const val DATABASE_NAME = "zero_todo.db"
@@ -129,6 +145,67 @@ abstract class ZeroDatabase : RoomDatabase() {
         val MIGRATION_10_11 = object : Migration(10, 11) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE tasks ADD COLUMN installmentReminderRule TEXT")
+            }
+        }
+
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tasks ADD COLUMN extraReminders TEXT")
+                db.execSQL("ALTER TABLE tasks ADD COLUMN assigneeId TEXT")
+                db.execSQL("ALTER TABLE tasks ADD COLUMN assigneeName TEXT")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS task_files (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        taskId TEXT NOT NULL,
+                        fileName TEXT NOT NULL,
+                        mimeType TEXT NOT NULL,
+                        sizeBytes INTEGER NOT NULL,
+                        data BLOB NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        FOREIGN KEY(taskId) REFERENCES tasks(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_task_files_taskId ON task_files(taskId)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS task_templates (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        name TEXT NOT NULL,
+                        description TEXT NOT NULL,
+                        itemsJson TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL,
+                        isDeleted INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS synced_preferences (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        payload TEXT NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS task_comments (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        taskId TEXT NOT NULL,
+                        authorName TEXT NOT NULL,
+                        body TEXT NOT NULL,
+                        kind TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL,
+                        isDeleted INTEGER NOT NULL,
+                        FOREIGN KEY(taskId) REFERENCES tasks(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_task_comments_taskId ON task_comments(taskId)")
             }
         }
 

@@ -55,8 +55,10 @@ import com.zero.todo.feature.settings.AccountViewModel
 import com.zero.todo.feature.settings.ForegroundAccountSync
 import com.zero.todo.feature.calendar.LocalCalendarWeekStart
 import com.zero.todo.feature.folder.NavigationDestination
+import com.zero.todo.feature.tasklist.LocalReadOnlyTaskIds
 import com.zero.todo.feature.tasklist.LocalSharedTaskIds
 import com.zero.todo.feature.tasklist.VaultFilter
+import com.zero.todo.core.common.SyncedPreferencesCodec
 import com.zero.todo.core.designsystem.ZeroTheme
 import com.zero.todo.domain.model.AppLanguage
 import com.zero.todo.domain.model.ExecuteTheme
@@ -84,12 +86,22 @@ fun ZeroAppRoot(
     onCaptureHandled: () -> Unit = {},
     viewModel: MainViewModel = hiltViewModel()
 ) {
-    val (sharedTaskIds, installmentAccount) = if (com.zero.todo.BuildConfig.SUPABASE_URL.isNotEmpty()) {
+    var sharedTaskIds = emptySet<String>()
+    var readOnlyTaskIds = emptySet<String>()
+    var installmentAccount = ""
+    if (com.zero.todo.BuildConfig.SUPABASE_URL.isNotEmpty()) {
         val accountVm: AccountViewModel = hiltViewModel()
         val identity by accountVm.account.identity.collectAsStateWithLifecycle()
+        val shared by accountVm.account.sharedTaskIds.collectAsStateWithLifecycle()
+        val readOnly by accountVm.account.readOnlyTaskIds.collectAsStateWithLifecycle()
         ForegroundAccountSync(viewModel::refreshAccountWorkspace, accountVm)
-        accountVm.account.sharedTaskIds.collectAsStateWithLifecycle().value to identity.email.orEmpty()
-    } else emptySet<String>() to ""
+        LaunchedEffect(identity.accountId, identity.nickname, shared) {
+            viewModel.setAccountContext(identity.accountId, identity.nickname, shared)
+        }
+        sharedTaskIds = shared
+        readOnlyTaskIds = readOnly
+        installmentAccount = identity.email.orEmpty()
+    }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val executeUiState by viewModel.executeUiState.collectAsStateWithLifecycle()
     val taskParentPicker by viewModel.taskParentPicker.collectAsStateWithLifecycle()
@@ -210,6 +222,18 @@ fun ZeroAppRoot(
     val activeFilter = rememberSaveable(uiState.selectedDestination.toStorageKey()) { mutableStateOf<String?>(null) }
     var pendingSavedFilter by remember { mutableStateOf<String?>(null) }
     val latestDestination by rememberUpdatedState(uiState.selectedDestination)
+    LaunchedEffect(
+        uiState.webDavConfig.serverUrl,
+        uiState.webDavConfig.username,
+        uiState.webDavConfig.autoBackupIntervalHours
+    ) {
+        com.zero.todo.data.backup.WebDavAutoBackupWorker.schedule(baseContext, uiState.webDavConfig)
+    }
+    LaunchedEffect(uiState.syncedInstallmentsJson, installmentAccount) {
+        val json = uiState.syncedInstallmentsJson ?: return@LaunchedEffect
+        val rulePrefs = baseContext.getSharedPreferences("installment_rules", Context.MODE_PRIVATE)
+        SyncedPreferencesCodec.applyInstallmentsForAccount(rulePrefs, installmentAccount, json)
+    }
     LaunchedEffect(uiState.selectedDestination, pendingSavedFilter) {
         val pending = pendingSavedFilter ?: return@LaunchedEffect
         activeFilter.value = pending
@@ -305,6 +329,7 @@ fun ZeroAppRoot(
             onUpdateTaskPriority = viewModel::updateTaskPriority,
             onUpdateTaskDueDate = viewModel::updateTaskDueDate,
             onUpdateTaskReminder = viewModel::updateTaskReminder,
+            onUpdateTaskReminders = viewModel::updateTaskReminders,
             onUpdateTaskPendingReminderRule = viewModel::updateTaskPendingReminderRule,
             onUpdateTaskRecurrenceRule = viewModel::updateTaskRecurrenceRule,
             onAddSubtask = viewModel::addSubtask,
@@ -318,12 +343,28 @@ fun ZeroAppRoot(
             onDeleteTask = viewModel::deleteTask,
             installmentAccount = installmentAccount,
             onReuseChecklist = viewModel::reuseChecklist,
-            onNextInstallment = viewModel::nextInstallment,
+            onNextInstallment = { task, rule ->
+                viewModel.nextInstallment(task, rule)
+                val rulePrefs = baseContext.getSharedPreferences("installment_rules", Context.MODE_PRIVATE)
+                viewModel.saveSyncedInstallmentsJson(
+                    SyncedPreferencesCodec.encodeInstallmentsForAccount(rulePrefs, installmentAccount)
+                )
+            },
             onDuplicateTask = { task ->
                 viewModel.duplicateTask(task, localizedContext.getString(R.string.task_copy_suffix))
             },
             onSaveTaskAttachment = viewModel::saveTaskAttachment,
             onDeleteTaskAttachment = viewModel::deleteTaskAttachment,
+            onAddTaskFile = viewModel::addTaskFile,
+            onDeleteTaskFile = viewModel::deleteTaskFile,
+            onToggleSearchIncludeCompleted = viewModel::setSearchIncludeCompleted,
+            onSaveTaskAsTemplate = viewModel::saveTaskAsTemplate,
+            onInstantiateTemplate = viewModel::instantiateTemplate,
+            onDeleteTaskTemplate = viewModel::deleteTaskTemplate,
+            onUpdateAssignee = viewModel::updateTaskAssignee,
+            onAddTaskComment = viewModel::addTaskComment,
+            onDeleteTaskComment = viewModel::deleteTaskComment,
+            onMarkActivityRead = viewModel::markActivityRead,
             onRestoreDeletedTask = viewModel::restoreDeletedTask,
             trashTreeIds = viewModel::trashTreeIds,
             onPermanentlyDeleteTask = viewModel::permanentlyDeleteTask,
@@ -420,6 +461,7 @@ fun ZeroAppRoot(
 
     CompositionLocalProvider(
         LocalSharedTaskIds provides sharedTaskIds,
+        LocalReadOnlyTaskIds provides readOnlyTaskIds,
         LocalCalendarWeekStart provides uiState.calendarWeekStart,
         LocalConfiguration provides localizedConfig,
         LocalContext provides localizedContext

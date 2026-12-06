@@ -115,9 +115,11 @@ import com.zero.todo.domain.model.PlaceTriggerMode
 import com.zero.todo.domain.model.PriorityDisplayStyle
 import com.zero.todo.domain.model.TagItem
 import com.zero.todo.domain.model.TagPlace
+import com.zero.todo.domain.model.TaskFileItem
 import com.zero.todo.domain.model.TaskItem
 import com.zero.todo.domain.model.TaskPriority
 import com.zero.todo.domain.model.TaskSortMode
+import com.zero.todo.domain.model.TaskTemplate
 import com.zero.todo.domain.model.TaskSwipeAction
 import com.zero.todo.domain.model.TaskSwipeDirection
 import com.zero.todo.domain.model.WorkspaceMode
@@ -150,6 +152,7 @@ import com.zero.todo.feature.settings.SettingsOverlay
 import com.zero.todo.feature.taskdetail.TaskDetailPane
 import com.zero.todo.feature.taskdetail.TaskParentPickerDialog
 import com.zero.todo.feature.tasklist.TaskListPane
+import com.zero.todo.feature.tasklist.TaskTemplatesDialog
 import com.zero.todo.feature.tasklist.UndoBannerState
 import com.zero.todo.feature.tasklist.UndoCapsule
 import com.zero.todo.feature.tasklist.UndoType
@@ -231,6 +234,7 @@ data class ZeroShellCallbacks(
     val onUpdateTaskPriority: (task: TaskItem, priority: TaskPriority) -> Unit = { _, _ -> },
     val onUpdateTaskDueDate: (task: TaskItem, dueDateMillis: Long?, isAllDay: Boolean) -> Unit = { _, _, _ -> },
     val onUpdateTaskReminder: (task: TaskItem, reminderAtMillis: Long?) -> Unit = { _, _ -> },
+    val onUpdateTaskReminders: (task: TaskItem, triggerMillisList: List<Long>) -> Unit = { _, _ -> },
     val onUpdateTaskPendingReminderRule: (task: TaskItem, rule: String?) -> Unit = { _, _ -> },
     val onUpdateTaskRecurrenceRule: (task: TaskItem, rrule: String?) -> Unit = { _, _ -> },
     val onAddSubtask: (parentTaskId: String, title: String) -> Unit = { _, _ -> },
@@ -248,6 +252,17 @@ data class ZeroShellCallbacks(
     val onDuplicateTask: (TaskItem) -> Unit = {},
     val onSaveTaskAttachment: (String, ByteArray) -> Unit = { _, _ -> },
     val onDeleteTaskAttachment: (String) -> Unit = {},
+    val onAddTaskFile: (taskId: String, fileName: String, mimeType: String, data: ByteArray, onResult: (Boolean) -> Unit) -> Unit = { _, _, _, _, _ -> },
+    val onDeleteTaskFile: (String) -> Unit = {},
+    val onToggleSearchIncludeCompleted: (Boolean) -> Unit = {},
+    val onSaveTaskAsTemplate: (taskId: String, name: String) -> Unit = { _, _ -> },
+    val onInstantiateTemplate: (template: TaskTemplate, startDate: LocalDate, folderId: String?) -> Unit = { _, _, _ -> },
+    val onDeleteTaskTemplate: (String) -> Unit = {},
+    val onOpenTemplates: () -> Unit = {},
+    val onUpdateAssignee: (TaskItem, String?, String?) -> Unit = { _, _, _ -> },
+    val onAddTaskComment: (taskId: String, body: String) -> Unit = { _, _ -> },
+    val onDeleteTaskComment: (String) -> Unit = {},
+    val onMarkActivityRead: () -> Unit = {},
     val onRestoreDeletedTask: (String) -> Unit = {},
     val trashTreeIds: suspend (String) -> Set<String> = { emptySet() },
     val onPermanentlyDeleteTask: suspend (String, Set<String>) -> Boolean = { _, _ -> false },
@@ -353,6 +368,8 @@ fun ZeroAdaptiveShell(
     var deleteTargetTag by remember { mutableStateOf<TagItem?>(null) }
     var placeConfigTargetTagId by remember { mutableStateOf<String?>(null) }
     var showGuideDialog by remember { mutableStateOf(false) }
+    var showTemplatesDialog by remember { mutableStateOf(false) }
+    val shellCallbacks = callbacks.copy(onOpenTemplates = { showTemplatesDialog = true })
 
     LaunchedEffect(uiState.quickInputFocusRequestTick) {
         if (uiState.quickInputFocusRequestTick > 0L) {
@@ -659,7 +676,7 @@ fun ZeroAdaptiveShell(
                             WindowWidthSizeClass.COMPACT -> {
                                 CompactSinglePaneLayout(
                                     uiState = uiState,
-                                    callbacks = callbacks,
+                                    callbacks = shellCallbacks,
                                     quickInputFocusRequester = quickInputFocusRequester,
                                     onRequestCreateFolder = openCreateFolderDialog,
                                     onRequestFolderMenu = { folderMenuTarget = it },
@@ -671,7 +688,7 @@ fun ZeroAdaptiveShell(
                             WindowWidthSizeClass.MEDIUM -> {
                                 MediumTwoPaneLayout(
                                     uiState = uiState,
-                                    callbacks = callbacks,
+                                    callbacks = shellCallbacks,
                                     quickInputFocusRequester = quickInputFocusRequester,
                                     onRequestCreateFolder = openCreateFolderDialog,
                                     onRequestFolderMenu = { folderMenuTarget = it },
@@ -683,7 +700,7 @@ fun ZeroAdaptiveShell(
                             else -> {
                                 ExpandedThreePaneLayout(
                                     uiState = uiState,
-                                    callbacks = callbacks,
+                                    callbacks = shellCallbacks,
                                     quickInputFocusRequester = quickInputFocusRequester,
                                     onRequestCreateFolder = openCreateFolderDialog,
                                     onRequestFolderMenu = { folderMenuTarget = it },
@@ -1021,6 +1038,20 @@ fun ZeroAdaptiveShell(
             }
         )
     }
+
+    if (showTemplatesDialog) {
+        val defaultFolder = (uiState.selectedDestination as? NavigationDestination.FolderView)?.folderId
+        TaskTemplatesDialog(
+            templates = uiState.taskTemplates,
+            folderTree = uiState.folderTree,
+            folderPaths = uiState.folderFullPathById,
+            defaultFolderId = defaultFolder,
+            today = uiState.currentDate,
+            onInstantiate = callbacks.onInstantiateTemplate,
+            onDeleteTemplate = callbacks.onDeleteTaskTemplate,
+            onDismiss = { showTemplatesDialog = false }
+        )
+    }
 }
 
 /**
@@ -1271,6 +1302,7 @@ private fun CenterWorkspacePane(
                 NavigationDestination.Tomorrow -> stringResource(R.string.nav_tomorrow)
                 NavigationDestination.Next7Days -> stringResource(R.string.nav_next_7_days)
                 NavigationDestination.Calendar -> stringResource(R.string.nav_calendar)
+                NavigationDestination.AssignedToMe -> stringResource(R.string.nav_assigned_to_me)
                 NavigationDestination.All -> stringResource(R.string.nav_all_tasks)
                 NavigationDestination.Matrix -> stringResource(R.string.nav_matrix)
                 NavigationDestination.Trash -> stringResource(R.string.nav_trash)
@@ -1338,6 +1370,10 @@ private fun CenterWorkspacePane(
                 onToggleIncludeSubfolders = callbacks.onToggleIncludeSubfolders,
                 onToggleSearch = callbacks.onToggleSearch,
                 onSearchQueryChange = callbacks.onSearchQueryChange,
+                searchIncludeCompleted = uiState.searchIncludeCompleted,
+                onToggleSearchIncludeCompleted = callbacks.onToggleSearchIncludeCompleted,
+                currentAccountId = uiState.currentAccountId,
+                currentAccountNickname = uiState.currentAccountNickname,
                 onSetSortMode = callbacks.onSetTaskSortMode,
                 onSetProjectStartMonth = callbacks.onSetProjectStartMonth,
                 onPlanOverdueForToday = callbacks.onPlanOverdueForToday,
@@ -1432,6 +1468,17 @@ private fun BoundTaskDetailPane(
         attachmentJpeg = uiState.selectedAttachment,
         onSaveAttachment = callbacks.onSaveTaskAttachment,
         onDeleteAttachment = callbacks.onDeleteTaskAttachment,
+        files = uiState.selectedFiles,
+        onAddFile = callbacks.onAddTaskFile,
+        onDeleteFile = callbacks.onDeleteTaskFile,
+        onSaveAsTemplate = { task, name -> callbacks.onSaveTaskAsTemplate(task.id, name) },
+        comments = uiState.selectedComments,
+        currentAccountId = uiState.currentAccountId,
+        currentAccountNickname = uiState.currentAccountNickname,
+        onUpdateAssignee = callbacks.onUpdateAssignee,
+        onAddComment = callbacks.onAddTaskComment,
+        onDeleteComment = callbacks.onDeleteTaskComment,
+        onMarkActivityRead = callbacks.onMarkActivityRead,
         parentTask = uiState.selectedTask?.parentTaskId?.let { id -> uiState.allActiveTasks.firstOrNull { it.id == id } },
         showBackButton = showBackButton,
         onNavigateBack = onNavigateBack,
@@ -1447,6 +1494,7 @@ private fun BoundTaskDetailPane(
         onUpdateFirstStep = callbacks.onUpdateTaskFirstStep,
         onUpdateDueDate = callbacks.onUpdateTaskDueDate,
         onUpdateReminder = callbacks.onUpdateTaskReminder,
+        onUpdateReminders = callbacks.onUpdateTaskReminders,
         onUpdatePendingReminderRule = callbacks.onUpdateTaskPendingReminderRule,
         onUpdateRecurrenceRule = callbacks.onUpdateTaskRecurrenceRule,
         onAddSubtask = callbacks.onAddSubtask,
@@ -1563,7 +1611,13 @@ private fun CompactSinglePaneLayout(
                     onSelectSavedFilterView = { view ->
                         callbacks.onApplySavedFilterView(view)
                         scope.launch { drawerState.close() }
-                    }
+                    },
+                    onOpenTemplates = {
+                        scope.launch { drawerState.close() }
+                        callbacks.onOpenTemplates()
+                    },
+                    unreadActivityCount = uiState.unreadActivityCount,
+                    onMarkActivityRead = callbacks.onMarkActivityRead
                 )
             }
         }
@@ -1687,7 +1741,13 @@ private fun MediumTwoPaneLayout(
                     onSelectSavedFilterView = { view ->
                         callbacks.onApplySavedFilterView(view)
                         scope.launch { drawerState.close() }
-                    }
+                    },
+                    onOpenTemplates = {
+                        scope.launch { drawerState.close() }
+                        callbacks.onOpenTemplates()
+                    },
+                    unreadActivityCount = uiState.unreadActivityCount,
+                    onMarkActivityRead = callbacks.onMarkActivityRead
                 )
             }
         }
@@ -1731,6 +1791,9 @@ private fun MediumTwoPaneLayout(
                         savedFilterViews = uiState.savedVaultFilters,
                         activeFilterJson = uiState.activeVaultFilter,
                         onSelectSavedFilterView = callbacks.onApplySavedFilterView,
+                        onOpenTemplates = callbacks.onOpenTemplates,
+                        unreadActivityCount = uiState.unreadActivityCount,
+                        onMarkActivityRead = callbacks.onMarkActivityRead,
                         modifier = Modifier
                             .width(sidebarWidth)
                             .fillMaxHeight()
@@ -1813,6 +1876,9 @@ private fun ExpandedThreePaneLayout(
             savedFilterViews = uiState.savedVaultFilters,
             activeFilterJson = uiState.activeVaultFilter,
             onSelectSavedFilterView = callbacks.onApplySavedFilterView,
+            onOpenTemplates = callbacks.onOpenTemplates,
+            unreadActivityCount = uiState.unreadActivityCount,
+            onMarkActivityRead = callbacks.onMarkActivityRead,
             modifier = Modifier
                 .width(268.dp)
                 .fillMaxHeight()

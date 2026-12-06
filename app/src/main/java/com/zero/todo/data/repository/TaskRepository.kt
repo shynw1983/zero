@@ -1,10 +1,15 @@
 package com.zero.todo.data.repository
 
 import com.zero.todo.core.common.InstallmentRule
+import com.zero.todo.data.local.entity.SyncedPreferenceEntity
 import com.zero.todo.domain.model.PlaceTriggerMode
+import com.zero.todo.domain.model.TaskComment
+import com.zero.todo.domain.model.TaskCommentKind
+import com.zero.todo.domain.model.TaskFileItem
 import com.zero.todo.domain.model.TaskItem
 import com.zero.todo.domain.model.TaskPlacementChange
 import com.zero.todo.domain.model.TaskPriority
+import com.zero.todo.domain.model.TaskTemplate
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 import java.time.YearMonth
@@ -62,7 +67,8 @@ interface TaskRepository {
         recurrenceAnchor: Long? = dueDate,
         plannedDate: LocalDate? = null,
         id: String = java.util.UUID.randomUUID().toString(),
-        installmentReminderRule: String? = null
+        installmentReminderRule: String? = null,
+        extraReminders: List<Long> = emptyList()
     ): TaskItem
 
     suspend fun updateTask(taskId: String, edit: (TaskItem) -> TaskItem): TaskItem?
@@ -112,4 +118,21 @@ interface TaskRepository {
     suspend fun restoreTask(taskId: String)
     suspend fun permanentlyDeleteTask(taskId: String)
     suspend fun emptyTrash()
+
+    fun observeTaskFiles(taskId: String): Flow<List<TaskFileItem>>
+    suspend fun addTaskFile(taskId: String, fileName: String, mimeType: String, data: ByteArray): TaskFileItem?
+    suspend fun deleteTaskFile(fileId: String)
+
+    fun observeTaskTemplates(): Flow<List<TaskTemplate>>
+    suspend fun saveTaskTemplate(template: TaskTemplate)
+    suspend fun deleteTaskTemplate(templateId: String)
+
+    fun observeSyncedPreferences(): Flow<List<SyncedPreferenceEntity>>
+    suspend fun upsertSyncedPreference(id: String, valueJson: String, updatedAt: Long = System.currentTimeMillis())
+
+    fun observeTaskComments(taskId: String): Flow<List<TaskComment>>
+    fun observeAllActiveComments(): Flow<List<TaskComment>>
+    fun observeRecentComments(sinceMillis: Long): Flow<List<TaskComment>>
+    suspend fun addTaskComment(taskId: String, authorName: String, body: String, kind: TaskCommentKind = TaskCommentKind.COMMENT)
+    suspend fun deleteTaskComment(commentId: String)
 }

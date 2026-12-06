@@ -1,5 +1,6 @@
 import {tr,esc,btn,icon,fmtDate} from './ui.mjs';
 import {dateKey,localDay} from './model.mjs';
+export {parseQuickCaptureTokens} from './quick-parse.mjs';
 
 export function defaultQuickPlan(u) {
   if(u.page==='calendar')return u.day;

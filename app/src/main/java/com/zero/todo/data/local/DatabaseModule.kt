@@ -5,8 +5,12 @@ import androidx.room.Room
 import com.zero.todo.data.local.dao.CalendarEventDao
 import com.zero.todo.data.local.dao.FocusSessionDao
 import com.zero.todo.data.local.dao.FolderDao
+import com.zero.todo.data.local.dao.SyncedPreferenceDao
 import com.zero.todo.data.local.dao.TagDao
+import com.zero.todo.data.local.dao.TaskCommentDao
 import com.zero.todo.data.local.dao.TaskDao
+import com.zero.todo.data.local.dao.TaskFileDao
+import com.zero.todo.data.local.dao.TaskTemplateDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -36,7 +40,8 @@ object DatabaseModule {
                 ZeroDatabase.MIGRATION_7_8,
                 ZeroDatabase.MIGRATION_8_9,
                 ZeroDatabase.MIGRATION_9_10,
-                ZeroDatabase.MIGRATION_10_11
+                ZeroDatabase.MIGRATION_10_11,
+                ZeroDatabase.MIGRATION_11_12
             )
             .build()
 
@@ -54,4 +59,16 @@ object DatabaseModule {
 
     @Provides
     fun provideCalendarEventDao(database: ZeroDatabase): CalendarEventDao = database.calendarEventDao()
+
+    @Provides
+    fun provideTaskFileDao(database: ZeroDatabase): TaskFileDao = database.taskFileDao()
+
+    @Provides
+    fun provideTaskTemplateDao(database: ZeroDatabase): TaskTemplateDao = database.taskTemplateDao()
+
+    @Provides
+    fun provideSyncedPreferenceDao(database: ZeroDatabase): SyncedPreferenceDao = database.syncedPreferenceDao()
+
+    @Provides
+    fun provideTaskCommentDao(database: ZeroDatabase): TaskCommentDao = database.taskCommentDao()
 }

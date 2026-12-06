@@ -74,7 +74,8 @@ data class UserPreferences(
     val savedVaultFilter: String? = null,
     val savedVaultFilters: List<SavedVaultFilterView> = emptyList(),
     val recentTriageFolderIds: List<String> = emptyList(),
-    val calendarWeekStart: CalendarWeekStart = CalendarWeekStart.MONDAY
+    val calendarWeekStart: CalendarWeekStart = CalendarWeekStart.MONDAY,
+    val lastActivitySeenAt: Long = 0L
 )
 
 interface UserPreferencesRepository {
@@ -104,8 +105,10 @@ interface UserPreferencesRepository {
     fun saveVaultFilter(filter: String)
     fun saveNamedVaultFilter(name: String, filterJson: String)
     fun deleteNamedVaultFilter(id: String)
+    fun replaceSavedNamedVaultFilters(filters: List<SavedVaultFilterView>)
     fun recordTriageFolder(folderId: String)
     fun setCalendarWeekStart(weekStart: CalendarWeekStart)
+    fun setLastActivitySeenAt(millis: Long)
 }
 
 @Singleton
@@ -224,6 +227,11 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
             .putString(KEY_WEBDAV_USER, config.username)
             .putString(KEY_WEBDAV_PASS, config.password)
             .putString(KEY_WEBDAV_FILE, config.remoteFileName)
+            .putInt(KEY_WEBDAV_AUTO_HOURS, config.autoBackupIntervalHours)
+            .apply {
+                if (config.lastAutoBackupAt != null) putLong(KEY_WEBDAV_LAST_BACKUP_AT, config.lastAutoBackupAt)
+                else remove(KEY_WEBDAV_LAST_BACKUP_AT)
+            }
             .apply()
         _preferences.update { it.copy(webDavConfig = config) }
     }
@@ -284,6 +292,18 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
         _preferences.update { it.copy(savedVaultFilter = legacyTop, savedVaultFilters = updated) }
     }
 
+    override fun replaceSavedNamedVaultFilters(filters: List<SavedVaultFilterView>) {
+        val trimmed = filters.take(12)
+        val legacyTop = trimmed.firstOrNull()?.filterJson
+        prefs.edit()
+            .apply {
+                if (legacyTop == null) remove(KEY_SAVED_VAULT_FILTER) else putString(KEY_SAVED_VAULT_FILTER, legacyTop)
+                putString(KEY_SAVED_VAULT_FILTERS, encodeSavedFilterViews(trimmed))
+            }
+            .apply()
+        _preferences.update { it.copy(savedVaultFilter = legacyTop, savedVaultFilters = trimmed) }
+    }
+
     override fun recordTriageFolder(folderId: String) {
         val updated = rememberTriageFolder(_preferences.value.recentTriageFolderIds, folderId)
         prefs.edit().putString(KEY_RECENT_TRIAGE_FOLDERS, org.json.JSONArray(updated).toString()).apply()
@@ -293,6 +313,11 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
     override fun setCalendarWeekStart(weekStart: CalendarWeekStart) {
         prefs.edit().putString(KEY_CALENDAR_WEEK_START, weekStart.name).apply()
         _preferences.update { it.copy(calendarWeekStart = weekStart) }
+    }
+
+    override fun setLastActivitySeenAt(millis: Long) {
+        prefs.edit().putLong(KEY_LAST_ACTIVITY_SEEN_AT, millis).apply()
+        _preferences.update { it.copy(lastActivitySeenAt = millis) }
     }
 
     private fun loadInitial(): UserPreferences {
@@ -335,7 +360,9 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
             password = prefs.getString(KEY_WEBDAV_PASS, "").orEmpty(),
             remoteFileName = prefs.getString(KEY_WEBDAV_FILE, WebDavConfig.DEFAULT_REMOTE_FILE)
                 .orEmpty()
-                .ifBlank { WebDavConfig.DEFAULT_REMOTE_FILE }
+                .ifBlank { WebDavConfig.DEFAULT_REMOTE_FILE },
+            autoBackupIntervalHours = prefs.getInt(KEY_WEBDAV_AUTO_HOURS, 0),
+            lastAutoBackupAt = prefs.getLong(KEY_WEBDAV_LAST_BACKUP_AT, -1L).takeIf { it > 0L }
         )
         val aiConfig = AiConfig(
             provider = AiProvider.fromStorage(prefs.getString(KEY_AI_PROVIDER, AiProvider.GEMINI.name)),
@@ -404,7 +431,8 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
             },
             calendarWeekStart = CalendarWeekStart.fromStorage(
                 prefs.getString(KEY_CALENDAR_WEEK_START, CalendarWeekStart.MONDAY.name)
-            )
+            ),
+            lastActivitySeenAt = prefs.getLong(KEY_LAST_ACTIVITY_SEEN_AT, 0L)
         )
     }
 
@@ -439,6 +467,8 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
         private const val KEY_WEBDAV_USER = "webdav_user"
         private const val KEY_WEBDAV_PASS = "webdav_pass"
         private const val KEY_WEBDAV_FILE = "webdav_file"
+        private const val KEY_WEBDAV_AUTO_HOURS = "webdav_auto_hours"
+        private const val KEY_WEBDAV_LAST_BACKUP_AT = "webdav_last_backup_at"
         private const val KEY_AI_PROVIDER = "ai_provider"
         private const val KEY_AI_GEMINI_KEY = "ai_gemini_key"
         private const val KEY_AI_GEMINI_MODEL = "ai_gemini_model"
@@ -454,6 +484,7 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
         private const val KEY_ACTIVE_FOCUS = "active_focus"
         private const val KEY_AI_REASONING_EFFORT = "ai_reasoning_effort"
         private const val KEY_CALENDAR_WEEK_START = "calendar_week_start"
+        private const val KEY_LAST_ACTIVITY_SEEN_AT = "last_activity_seen_at"
     }
 }
 
@@ -550,12 +581,23 @@ class InMemoryUserPreferencesRepository(
         }
     }
 
+    override fun replaceSavedNamedVaultFilters(filters: List<SavedVaultFilterView>) {
+        val trimmed = filters.take(12)
+        _preferences.update {
+            it.copy(savedVaultFilter = trimmed.firstOrNull()?.filterJson, savedVaultFilters = trimmed)
+        }
+    }
+
     override fun recordTriageFolder(folderId: String) {
         _preferences.update { it.copy(recentTriageFolderIds = rememberTriageFolder(it.recentTriageFolderIds, folderId)) }
     }
 
     override fun setCalendarWeekStart(weekStart: CalendarWeekStart) {
         _preferences.update { it.copy(calendarWeekStart = weekStart) }
+    }
+
+    override fun setLastActivitySeenAt(millis: Long) {
+        _preferences.update { it.copy(lastActivitySeenAt = millis) }
     }
 
     override fun setDarkTheme(isDark: Boolean) {

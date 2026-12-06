@@ -233,8 +233,7 @@ class ZeroReminderReceiver : BroadcastReceiver() {
                         val upcoming = ep.taskRepository().getUpcomingReminderTasks(System.currentTimeMillis())
                         val scheduler = ep.reminderScheduler()
                         for (task in upcoming) {
-                            val triggerAt = task.reminderAt ?: continue
-                            scheduler.scheduleTaskReminder(task.id, task.title, triggerAt)
+                            scheduler.syncTaskReminder(task)
                         }
                         val activeEvents = ep.calendarEventDao().getAllEventsSnapshot()
                             .filterNot { it.isDeleted }

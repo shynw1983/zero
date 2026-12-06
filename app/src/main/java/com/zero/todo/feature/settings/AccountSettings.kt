@@ -1,5 +1,8 @@
 package com.zero.todo.feature.settings
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -12,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -138,6 +142,9 @@ fun AccountSettings(
         scope.launch { try { vm.runAction(result, block) } finally { busy = false } }
     }
     val identity by account.identity.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var feedUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    var feedStatusRes by remember { mutableIntStateOf(0) }
     var confirm by remember { mutableIntStateOf(0) }
     var localCounts by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     LaunchedEffect(confirm) {
@@ -230,6 +237,44 @@ fun AccountSettings(
                     borderColor = zc.priorityUrgent,
                     textColor = zc.priorityUrgent
                 ) { confirm = R.string.cloud_delete_account }
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth().clip(ZeroCardShape).background(zc.surface)
+                    .hairlineBorder(shape = ZeroCardShape).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(stringResource(R.string.ics_feed_title), style = MaterialTheme.typography.titleMedium, color = zc.textPrimary)
+                Text(stringResource(R.string.ics_feed_desc), style = MaterialTheme.typography.bodySmall, color = zc.textSecondary)
+                feedUrl?.let { urlPreview ->
+                    Text(urlPreview, style = MaterialTheme.typography.bodySmall, color = zc.textSecondary)
+                }
+                if (feedStatusRes != 0) {
+                    Text(stringResource(feedStatusRes), style = MaterialTheme.typography.bodySmall, color = zc.accent)
+                }
+                fun fetchAndCopyFeed(rotate: Boolean) {
+                    run(0) {
+                        val token = account.getOrRotateCalendarFeed(rotate)
+                        val url = "https://zero2do.vercel.app/api/calendar-feed?token=$token"
+                        feedUrl = url
+                        feedStatusRes = if (rotate) R.string.ics_feed_rotated else R.string.ics_feed_copied
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("ZERO ICS Feed", url))
+                    }
+                }
+                AccountActionRow(
+                    label = stringResource(R.string.ics_feed_copy),
+                    enabled = !busy,
+                    background = zc.accentSubtle,
+                    borderColor = zc.accent,
+                    textColor = zc.accent
+                ) { fetchAndCopyFeed(rotate = false) }
+                AccountActionRow(
+                    label = stringResource(R.string.ics_feed_rotate),
+                    enabled = !busy,
+                    background = zc.background,
+                    borderColor = zc.hairlineBorder,
+                    textColor = zc.priorityUrgent
+                ) { fetchAndCopyFeed(rotate = true) }
             }
         } else {
             Column(

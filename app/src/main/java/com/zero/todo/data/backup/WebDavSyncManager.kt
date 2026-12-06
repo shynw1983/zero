@@ -12,7 +12,9 @@ data class WebDavConfig(
     val serverUrl: String = "",
     val username: String = "",
     val password: String = "",
-    val remoteFileName: String = DEFAULT_REMOTE_FILE
+    val remoteFileName: String = DEFAULT_REMOTE_FILE,
+    val autoBackupIntervalHours: Int = 0,
+    val lastAutoBackupAt: Long? = null
 ) {
     val isConfigured: Boolean
         get() = serverUrl.isNotBlank() && username.isNotBlank()

@@ -37,7 +37,7 @@ public = dict(line.split('=', 1) for line in (ROOT / 'cloud/supabase.properties'
 url, key = [os.environ.get(name) or public[name] for name in ('SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY')]
 if (url or key) and (not re.fullmatch(r'https://[a-z0-9-]+\.supabase\.co', url) or not re.fullmatch(r'sb_publishable_[A-Za-z0-9_-]+', key)):
     raise SystemExit('Use a hosted Supabase URL and a publishable key.')
-cloud_config = 'export const cloudConfig=' + json.dumps({'url':url, 'key':key}) + ';\n'
+cloud_config = 'export const cloudConfig=' + json.dumps({'url':url, 'key':key, 'vapidPublicKey':os.environ.get('VAPID_PUBLIC_KEY', '')}) + ';\n'
 digest.update(cloud_config.encode())
 digest.update(theme_css.encode())
 for path in sorted(SRC.rglob('*')):

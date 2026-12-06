@@ -31,13 +31,17 @@ data class ParsedQuickInput(
     val tags: List<String> = emptyList(),
     val tokens: List<QuickInputToken> = emptyList(),
     /** Non-null when user is actively typing a `/...` folder segment at the end of input. */
-    val activeFolderQuery: String? = null
+    val activeFolderQuery: String? = null,
+    val recurrenceRule: String? = null,
+    val isEvent: Boolean = false
 ) {
     val hasStructuredTokens: Boolean
         get() = dueDateMillis != null ||
             folderPath != null ||
             priority != TaskPriority.NONE ||
-            tags.isNotEmpty()
+            tags.isNotEmpty() ||
+            recurrenceRule != null ||
+            isEvent
 }
 
 /**
@@ -68,6 +72,9 @@ object QuickInputParser {
 
     private val COLON_TIME_REGEX = Regex("""(?<!\d)(\d{1,2}):(\d{2})(?!\d)""")
     private val CN_TIME_REGEX = Regex("""(凌晨|早上|早|上午|中午|下午|傍晚|晚上|晚)?(\d{1,2}|[零〇一二两三四五六七八九十]{1,3})[点时](半|(\d{1,2}|[零〇一二两三四五六七八九十]{1,3})分?)?""")
+    private val EVENT_PREFIX_REGEX = Regex("""^\s*(?:@event\b|日程\s*[:：]|予定\s*[:：]|일정\s*[:：])\s*""", RegexOption.IGNORE_CASE)
+    private val EVERY_N_DAYS_REGEX = Regex("""(?i:\bevery\s+(\d+)\s+days?\b)|每\s*(\d+)\s*天|(\d+)\s*日ごと|(\d+)\s*일마다""")
+    private val RECURRENCE_PHRASE_REGEX = Regex("""(?i:\b(?:every\s+day|daily|every\s+weekday|weekdays|every\s+week|weekly|every\s+month|monthly|every\s+year|yearly)\b)|(?:每天|每日|毎日|매일|每个?工作日|工作日|平日|평일|每周|毎週|매주|每月|毎月|매월|매달|每年|毎年|매년)""")
 
     fun setPriorityShortcut(input: String, priority: TaskPriority): String {
         val token = "!${priority.value}"
@@ -150,7 +157,43 @@ object QuickInputParser {
             return true
         }
 
-        // 1. Detect active folder autocomplete query at end of string
+        // 1. Detect @event prefix at start of input
+        var isEvent = false
+        EVENT_PREFIX_REGEX.find(input)?.let { match ->
+            if (claim(match.range, QuickInputTokenType.DATE_TIME)) {
+                isEvent = true
+            }
+        }
+
+        // 1b. Detect recurrence phrases
+        var recurrenceRule: String? = null
+        EVERY_N_DAYS_REGEX.find(input)?.let { match ->
+            val interval = listOf(1, 2, 3, 4)
+                .firstNotNullOfOrNull { idx -> match.groupValues[idx].toIntOrNull() }
+                ?.coerceAtLeast(1)
+            if (interval != null && claim(match.range, QuickInputTokenType.DATE_TIME)) {
+                recurrenceRule = if (interval == 1) "FREQ=DAILY" else "FREQ=DAILY;INTERVAL=$interval"
+            }
+        }
+        if (recurrenceRule == null) {
+            RECURRENCE_PHRASE_REGEX.find(input)?.let { match ->
+                val raw = match.value.lowercase()
+                val rule = when {
+                    raw.contains("weekday") || raw in setOf("工作日", "每个工作日", "每工作日", "平日", "평일") ->
+                        "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"
+                    raw in setOf("every day", "daily", "每天", "每日", "毎日", "매일") -> "FREQ=DAILY"
+                    raw in setOf("every week", "weekly", "每周", "毎週", "매주") -> "FREQ=WEEKLY"
+                    raw in setOf("every month", "monthly", "每月", "毎月", "매월", "매달") -> "FREQ=MONTHLY"
+                    raw in setOf("every year", "yearly", "每年", "毎年", "매년") -> "FREQ=YEARLY"
+                    else -> null
+                }
+                if (rule != null && claim(match.range, QuickInputTokenType.DATE_TIME)) {
+                    recurrenceRule = rule
+                }
+            }
+        }
+
+        // 1c. Detect active folder autocomplete query at end of string
         val activeFolderMatch = ACTIVE_FOLDER_REGEX.find(input)
         val activeFolderQuery = activeFolderMatch?.groupValues?.get(1)
         if (activeFolderMatch != null && activeFolderQuery == "") {
@@ -365,7 +408,9 @@ object QuickInputParser {
             priority = priority,
             tags = tags.toList(),
             tokens = tokens.sortedBy { it.range.first },
-            activeFolderQuery = activeFolderQuery
+            activeFolderQuery = activeFolderQuery,
+            recurrenceRule = recurrenceRule,
+            isEvent = isEvent
         )
     }
 

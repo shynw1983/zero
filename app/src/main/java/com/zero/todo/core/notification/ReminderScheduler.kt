@@ -19,6 +19,10 @@ import javax.inject.Singleton
 
 interface ReminderScheduler {
     fun scheduleTaskReminder(taskId: String, title: String, triggerAtMillis: Long)
+    fun scheduleTaskReminders(taskId: String, title: String, triggerAtMillisList: List<Long>) {
+        val first = triggerAtMillisList.firstOrNull()
+        if (first == null) cancelTaskReminder(taskId) else scheduleTaskReminder(taskId, title, first)
+    }
     fun cancelTaskReminder(taskId: String)
     fun scheduleEventReminder(eventId: String, title: String, location: String?, triggerAtMillis: Long) = Unit
     fun cancelEventReminder(eventId: String) = Unit
@@ -30,9 +34,14 @@ interface ReminderScheduler {
 }
 
 internal fun ReminderScheduler.syncTaskReminder(task: TaskItem) {
-    val triggerAt = task.reminderAt
-    if (!task.isCompleted && !task.isDeleted && triggerAt != null && triggerAt > System.currentTimeMillis()) {
-        scheduleTaskReminder(task.id, task.title, triggerAt)
+    val now = System.currentTimeMillis()
+    val upcoming = if (!task.isCompleted && !task.isDeleted && !task.reminderDisabled) {
+        task.allReminderMillis.filter { it > now }
+    } else {
+        emptyList()
+    }
+    if (upcoming.isNotEmpty()) {
+        scheduleTaskReminders(task.id, task.title, upcoming)
     } else {
         cancelTaskReminder(task.id)
     }
@@ -80,13 +89,30 @@ class AlarmReminderScheduler @Inject constructor(
         get() = context.getSystemService(AlarmManager::class.java)
 
     override fun scheduleTaskReminder(taskId: String, title: String, triggerAtMillis: Long) {
-        if (triggerAtMillis <= System.currentTimeMillis()) {
+        scheduleTaskReminders(taskId, title, listOf(triggerAtMillis))
+    }
+
+    override fun scheduleTaskReminders(taskId: String, title: String, triggerAtMillisList: List<Long>) {
+        val now = System.currentTimeMillis()
+        val future = triggerAtMillisList.distinct().sorted().filter { it > now }.take(TaskItem.MAX_REMINDERS)
+        if (future.isEmpty()) {
             cancelTaskReminder(taskId)
             return
         }
         val am = alarmManager ?: return
-        val pending = taskPendingIntent(taskId, title)
-        scheduleSafe(am, triggerAtMillis, pending)
+        val legacy = taskPendingIntent(taskId, "")
+        am.cancel(legacy)
+        legacy.cancel()
+        for (slot in 0 until TaskItem.MAX_REMINDERS) {
+            val triggerAtMillis = future.getOrNull(slot)
+            if (triggerAtMillis != null) {
+                scheduleSafe(am, triggerAtMillis, taskSlotPendingIntent(taskId, title, slot))
+            } else {
+                val unused = taskSlotPendingIntent(taskId, "", slot)
+                am.cancel(unused)
+                unused.cancel()
+            }
+        }
     }
 
     override fun cancelTaskReminder(taskId: String) {
@@ -94,6 +120,11 @@ class AlarmReminderScheduler @Inject constructor(
         val pending = taskPendingIntent(taskId, "")
         am.cancel(pending)
         pending.cancel()
+        for (slot in 0 until TaskItem.MAX_REMINDERS) {
+            val slotPending = taskSlotPendingIntent(taskId, "", slot)
+            am.cancel(slotPending)
+            slotPending.cancel()
+        }
         ZeroNotificationHelper.cancelNotification(context, ZeroNotificationHelper.taskNotificationId(taskId))
     }
 
@@ -188,6 +219,22 @@ class AlarmReminderScheduler @Inject constructor(
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pending)
             }
         }
+    }
+
+    private fun taskSlotPendingIntent(taskId: String, title: String, slot: Int): PendingIntent {
+        val intent = Intent(context, ZeroReminderReceiver::class.java).apply {
+            action = ZeroReminderReceiver.ACTION_TASK_REMINDER
+            data = Uri.parse("zero://alarm-task/$taskId/$slot")
+            putExtra(ZeroReminderReceiver.EXTRA_TASK_ID, taskId)
+            putExtra(ZeroReminderReceiver.EXTRA_TASK_TITLE, title)
+        }
+        val requestCode = 500_000 + (((taskId.hashCode() and 0x00FFFFFF) * 8 + slot) and 0x0FFFFFFF)
+        return PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
     }
 
     private fun taskPendingIntent(taskId: String, title: String): PendingIntent {

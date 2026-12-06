@@ -1,7 +1,9 @@
 package com.zero.todo.feature.main
 
 import com.zero.todo.core.common.InstallmentReminder
+import com.zero.todo.core.common.SyncedPreferencesCodec
 import com.zero.todo.core.common.TaskReminderTiming
+import com.zero.todo.core.common.TaskTemplateBuilder
 import com.zero.todo.core.common.InstallmentRule
 import com.zero.todo.domain.model.applyTaskSort
 import androidx.lifecycle.SavedStateHandle
@@ -58,6 +60,10 @@ import com.zero.todo.domain.model.FolderPathDisplayMode
 import com.zero.todo.domain.model.FolderPathFormatter
 import com.zero.todo.domain.model.PriorityDisplayStyle
 import com.zero.todo.domain.model.PlaceTriggerMode
+import com.zero.todo.domain.model.TaskComment
+import com.zero.todo.domain.model.TaskCommentKind
+import com.zero.todo.domain.model.TaskFileItem
+import com.zero.todo.domain.model.TaskTemplate
 import com.zero.todo.domain.model.RunwayQueueBuilder
 import com.zero.todo.domain.model.TagItem
 import com.zero.todo.domain.model.TagPlace
@@ -166,6 +172,7 @@ data class MainUiState(
     val deletedTasks: List<TaskItem> = emptyList(),
     val searchQuery: String = "",
     val isSearchOpen: Boolean = false,
+    val searchIncludeCompleted: Boolean = true,
     val taskSortMode: TaskSortMode = TaskSortMode.MANUAL,
     val calendarSelectedDate: LocalDate = LocalDate.now(),
     val calendarViewMode: CalendarViewMode = CalendarViewMode.MONTH,
@@ -175,6 +182,13 @@ data class MainUiState(
     val selectedTask: TaskItem? = null,
     val selectedTaskSubtasks: List<TaskItem> = emptyList(),
     val selectedAttachment: ByteArray? = null,
+    val selectedFiles: List<TaskFileItem> = emptyList(),
+    val selectedComments: List<TaskComment> = emptyList(),
+    val unreadActivityCount: Int = 0,
+    val currentAccountId: String? = null,
+    val currentAccountNickname: String? = null,
+    val syncedInstallmentsJson: String? = null,
+    val taskTemplates: List<TaskTemplate> = emptyList(),
     val quickInputText: String = "",
     val quickInputPlanDate: LocalDate? = null,
     val parsedQuickInput: ParsedQuickInput = ParsedQuickInput(rawInput = "", title = ""),
@@ -287,6 +301,11 @@ class MainViewModel @Inject constructor(
     private val nowTaskRequestFlow = MutableStateFlow<NowTaskRequest?>(null)
     private val pinnedRunwayTaskIdFlow = MutableStateFlow<String?>(null)
     private val focusedRunwayTaskIdFlow = MutableStateFlow<String?>(null)
+    private val lastSyncedPrefUpdatedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val syncedInstallmentsJsonFlow = MutableStateFlow<String?>(null)
+    private val searchIncludeCompletedFlow = MutableStateFlow(true)
+    private val currentAccountFlow = MutableStateFlow<Pair<String?, String?>>(null to null)
+    private val sharedTaskIdsFlow = MutableStateFlow<Set<String>>(emptySet())
 
     private val folderTreeFlow = getFolderTreeUseCase()
     private val activeFoldersFlow = folderRepository.observeActiveFolders()
@@ -353,6 +372,12 @@ class MainViewModel @Inject constructor(
                 }
             }
         }
+
+        viewModelScope.launch {
+            taskRepository.observeSyncedPreferences().collect { entries ->
+                applySyncedPreferences(entries)
+            }
+        }
     }
 
     fun refreshCurrentDate() {
@@ -380,6 +405,10 @@ class MainViewModel @Inject constructor(
                     tasks.filter { schedule.isDatedBetween(it, schedule.today, schedule.today.plusDays(7)) }
                 }
                 NavigationDestination.Calendar, NavigationDestination.Matrix -> allActiveTasksFlow
+                NavigationDestination.AssignedToMe -> combine(allActiveTasksFlow, currentAccountFlow) { tasks, account ->
+                    val (accId, accNick) = account
+                    tasks.filter { isAssignedToAccount(it, accId, accNick) }
+                }
                 NavigationDestination.All -> allTopLevelTasksFlow
                 NavigationDestination.Trash -> deletedTasksFlow
                 is NavigationDestination.FolderView -> taskRepository.observeTasksByFolder(
@@ -394,8 +423,53 @@ class MainViewModel @Inject constructor(
         if (taskId == null) flowOf(null) else taskRepository.observeTaskWithTags(taskId)
     }
 
+    private data class SelectedMediaBundle(
+        val attachment: ByteArray?,
+        val files: List<TaskFileItem>,
+        val installmentsJson: String?,
+        val templates: List<TaskTemplate>,
+        val comments: List<TaskComment>,
+        val unreadActivityCount: Int,
+        val account: Pair<String?, String?>
+    )
+
     private val selectedAttachmentFlow: Flow<ByteArray?> = selectedTaskIdFlow.flatMapLatest { id ->
         if (id == null) flowOf(null) else taskRepository.observeAttachment(id)
+    }
+
+    private val selectedFilesFlow: Flow<List<TaskFileItem>> = selectedTaskIdFlow.flatMapLatest { id ->
+        if (id == null) flowOf(emptyList()) else taskRepository.observeTaskFiles(id)
+    }
+
+    private val selectedCommentsFlow: Flow<List<TaskComment>> = selectedTaskIdFlow.flatMapLatest { id ->
+        if (id == null) flowOf(emptyList()) else taskRepository.observeTaskComments(id)
+    }
+
+    private val unreadActivityCountFlow: Flow<Int> = combine(
+        taskRepository.observeAllActiveComments(),
+        userPreferencesRepository.preferences.map { it.lastActivitySeenAt },
+        currentAccountFlow
+    ) { comments, seenAt, (_, nick) ->
+        comments.count { c ->
+            c.createdAt > seenAt && (nick == null || !c.authorName.equals(nick, ignoreCase = true))
+        }
+    }
+
+    private val selectedMediaBundleFlow: Flow<SelectedMediaBundle> = combine(
+        combine(selectedAttachmentFlow, selectedFilesFlow, ::Pair),
+        combine(syncedInstallmentsJsonFlow, taskRepository.observeTaskTemplates(), ::Pair),
+        combine(selectedCommentsFlow, unreadActivityCountFlow, ::Pair),
+        currentAccountFlow
+    ) { mediaPair, tplPair, commentPair, account ->
+        SelectedMediaBundle(
+            attachment = mediaPair.first,
+            files = mediaPair.second,
+            installmentsJson = tplPair.first,
+            templates = tplPair.second,
+            comments = commentPair.first,
+            unreadActivityCount = commentPair.second,
+            account = account
+        )
     }
 
     private val selectedSubtasksFlow: Flow<List<TaskItem>> = selectedTaskIdFlow.flatMapLatest { taskId ->
@@ -405,17 +479,20 @@ class MainViewModel @Inject constructor(
     private val smartViewCountsFlow: Flow<SmartViewCounts> = combine(
         allActiveTasksFlow,
         deletedTasksFlow,
-        scheduleFlow
-    ) { tasks, deleted, schedule ->
+        scheduleFlow,
+        currentAccountFlow
+    ) { tasks, deleted, schedule, account ->
         val active = tasks.filterNot { it.isCompleted }
         val topLevel = active.filter { it.parentTaskId == null }
         val today = schedule.today
+        val (accId, accNick) = account
         SmartViewCounts(
             inbox = topLevel.count { it.folderId == null },
             today = active.count(schedule::belongsToToday),
             overdue = active.count(schedule::isOverdue),
             tomorrow = active.count { schedule.isDatedBetween(it, today.plusDays(1), today.plusDays(2)) },
             next7Days = active.count { schedule.isDatedBetween(it, today, today.plusDays(7)) },
+            assignedToMe = active.count { isAssignedToAccount(it, accId, accNick) },
             all = topLevel.size,
             trash = deleted.size
         )
@@ -461,6 +538,7 @@ class MainViewModel @Inject constructor(
     private data class SearchAndTrashBundle(
         val searchQuery: String,
         val isSearchOpen: Boolean,
+        val searchIncludeCompleted: Boolean,
         val deletedTasks: List<TaskItem>,
         val webDavStatus: WebDavUiStatus?,
         val triageSession: TriageSession?,
@@ -527,7 +605,7 @@ class MainViewModel @Inject constructor(
 
     private val searchAndTrashBundleFlow: Flow<SearchAndTrashBundle> = combine(
         searchQueryFlow,
-        searchOpenFlow,
+        combine(searchOpenFlow, searchIncludeCompletedFlow, ::Pair),
         deletedTasksFlow,
         webDavStatusFlow,
         triageSessionFlow,
@@ -538,7 +616,10 @@ class MainViewModel @Inject constructor(
         nowTaskRequestFlow
     ) { values ->
         val query = values[0] as String
-        val isOpen = values[1] as Boolean
+        @Suppress("UNCHECKED_CAST")
+        val searchFlags = values[1] as Pair<Boolean, Boolean>
+        val isOpen = searchFlags.first
+        val includeCompleted = searchFlags.second
         @Suppress("UNCHECKED_CAST")
         val deleted = values[2] as List<TaskItem>
         val webDavStatus = values[3] as WebDavUiStatus?
@@ -550,7 +631,7 @@ class MainViewModel @Inject constructor(
         @Suppress("UNCHECKED_CAST")
         val focusSummary = values[8] as Pair<Int, List<FocusSession>>
         SearchAndTrashBundle(
-            query, isOpen, deleted, webDavStatus, triageSession, skippedIds, pinnedId, focusedId,
+            query, isOpen, includeCompleted, deleted, webDavStatus, triageSession, skippedIds, pinnedId, focusedId,
             focusSummary.first, focusSummary.second, values[9] as NowTaskRequest?
         )
     }
@@ -599,7 +680,7 @@ class MainViewModel @Inject constructor(
         selectedSubtasksFlow,
         inputAndUiBundleFlow,
         searchAndTrashBundleFlow,
-        selectedAttachmentFlow,
+        selectedMediaBundleFlow,
         calendarEventRepository.observeActiveEvents()
     ) { values ->
         val nav = values[0] as NavigationBundle
@@ -657,6 +738,7 @@ class MainViewModel @Inject constructor(
             NavigationDestination.Tomorrow -> "明天"
             NavigationDestination.Next7Days -> "最近 7 天"
             NavigationDestination.Calendar -> "日历"
+            NavigationDestination.AssignedToMe -> "分配给我的"
             NavigationDestination.All -> "全部"
             NavigationDestination.Matrix -> "四象限"
             NavigationDestination.Trash -> "回收站"
@@ -669,16 +751,20 @@ class MainViewModel @Inject constructor(
         val effectiveTasks = if (searchTrash.isSearchOpen && trimmedQuery.isNotEmpty()) {
             val q = trimmedQuery.lowercase()
             allTasks.filter { task ->
-                task.title.lowercase().contains(q) ||
-                    task.description.lowercase().contains(q) ||
-                    task.tags.any {
-                        it.name.lowercase().contains(q) ||
-                            (tagPathById[it.id]?.lowercase()?.contains(q) == true)
-                    } ||
-                    (task.folderId != null && (
-                        folderNameById[task.folderId]?.lowercase()?.contains(q) == true ||
-                            folderIndex.fullPathById[task.folderId]?.lowercase()?.contains(q) == true
-                        ))
+                (searchTrash.searchIncludeCompleted || !task.isCompleted) && (
+                    task.title.lowercase().contains(q) ||
+                        task.description.lowercase().contains(q) ||
+                        (task.firstStep?.lowercase()?.contains(q) == true) ||
+                        (task.assigneeName?.lowercase()?.contains(q) == true) ||
+                        task.tags.any {
+                            it.name.lowercase().contains(q) ||
+                                (tagPathById[it.id]?.lowercase()?.contains(q) == true)
+                        } ||
+                        (task.folderId != null && (
+                            folderNameById[task.folderId]?.lowercase()?.contains(q) == true ||
+                                folderIndex.fullPathById[task.folderId]?.lowercase()?.contains(q) == true
+                            ))
+                    )
             }
         } else {
             rawTasks
@@ -724,6 +810,7 @@ class MainViewModel @Inject constructor(
             ?.takeIf { id -> runwayQueue.any { it.id == id } }
             ?: runwayQueue.firstOrNull()?.id
 
+        val media = values[8] as SelectedMediaBundle
         @Suppress("UNCHECKED_CAST")
         val activeCalendarEvents = values[9] as List<CalendarEvent>
 
@@ -781,6 +868,7 @@ class MainViewModel @Inject constructor(
             deletedTasks = searchTrash.deletedTasks,
             searchQuery = searchTrash.searchQuery,
             isSearchOpen = searchTrash.isSearchOpen,
+            searchIncludeCompleted = searchTrash.searchIncludeCompleted,
             taskSortMode = effectiveSortMode,
             calendarSelectedDate = nav.calendarSelectedDate,
             calendarViewMode = nav.calendarViewMode,
@@ -789,7 +877,14 @@ class MainViewModel @Inject constructor(
             selectedTaskId = selectedTaskId,
             selectedTask = selectedTask,
             selectedTaskSubtasks = subtasks,
-            selectedAttachment = values[8] as ByteArray?,
+            selectedAttachment = media.attachment,
+            selectedFiles = media.files,
+            selectedComments = media.comments,
+            unreadActivityCount = media.unreadActivityCount,
+            currentAccountId = media.account.first,
+            currentAccountNickname = media.account.second,
+            syncedInstallmentsJson = media.installmentsJson,
+            taskTemplates = media.templates,
             quickInputText = ui.quickInputText,
             quickInputPlanDate = quickInputPlan(
                 ui.quickInputPlanOverride,
@@ -1007,11 +1102,13 @@ class MainViewModel @Inject constructor(
 
     fun setDarkTheme(isDark: Boolean) {
         userPreferencesRepository.setDarkTheme(isDark)
+        pushSyncedPrefs()
         viewModelScope.launch { widgetRefresher.refreshAll() }
     }
 
     fun toggleTheme() {
         userPreferencesRepository.setDarkTheme(!userPreferencesRepository.preferences.value.isDarkTheme)
+        pushSyncedPrefs()
         viewModelScope.launch { widgetRefresher.refreshAll() }
     }
 
@@ -1022,6 +1119,7 @@ class MainViewModel @Inject constructor(
     fun setAccent(accent: ZeroAccent) {
         userPreferencesRepository.setAccent(accent)
         appIconSwitcher.syncAccentIcon(accent)
+        pushSyncedPrefs()
         viewModelScope.launch { widgetRefresher.refreshAll() }
     }
 
@@ -1029,6 +1127,7 @@ class MainViewModel @Inject constructor(
         val next = userPreferencesRepository.preferences.value.accent.next()
         userPreferencesRepository.setAccent(next)
         appIconSwitcher.syncAccentIcon(next)
+        pushSyncedPrefs()
         viewModelScope.launch { widgetRefresher.refreshAll() }
     }
 
@@ -1058,12 +1157,14 @@ class MainViewModel @Inject constructor(
 
     override fun setExecuteTheme(theme: ExecuteTheme) {
         userPreferencesRepository.setExecuteTheme(theme)
+        pushSyncedPrefs()
     }
 
     fun setAtlasMapSettings(settings: AtlasMapSettings) = userPreferencesRepository.setAtlasMapSettings(settings)
 
     fun setDailyCapacityMinutes(minutes: Int) {
         userPreferencesRepository.setDailyCapacityMinutes(minutes)
+        pushSyncedPrefs()
     }
 
     fun setOnboardingCompleted(completed: Boolean) {
@@ -1113,6 +1214,7 @@ class MainViewModel @Inject constructor(
 
     fun setCalendarWeekStart(weekStart: CalendarWeekStart) {
         userPreferencesRepository.setCalendarWeekStart(weekStart)
+        pushSyncedPrefs()
         viewModelScope.launch { widgetRefresher.refreshTasks() }
     }
 
@@ -1150,6 +1252,7 @@ class MainViewModel @Inject constructor(
     fun updateNotificationPreferences(config: NotificationPreferences) {
         userPreferencesRepository.setNotificationPreferences(config)
         reminderScheduler.syncDailyBriefings(config)
+        pushSyncedPrefs()
     }
 
     override fun openTriage() {
@@ -1512,6 +1615,8 @@ class MainViewModel @Inject constructor(
                 val payload = backupManager.exportJson()
                 webDavSyncManager.pushBackup(config, payload).getOrThrow()
             }.onSuccess {
+                val latest = userPreferencesRepository.preferences.value.webDavConfig
+                userPreferencesRepository.setWebDavConfig(latest.copy(lastAutoBackupAt = System.currentTimeMillis()))
                 webDavStatusFlow.value = WebDavUiStatus.PushSuccess
             }.onFailure { err ->
                 webDavStatusFlow.value = WebDavUiStatus.Error(err.message ?: "Push failed")
@@ -1770,15 +1875,92 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    fun setHideCompletedTasks(hide: Boolean) = userPreferencesRepository.setHideCompletedTasks(hide)
+    fun setHideCompletedTasks(hide: Boolean) {
+        userPreferencesRepository.setHideCompletedTasks(hide)
+        pushSyncedPrefs()
+    }
 
-    fun saveVaultFilter(filter: String) = userPreferencesRepository.saveVaultFilter(filter)
+    fun saveVaultFilter(filter: String) {
+        userPreferencesRepository.saveVaultFilter(filter)
+        pushSyncedFilters()
+    }
 
-    fun saveNamedVaultFilter(name: String, filterJson: String) =
+    fun saveNamedVaultFilter(name: String, filterJson: String) {
         userPreferencesRepository.saveNamedVaultFilter(name, filterJson)
+        pushSyncedFilters()
+    }
 
-    fun deleteNamedVaultFilter(id: String) =
+    fun deleteNamedVaultFilter(id: String) {
         userPreferencesRepository.deleteNamedVaultFilter(id)
+        pushSyncedFilters()
+    }
+
+    fun saveSyncedInstallmentsJson(json: String) {
+        if (json.isBlank() || json == "{}") return
+        val now = System.currentTimeMillis()
+        lastSyncedPrefUpdatedAt[SyncedPreferencesCodec.KEY_INSTALLMENTS] = now
+        syncedInstallmentsJsonFlow.value = json
+        viewModelScope.launch {
+            taskRepository.upsertSyncedPreference(SyncedPreferencesCodec.KEY_INSTALLMENTS, json, now)
+        }
+    }
+
+    private fun pushSyncedPrefs() {
+        val now = System.currentTimeMillis()
+        lastSyncedPrefUpdatedAt[SyncedPreferencesCodec.KEY_PREFS] = now
+        val json = SyncedPreferencesCodec.encodePrefs(userPreferencesRepository.preferences.value)
+        viewModelScope.launch {
+            taskRepository.upsertSyncedPreference(SyncedPreferencesCodec.KEY_PREFS, json, now)
+        }
+    }
+
+    private fun pushSyncedFilters() {
+        val now = System.currentTimeMillis()
+        lastSyncedPrefUpdatedAt[SyncedPreferencesCodec.KEY_FILTERS] = now
+        val json = SyncedPreferencesCodec.encodeFilters(userPreferencesRepository.preferences.value.savedVaultFilters)
+        viewModelScope.launch {
+            taskRepository.upsertSyncedPreference(SyncedPreferencesCodec.KEY_FILTERS, json, now)
+        }
+    }
+
+    private fun applySyncedPreferences(entries: List<com.zero.todo.data.local.entity.SyncedPreferenceEntity>) {
+        for (entry in entries) {
+            val prev = lastSyncedPrefUpdatedAt[entry.id] ?: 0L
+            if (entry.updatedAt <= prev) continue
+            lastSyncedPrefUpdatedAt[entry.id] = entry.updatedAt
+            when (entry.id) {
+                SyncedPreferencesCodec.KEY_PREFS -> {
+                    val decoded = SyncedPreferencesCodec.decodePrefs(entry.payload) ?: continue
+                    val current = userPreferencesRepository.preferences.value
+                    decoded.weekStart?.let { if (it != current.calendarWeekStart) userPreferencesRepository.setCalendarWeekStart(it) }
+                    decoded.allDayReminderMinutes?.let {
+                        if (it != current.notifications.defaultAllDayReminderMinutes) {
+                            userPreferencesRepository.setNotificationPreferences(
+                                current.notifications.copy(defaultAllDayReminderMinutes = it)
+                            )
+                        }
+                    }
+                    decoded.dailyCapacityMinutes?.let { if (it != current.dailyCapacityMinutes) userPreferencesRepository.setDailyCapacityMinutes(it) }
+                    decoded.hideCompletedTasks?.let { if (it != current.hideCompletedTasks) userPreferencesRepository.setHideCompletedTasks(it) }
+                    decoded.isDarkTheme?.let { if (it != current.isDarkTheme) userPreferencesRepository.setDarkTheme(it) }
+                    decoded.accent?.let {
+                        if (it != current.accent) {
+                            userPreferencesRepository.setAccent(it)
+                            appIconSwitcher.syncAccentIcon(it)
+                        }
+                    }
+                    decoded.executeTheme?.let { if (it != current.executeTheme) userPreferencesRepository.setExecuteTheme(it) }
+                }
+                SyncedPreferencesCodec.KEY_FILTERS -> {
+                    val views = SyncedPreferencesCodec.decodeFilters(entry.payload) ?: continue
+                    userPreferencesRepository.replaceSavedNamedVaultFilters(views)
+                }
+                SyncedPreferencesCodec.KEY_INSTALLMENTS -> {
+                    if (entry.payload.isNotBlank()) syncedInstallmentsJsonFlow.value = entry.payload
+                }
+            }
+        }
+    }
 
     suspend fun moveVaultTasks(taskIds: List<String>, folderId: String?) {
         taskRepository.moveTasksToFolder(taskIds, folderId)
@@ -1884,6 +2066,11 @@ class MainViewModel @Inject constructor(
                 taskRepository.getTaskById(task.id)?.let(::syncTaskReminder)
                 emptyList()
             }
+            if (task.id in sharedTaskIdsFlow.value || !task.assigneeName.isNullOrBlank()) {
+                val author = currentAccountFlow.value.second ?: "ZERO"
+                val activityText = if (newCompleted) "✓ ${task.title}" else "↺ ${task.title}"
+                taskRepository.addTaskComment(task.id, author, activityText, TaskCommentKind.ACTIVITY)
+            }
 
             focusController.syncFocusedTask(task.copy(isCompleted = newCompleted))
             if (newCompleted && pinnedRunwayTaskIdFlow.value == task.id) {
@@ -1971,10 +2158,21 @@ class MainViewModel @Inject constructor(
                     !isAllDay && current.reminderAt == null -> dueDateMillis
                     else -> current.reminderAt
                 }
+                val updatedExtras = when {
+                    dueDateMillis == null || current.reminderDisabled -> emptyList()
+                    current.dueDate != null -> current.extraReminders.map { rem ->
+                        TaskReminderTiming.moved(
+                            current.dueDate, rem, dueDateMillis, current.isAllDay, isAllDay,
+                            userPreferencesRepository.preferences.value.notifications.defaultAllDayReminderMinutes
+                        )
+                    }.filter { it != updatedReminder }
+                    else -> current.extraReminders.filter { it != updatedReminder }
+                }
                 current.copy(
                     dueDate = dueDateMillis,
                     isAllDay = isAllDay,
                     reminderAt = updatedReminder,
+                    extraReminders = updatedExtras,
                     recurrenceAnchor = if (current.recurrenceRule != null) {
                         if (current.dueDate != dueDateMillis) dueDateMillis
                         else current.recurrenceAnchor ?: dueDateMillis
@@ -1988,9 +2186,21 @@ class MainViewModel @Inject constructor(
     }
 
     fun updateTaskReminder(task: TaskItem, reminderAtMillis: Long?) {
+        updateTaskReminders(task, if (reminderAtMillis == null) emptyList() else listOf(reminderAtMillis))
+    }
+
+    fun updateTaskReminders(task: TaskItem, triggerMillisList: List<Long>) {
+        val sorted = triggerMillisList.distinct().sorted().take(TaskItem.MAX_REMINDERS)
+        val primary = sorted.firstOrNull()
+        val extras = sorted.drop(1)
         viewModelScope.launch {
             taskRepository.updateTask(task.id) {
-                it.copy(reminderAt = reminderAtMillis, reminderDisabled = reminderAtMillis == null, installmentReminderRule = null)
+                it.copy(
+                    reminderAt = primary,
+                    extraReminders = extras,
+                    reminderDisabled = primary == null,
+                    installmentReminderRule = null
+                )
             }?.let { reviewRescheduledReminders(listOf(it)) }
         }
     }
@@ -2144,6 +2354,56 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    fun setSearchIncludeCompleted(include: Boolean) {
+        searchIncludeCompletedFlow.value = include
+    }
+
+    fun saveTaskAsTemplate(taskId: String, templateName: String) {
+        viewModelScope.launch {
+            val root = taskRepository.getTaskById(taskId) ?: return@launch
+            val descendants = taskRepository.getDescendantSubtasksSnapshot(taskId)
+            val template = TaskTemplateBuilder.fromSubtree(root, descendants, templateName)
+            taskRepository.saveTaskTemplate(template)
+        }
+    }
+
+    fun instantiateTemplate(template: TaskTemplate, startDate: LocalDate, folderId: String?) {
+        viewModelScope.launch {
+            val items = TaskTemplateBuilder.instantiate(template, startDate, folderId)
+            if (items.isEmpty()) return@launch
+            var rootId: String? = null
+            for (spec in items) {
+                val created = taskRepository.createTask(
+                    id = spec.id,
+                    title = spec.title,
+                    folderId = spec.folderId,
+                    parentTaskId = spec.parentTaskId,
+                    description = spec.description,
+                    priority = spec.priority,
+                    dueDate = spec.dueDateMillis,
+                    isAllDay = spec.isAllDay,
+                    recurrenceRule = spec.recurrenceRule,
+                    firstStep = spec.firstStep,
+                    estimatedMinutes = spec.estimatedMinutes,
+                    plannedDate = spec.plannedDate
+                )
+                if (rootId == null) rootId = created.id
+                for (tagName in spec.tagNames) {
+                    val tag = tagRepository.getOrCreateTag(tagName)
+                    tagRepository.attachTagToTask(created.id, tag.id)
+                }
+            }
+            rootId?.let(::selectTask)
+            widgetRefresher.refreshTasks()
+        }
+    }
+
+    fun deleteTaskTemplate(templateId: String) {
+        viewModelScope.launch {
+            taskRepository.deleteTaskTemplate(templateId)
+        }
+    }
+
     fun saveTaskAttachment(taskId: String, jpeg: ByteArray) {
         viewModelScope.launch {
             runCatching { taskRepository.saveAttachment(taskId, jpeg) }
@@ -2153,6 +2413,72 @@ class MainViewModel @Inject constructor(
     fun deleteTaskAttachment(taskId: String) {
         viewModelScope.launch {
             taskRepository.deleteAttachment(taskId)
+        }
+    }
+
+    fun addTaskFile(
+        taskId: String,
+        fileName: String,
+        mimeType: String,
+        data: ByteArray,
+        onResult: (Boolean) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val saved = runCatching {
+                taskRepository.addTaskFile(taskId, fileName, mimeType, data)
+            }.getOrNull()
+            onResult(saved != null)
+        }
+    }
+
+    fun setAccountContext(accountId: String?, nickname: String?, sharedTaskIds: Set<String>) {
+        currentAccountFlow.value = accountId to nickname
+        sharedTaskIdsFlow.value = sharedTaskIds
+    }
+
+    fun updateTaskAssignee(task: TaskItem, assigneeId: String?, assigneeName: String?) {
+        val cleanName = assigneeName?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanId = if (cleanName != null) assigneeId?.trim()?.takeIf { it.isNotEmpty() } else null
+        viewModelScope.launch {
+            taskRepository.updateTask(task.id) {
+                it.copy(assigneeId = cleanId, assigneeName = cleanName)
+            }
+            if (cleanName != null && (task.id in sharedTaskIdsFlow.value || task.assigneeName != cleanName)) {
+                val author = currentAccountFlow.value.second ?: "ZERO"
+                taskRepository.addTaskComment(task.id, author, "@$cleanName", TaskCommentKind.ACTIVITY)
+            }
+            widgetRefresher.refreshTasks()
+        }
+    }
+
+    fun addTaskComment(taskId: String, body: String) {
+        val clean = body.trim()
+        if (clean.isEmpty()) return
+        val author = currentAccountFlow.value.second ?: "ZERO"
+        viewModelScope.launch {
+            taskRepository.addTaskComment(taskId, author, clean, TaskCommentKind.COMMENT)
+        }
+    }
+
+    fun deleteTaskComment(commentId: String) {
+        viewModelScope.launch {
+            taskRepository.deleteTaskComment(commentId)
+        }
+    }
+
+    fun markActivityRead() {
+        userPreferencesRepository.setLastActivitySeenAt(System.currentTimeMillis())
+    }
+
+    private fun isAssignedToAccount(task: TaskItem, accountId: String?, nickname: String?): Boolean {
+        if (!accountId.isNullOrBlank() && task.assigneeId == accountId) return true
+        if (!nickname.isNullOrBlank() && task.assigneeName.equals(nickname, ignoreCase = true)) return true
+        return false
+    }
+
+    fun deleteTaskFile(fileId: String) {
+        viewModelScope.launch {
+            taskRepository.deleteTaskFile(fileId)
         }
     }
 
@@ -2288,8 +2614,7 @@ class MainViewModel @Inject constructor(
     private suspend fun rescheduleAllUpcomingReminders() {
         val upcoming = taskRepository.getUpcomingReminderTasks(System.currentTimeMillis())
         for (task in upcoming) {
-            val triggerAt = task.reminderAt ?: continue
-            reminderScheduler.scheduleTaskReminder(task.id, task.title, triggerAt)
+            syncTaskReminder(task)
         }
     }
 
@@ -2312,6 +2637,24 @@ class MainViewModel @Inject constructor(
         val resolvedReminder = if (resolvedDueDate != null && !resolvedAllDay) resolvedDueDate else null
         val resolvedTitle = parsed.title.ifBlank { raw }
 
+        if (parsed.isEvent) {
+            val start = resolvedDueDate ?: ZeroDateFormatter.startOfDayMillis(plan ?: currentDateFlow.value)
+            val end = if (resolvedAllDay) start + 86_400_000L else start + 3_600_000L
+            val saved = calendarEventRepository.saveEvent(
+                CalendarEvent(
+                    id = java.util.UUID.randomUUID().toString(),
+                    title = resolvedTitle,
+                    startMillis = start,
+                    endMillis = end,
+                    isAllDay = resolvedAllDay,
+                    recurrenceRule = parsed.recurrenceRule,
+                    reminderMinutesBefore = if (resolvedAllDay) null else 15
+                )
+            )
+            reminderScheduler.syncEventReminder(saved)
+            return
+        }
+
         val created = taskRepository.createTask(
             title = resolvedTitle,
             folderId = resolvedFolderId,
@@ -2319,6 +2662,7 @@ class MainViewModel @Inject constructor(
             dueDate = resolvedDueDate,
             isAllDay = resolvedAllDay,
             reminderAt = resolvedReminder,
+            recurrenceRule = parsed.recurrenceRule,
             plannedDate = plan
         )
         syncTaskReminder(created)
