@@ -534,6 +534,13 @@ async function main() {
     await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     await page.addInitScript(expectedOrigin=>{
       if(window!==window.top || location.origin!==expectedOrigin)return;
+      // This signed-in layout fixture has no remote workspace.
+      const fetch=window.fetch.bind(window);
+      window.fetch=(input,init)=>{
+        if(init?.method==='POST' && new URL(input.url??input,location.href).pathname==='/rest/v1/rpc/zero_sync')
+          return Promise.resolve(Response.json({versions:{},invitations:[]}));
+        return fetch(input,init);
+      };
       sessionStorage.setItem('zero-pilot-session',JSON.stringify({
         id:'theme-fixture',email:'theme@example.test',nickname:'Robin',token:'fixture',expires:Date.now()+3600000
       }));
