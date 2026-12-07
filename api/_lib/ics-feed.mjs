@@ -10,7 +10,7 @@ function pad(n) {
   return String(n).padStart(2, '0');
 }
 
-function formatUtcStamp(ms) {
+function formatStamp(ms, suffix = 'Z') {
   const d = new Date(Number(ms));
   return (
     d.getUTCFullYear() +
@@ -19,8 +19,7 @@ function formatUtcStamp(ms) {
     'T' +
     pad(d.getUTCHours()) +
     pad(d.getUTCMinutes()) +
-    pad(d.getUTCSeconds()) +
-    'Z'
+    pad(d.getUTCSeconds()) + suffix
   );
 }
 
@@ -49,7 +48,7 @@ function taskIcsPriority(priority) {
 }
 
 export function buildCalendarFeedIcs(payload = {}, nowMs = Date.now()) {
-  const dtStamp = formatUtcStamp(nowMs);
+  const dtStamp = formatStamp(nowMs);
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -79,15 +78,15 @@ export function buildCalendarFeedIcs(payload = {}, nowMs = Date.now()) {
       lines.push(`DTSTART;VALUE=DATE:${startCompact}`);
       lines.push(`DTEND;VALUE=DATE:${endCompact}`);
     } else {
-      lines.push(`DTSTART:${formatUtcStamp(startMs)}`);
-      lines.push(`DTEND:${formatUtcStamp(Math.max(endMs, startMs + 60000))}`);
+      lines.push(`DTSTART:${formatStamp(startMs)}`);
+      lines.push(`DTEND:${formatStamp(Math.max(endMs, startMs + 60000))}`);
     }
     lines.push(`SUMMARY:${escapeIcsText(ev.title || 'ZERO Event')}`);
     if (ev.notes) lines.push(`DESCRIPTION:${escapeIcsText(ev.notes)}`);
     if (ev.location) lines.push(`LOCATION:${escapeIcsText(ev.location)}`);
     if (ev.url) lines.push(`URL:${String(ev.url).trim()}`);
     if (ev.recurrenceRule) lines.push(`RRULE:${String(ev.recurrenceRule).trim()}`);
-    if (Number.isFinite(Number(ev.reminderMinutesBefore))) {
+    if (ev.reminderMinutesBefore != null && String(ev.reminderMinutesBefore).trim() !== '' && Number.isFinite(Number(ev.reminderMinutesBefore))) {
       const mins = Math.max(0, Number(ev.reminderMinutesBefore));
       lines.push('BEGIN:VALARM');
       lines.push('ACTION:DISPLAY');
@@ -112,13 +111,13 @@ export function buildCalendarFeedIcs(payload = {}, nowMs = Date.now()) {
       const mins = Number(task.plannedStartMinute);
       const startMs = Date.UTC(y, m - 1, d, Math.floor(mins / 60), mins % 60, 0);
       const durationMs = Math.max(15, Number(task.estimatedMinutes) || 30) * 60000;
-      lines.push(`DTSTART:${formatUtcStamp(startMs)}`);
-      lines.push(`DTEND:${formatUtcStamp(startMs + durationMs)}`);
+      lines.push(`DTSTART:${formatStamp(startMs, '')}`);
+      lines.push(`DTEND:${formatStamp(startMs + durationMs, '')}`);
     } else if (task.dueDate != null && !task.isAllDay) {
       const dueMs = Number(task.dueDate);
       const durationMs = Math.max(15, Number(task.estimatedMinutes) || 30) * 60000;
-      lines.push(`DTSTART:${formatUtcStamp(dueMs)}`);
-      lines.push(`DTEND:${formatUtcStamp(dueMs + durationMs)}`);
+      lines.push(`DTSTART:${formatStamp(dueMs)}`);
+      lines.push(`DTEND:${formatStamp(dueMs + durationMs)}`);
     } else {
       const dayYmd = task.plannedDate || new Date(Number(task.dueDate) + 12 * 3600000).toISOString().slice(0, 10);
       lines.push(`DTSTART;VALUE=DATE:${formatYmdCompact(dayYmd)}`);

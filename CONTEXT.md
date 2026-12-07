@@ -3,13 +3,13 @@
 > **给 AI 的强制指令**：
 > 1. **禁止全盘扫描项目**。先阅读本文件，仅根据下方列出的“当前涉及文件”按需读取代码。
 > 2. 忽略 `build/`、`app/build/`、`.gradle/`、`.kotlin/`、`.codex-attachments/` 等构建、缓存与附件目录。
-> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.33.2）。
+> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.33.3）。
 
 ---
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.33.2`（`versionCode = 109`，Room **12**，备份 **v10**）。
+* **当前发布版本**：`v2.33.3`（`versionCode = 110`，Room **12**，备份 **v10**）。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -52,6 +52,7 @@
 * **测试**：`app/src/test/java/com/zero/todo/`（含 `LocalizationCompletenessTest`、`MainViewModelStateTest`、`core/geofence/PlaceGeofenceTest.kt`）
 
 ## 3. 已完成功能（默认不要改动）
+* [x] **v2.33.3 第三批复核修复 #09–#14**。Web 推送按设备确认并展开重复日程，私人 ICS 保留本地计划时间和显式提醒。双端保留无日期项目内子任务的相对日期，兼容旧版已保存筛选，批量操作跳过只读项。Web 循环实例可单独移除附加提醒、文件和评论。
 * [x] **v2.33.2 第二批复核修复 #07–#08**。Android 选取图片时先读取尺寸，再重新打开文件解码。详情、任务复制、备份与同步快照在同一事务内分段读取附件，兼容旧版已保存的大文件。
 * [x] **v2.33.1 第一批复核修复 #01–#06**。Android 按工作区隔离 WebDAV；双端恢复个人备份保留共享分支评论与活动。服务端忽略旧客户端对共享评论的物理删除，重复接受邀请保留当前角色，私人日历订阅支持创建、读取及轮换。Web 推送按账号和浏览器订阅匹配，注册与发送均限制推送服务地址。回归见 `ZeroBackupManagerTest.kt`、`web/tests/workspace-delivery.test.mjs`、`supabase/tests/zero_workspace_backup_and_delivery.sql`。
 * [x] **v2.33.0 全量能力补齐（1–12 全部落地 Android + Web / iOS PWA + Supabase + Vercel API）**：
@@ -171,6 +172,8 @@
 
 ## 4. 当前进度与待解决问题
 
+**2026-12-07 · v2.33.3**。生产推送迁移已核对服务角色、普通客户端权限及夏令时实例。Android 291 项通过，另有 1 项需要本地验证码服务的联测跳过。Web 61 项单测和 9 份隔离 SQL 回归通过。Chromium 桌面与手机、iPhone 尺寸 WebKit 及两种引擎的主题回归通过。通用与 ARM64 安装包已核对签名、架构、16 KB 对齐与 SHA-256。
+
 **2026-12-07 · v2.33.2**。Android 10、14 在 1 MiB CursorWindow 下验证旧附件内容、任务复制、备份还原和同步数据，覆盖 3 MiB 上限。Android 289 项全部通过，包含本地 Supabase 验证码与共享账号联测。Web 57 项通过，Chromium 桌面、手机和 WebKit 手机流程及两种引擎的主题检查通过。通用和 ARM64 APK 已核对版本、签名、ABI、对齐、SHA-256 和附件分段查询。
 
 **2026-12-07 · 实时同步**。线上迁移 `supabase/migrations/20261206223027_realtime_scope_membership.sql` 仅检查调用者本人是否属于信号对应的项目。普通账号无需读取私有成员表。8 份 SQL 在隔离的官方 Supabase PostgreSQL 上全部通过，覆盖个人、共享、无关及已撤销成员。Mac Chromium 与 PLP110 真机 Android WebView 使用独立的本地验证码会话。关闭轮询并等 Realtime 确认订阅后，Mac 到手机及反向的个人任务刷新分别为 2.31 秒、10.14 秒，跨账号共享任务改名分别为 2.49 秒、10.72 秒。两端均记录到 WebSocket 信号、同步响应和任务列表更新。生产已核对迁移与权限，设备联测使用隔离账号。
@@ -235,6 +238,7 @@
 * **五人内测基线（v2.24.0 / code 74）**：设置内的邮箱验证码、个人跨端同步、指定邮箱项目邀请、共享任务编辑和冲突恢复。本地 Supabase Auth、Mailpit 和 PostgreSQL 已验证邮箱验证码登录、同账号个人同步、邀请和成员回写，以及重试和个人计划隔离。Android 204 项及 Web 24 项测试通过，通用 Release APK 构建通过，签名与 v2.23.5 一致；已从同一账号的 iPhone 尺寸 WebKit 读到 Android Room 写入的私人任务和共享修改。Chrome、WebKit 均通过布局及离线回归。Android 切换账号会清空上个工作区的撤销、搜索、任务选择和未确认的恢复预览。内测分支为 `codex/supabase-five-user-pilot`。
 * **托管验证码（2026-11-30）**：东京 `zero` 使用 Resend 通过 TLS SMTP 发信，发件人为 `ZERO <no-reply@foundr1.jp>`。专用密钥仅能从已验证的 `foundr1.jp` 发信。正式环境按仓库模板显示六位验证码，十分钟有效。两个内测地址各请求一次，Auth 均返回 HTTP 200，Resend 均记录为 `delivered`。
 * **当前涉及的核心文件**：
+  * 第三批涉及 `supabase/migrations/20261207002717_push_reminder_delivery.sql`、`api/{push-dispatch,_lib/ics-feed}.mjs`、`web/src/{push,cloud-sync,templates,app,views}.mjs`、`core/common/{TaskTemplateBuilder,SyncedPreferencesCodec}.kt`、`data/repository/{TaskRepositoryImpl,TagRepositoryImpl}.kt`。回归见 `supabase/tests/zero_push_reminder_delivery.sql`、`V233FeaturesTest.kt`、`web/tests/{v233-features.test.mjs,browser-smoke.cjs}`。
   * 日历移动与导出的回归用例见 `app/src/test/java/com/zero/todo/data/calendar/DeviceCalendarMoveTest.kt`（账号间移动、提醒及回滚）、同目录的 `GoogleCalendarSourceTest.kt`（ZERO 日程移到设备日历），以及 `web/tests/event-calendar-flow.cjs`（折叠入口、导出内容和原件保留）。
   * 提醒计算、改期和选项见 `core/common/TaskReminderTiming.kt`、`feature/{taskdetail/TaskDetailPane,main/MainViewModel}.kt`、`data/repository/TaskRepositoryImpl.kt` 和 `web/src/{model,views,app,settings-view}.mjs`。回归见 `TaskReminderTimingTest.kt`、`TaskPlanRowTest.kt` 和 `web/tests/{model.test.mjs,browser-smoke.cjs}`。
   * 分期续号见 `core/common/InstallmentTitle.kt`、`feature/taskdetail/InstallmentDialog.kt`、`data/repository/TaskRepositoryImpl.kt` 及 `web/src/{installments,installment-dialog,app}.mjs`。两端读取同一套四语样例 `app/src/test/resources/installment-titles.tsv`。
@@ -311,6 +315,7 @@
   * `feature/ai/AiAssistantDialogs.kt`（AI 提取/拆解及预编辑）
   * `feature/tasklist/QuickInputCapsule.kt`（快速输入、语音识别回填）
 * **卡点 / 已知问题**：
+  * 推送最多回补 60 分钟。旧模板若已经丢失子任务日期偏移，需要从仍有日期的原项目重新保存。
   * 设备日历间的移动在本机单次事务中完成。带邀请、单独修改的重复实例或服务商专属字段的日程需要原日历应用管理。
   * 网页通过 .ics 导入外部日历，原件由用户确认导入后删除。Android 写入设备日历后的云端同步由目标账户负责。
   * `v2.33.0` 起每任务最多支持 5 条提醒并已接入后台 Web Push（5 分钟定时调度）；Android 实际送达依赖系统通知与精确闹钟权限，iOS 网页推送需先「添加到主屏幕」并授权通知。
@@ -368,7 +373,7 @@
 
 ## 6. 下一步计划（新对话直接从这里开始）
 
-接下来处理第三批 #09–#14（推送调度、ICS 时间、模板、筛选、只读批量操作及循环实例）。复核明细见本地 `outputs/antigravity-review-v2.33.0-reply.txt`。
+Antigravity 三批 #01–#14 均已修复。后续可用 iPhone 主屏 PWA 实机验收锁屏提醒送达。复核明细见本地 `outputs/antigravity-review-v2.33.0-reply.txt`。
 
 * **已备原型 · 新功能介绍浮窗（待用户唤起时再实装）**：已完成基于 ZERO 真实界面（深/浅主题、4 强调色、手机/折叠屏双栏、v2.33.0 虚构示例任务）的 4 套新功能介绍卡片浮窗交互原型（`zero-feature-cards-preview.html`，位于会话 `98b7490e-5503-4e4e-9b9d-0054d40409a2` artifact 目录）：**A 居中精密卡片 / B 底部抽屉+真实界面聚光灯 / C 场景锚点气泡 / D 整理风可滑卡栈**。当前仅做原型验证、未改动生产代码；后续用户提及“新功能介绍浮窗 / 卡片原型”并选定方案后，再按双端同步实装到 Android（Compose）与 Web（PWA）。
 

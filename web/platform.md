@@ -6,6 +6,12 @@ The production project is `zero2do` on Vercel. It builds the root of `shynw1983/
 
 For every Android feature or fix, port the user-visible behavior and add a cross-platform regression where semantics can drift. The web build reads the four Android string catalogs, release version, backup schema and ATLAS mainland boundary. It also generates its palettes, type scale, hairlines, corner radii and task dimensions from ZeroColors.kt, ZeroTypography.kt and ZeroModifiers.kt. Run `node --test web/tests/*.test.mjs` and `python3 web/build.py` from the repository root. For local browser testing, serve `web/dist` over localhost. Update `web/android-baseline` after reviewing the corresponding Android release. Both Vercel’s build and Android release packaging check this version. The current Compose screens define the layout and interaction for each port. Run web/tests/theme-parity.cjs in Chromium and WebKit for all three execution themes, eight palettes, 599/600 and 839/840 breakpoints, and VAULT selection. With --screenshots DIR, the test can assemble a comparison using the local Compose render report. CI checks Android application changes for a matching web implementation, test or documented platform decision. A Git push deploys implemented code. Feature code written in Kotlin still requires a browser implementation.
 
+## Platform behavior at Android v2.33.3
+
+Android and Web preserve dated descendants when saving an undated project as a template. Saved views exchange completed, overdue and assigned-to-me filters in both directions. Batch edits skip read-only tasks. Moving a branch requires permission to move every task in it.
+
+Web and iOS register the browser time zone for repeating event reminders. The private calendar feed exports planned time blocks in local wall time. Later task occurrences support removing individual reminders, files and comments.
+
 ## Platform behavior at Android v2.33.2
 
 Android reads stored attachments in 256 KiB slices within one Room transaction. Existing files up to 3 MiB remain available in task details, copies, backups and cloud sync. Image selection samples and encodes PNG and JPEG inputs. Web and iOS continue using the same 3 MiB attachment limit and schema v10 backup format.

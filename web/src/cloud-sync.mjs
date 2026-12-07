@@ -75,3 +75,33 @@ export function protectSharedRestore(incoming,current,baseline) {
   restored.taskComments=(restored.taskComments??[]).filter(c=>!shared.has(c.taskId) && !protectedIds.has(c.id)).concat(currentComments);
   return restored;
 }
+
+const nativeStatus = {open:'OPEN', done:'COMPLETE'};
+const nativeDate = {today:'TODAY', week:'WEEK', late:'OVERDUE', none:'NO_DATE'};
+
+export function decodeSavedFilter(view, index = 0) {
+  let native = {};
+  try { native = JSON.parse(view.filter || '{}') || {}; } catch {}
+  const web = view.webFilters ?? view.filters ?? {};
+  const filters = {...web};
+  if (web.status != null || native.status) {
+    filters.status = web.status ?? ({OPEN:'open', COMPLETE:'done'}[native.status] || '');
+    if (filters.status === 'complete') filters.status = 'done';
+  }
+  if (web.date != null || native.date) {
+    filters.date = web.date ?? ({TODAY:'today', WEEK:'week', OVERDUE:'late', NO_DATE:'none'}[native.date] || '');
+    if (filters.date === 'overdue') filters.date = 'late';
+  }
+  if (web.assigned != null || native.assignedToMe != null) filters.assigned = Boolean(web.assigned ?? native.assignedToMe);
+  return {id:view.id || 'view_'+index, name:view.name || '', sort:view.sort || 'manual', filters, filter:view.filter};
+}
+
+export function encodeSavedFilter(view) {
+  const {filters, sort} = decodeSavedFilter(view);
+  let native = {};
+  try { native = JSON.parse(view.filter || '{}') || {}; } catch {}
+  const filter = {...native, tags:native.tags ?? [], current:native.current ?? true,
+    status:nativeStatus[filters.status] || 'ALL', date:nativeDate[filters.date] || 'ALL',
+    assignedToMe:Boolean(filters.assigned)};
+  return {id:view.id, name:view.name || '', sort, filter:JSON.stringify(filter), webFilters:filters};
+}

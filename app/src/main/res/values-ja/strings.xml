@@ -1167,4 +1167,5 @@
     <string name="ics_feed_copied">購読 URL をコピーしました</string>
     <string name="ics_feed_rotate">秘密の URL を再発行</string>
     <string name="ics_feed_rotated">購読 URL を再発行しました</string>
+    <string name="vault_batch_read_only_skipped">読み取り専用のタスクと、それを含む階層を除外しました。</string>
 </resources>

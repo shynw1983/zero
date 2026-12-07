@@ -11,7 +11,7 @@ import * as account from './cloud-api.mjs';
 import {cloudConfig} from './cloud-config.mjs';
 import {createRealtimeWatcher} from './cloud-realtime.mjs';
 import {accountView,inboxButton,inboxList,sharingView} from './cloud-account.mjs';
-import {changesSince,materialize,inviteToken,protectSharedRestore} from './cloud-sync.mjs';
+import {changesSince,materialize,inviteToken,protectSharedRestore,decodeSavedFilter,encodeSavedFilter} from './cloud-sync.mjs';
 import {executionView,executionTaskActions,mountExecution,updateExecutionClock} from './execution.mjs';
 import {mountAndroidOverlay,updateOverlayClock} from './overlays.mjs';
 import {atlasView,atlasGroups,atlasRoute} from './atlas-view.mjs';
@@ -30,7 +30,7 @@ let state,modalKey='',modalId='',epoch=0,undo=null,noticeTimeout,triage=[],incom
 const cfg={};
 const connectionKey=()=>account.session()?.id?'zero2do-connections:'+account.session().id:'zero2do-connections';
 const savedFilterViews=prefs=>{
-  if(Array.isArray(prefs?.savedFilters)) return prefs.savedFilters;
+  if(Array.isArray(prefs?.savedFilters)) return prefs.savedFilters.map(decodeSavedFilter);
   return prefs?.filter ? [{id:'legacy',name:'',sort:prefs.filter.sort??'manual',filters:prefs.filter.filters??{}}] : [];
 };
 async function compressImageToBase64(file) {
@@ -92,18 +92,7 @@ function mirrorSyncedPreferences(s,kinds=['prefs']) {
     upsertSyncedPrefRow(db,'prefs',JSON.stringify(payload),now);
   }
   if(kinds.includes('filters')) {
-    const views=savedFilterViews(p).map(v=>({
-      id:v.id,
-      name:v.name??'',
-      filter:v.filter ?? JSON.stringify({
-        status:v.filters?.status==='open'?'OPEN':v.filters?.status==='complete'?'COMPLETE':'ALL',
-        date:v.filters?.date==='today'?'TODAY':v.filters?.date==='week'?'WEEK':v.filters?.date==='overdue'?'OVERDUE':v.filters?.date==='none'?'NO_DATE':'ALL',
-        tags:[],
-        current:true
-      }),
-      sort:v.sort??'manual',
-      webFilters:v.filters??{}
-    }));
+    const views=savedFilterViews(p).map(encodeSavedFilter);
     upsertSyncedPrefRow(db,'filters',JSON.stringify(views),now);
   }
   if(kinds.includes('installments')) {
@@ -129,13 +118,7 @@ function applySyncedPreferencesFromBackup(s) {
         }
         if(typeof parsed.hideCompletedTasks==='boolean') s.prefs.hideCompletedTasks=parsed.hideCompletedTasks;
       } else if(row.id==='filters' && Array.isArray(parsed)) {
-        s.prefs.savedFilters=parsed.slice(0,12).map((v,idx)=>{
-          const wf=v.webFilters ?? v.filters ?? (()=>{try{const af=JSON.parse(v.filter||'{}');return {
-            status:af.status==='OPEN'?'open':af.status==='COMPLETE'?'complete':'',
-            date:af.date==='TODAY'?'today':af.date==='WEEK'?'week':af.date==='OVERDUE'?'overdue':af.date==='NO_DATE'?'none':''
-          };}catch{return {};}})();
-          return {id:v.id||('view_'+idx), name:v.name||'', sort:v.sort||'manual', filters:wf, filter:v.filter};
-        });
+        s.prefs.savedFilters=parsed.slice(0,12).map(decodeSavedFilter);
       } else if(row.id==='installments' && parsed && typeof parsed==='object' && !Array.isArray(parsed)) {
         s.prefs.installmentRules={...(s.prefs.installmentRules??{}), ...parsed};
       }
@@ -178,7 +161,7 @@ function render() {
   u.continuous=Boolean(state.prefs.continuous);
   if(u.batch && u.chosen.size){
     const visible=listTasks(state.backup,u,state.prefs.hideCompletedTasks);
-    u.chosen=new Set(visible.filter(task=>u.chosen.has(task.id)).map(task=>task.id));
+    u.chosen=new Set(visible.filter(task=>u.chosen.has(task.id) && !isReadOnlyTask(task.id)).map(task=>task.id));
   }
   const db=state.backup,isNow=u.page==='now',selected=db.tasks.find(t=>t.id===u.selected);
   const theme=state.prefs.execution, globalPalette=document.documentElement.dataset.theme;
@@ -918,10 +901,10 @@ async function action(key,id,el) {
       break;
     }
     case 'delcomment': {
-      const [tid,cid]=id.split(':');
+      const tid=id, cid=el.dataset.commentId;
       const scroll=(modal.open?modal:root).querySelector('.detailbody')?.scrollTop??0;
       await change(s=>{
-        const row=(s.backup.taskComments??[]).find(c=>c.id===cid);
+        const row=(s.backup.taskComments??[]).find(c=>c.taskId===tid && c.id===cid);
         if(row){row.isDeleted=true;row.updatedAt=Date.now();}
       },{paint:false});
       openTask(tid);
@@ -1087,8 +1070,7 @@ async function action(key,id,el) {
       if(modal.open && modalKey==='task') openTask(id);
       break;}
     case 'removeextrareminder': {
-      const [tid, tsRaw]=id.split(':');
-      const targetTs=Number(tsRaw);
+      const tid=id, targetTs=Number(el.dataset.reminder);
       await updateTask(tid,t=>{
         t.extraReminders=(t.extraReminders??[]).filter(ts=>ts!==targetTs);
       });
@@ -1175,8 +1157,8 @@ async function action(key,id,el) {
       el.closest('.detailform')?.querySelector(`[data-files-input="${CSS.escape(id)}"]`)?.click();
       break;}
     case 'removefile': {
-      const [tid,fid]=id.split(':');
-      await change(s=>{s.backup.taskFiles=(s.backup.taskFiles??[]).filter(f=>f.id!==fid);});
+      const tid=id, fid=el.dataset.fileId;
+      await change(s=>{s.backup.taskFiles=(s.backup.taskFiles??[]).filter(f=>f.taskId!==tid || f.id!==fid);});
       if(modal.open && modalKey==='task')openTask(tid);
       break;}
     case 'orderrow':{const cut=id.lastIndexOf(':'),tid=id.slice(0,cut),step=Number(id.slice(cut+1));
@@ -1336,8 +1318,12 @@ async function action(key,id,el) {
       renderPlaceSuggestions(f.querySelector('[data-place-suggest]'), [], false);
       break;}
     case 'batch':closeModal();u.batch=!u.batch;u.chosen.clear();render();break;
-    case 'choose':if(u.chosen.has(id))u.chosen.delete(id);else u.chosen.add(id);render();break;
-    case 'chooseall':u.chosen=new Set(listTasks(db,u,state.prefs.hideCompletedTasks).map(t=>t.id));render();break;
+    case 'choose':if(u.chosen.has(id))u.chosen.delete(id);else if(!isReadOnlyTask(id))u.chosen.add(id);render();break;
+    case 'chooseall':{
+      const visible=listTasks(db,u,state.prefs.hideCompletedTasks);
+      u.chosen=new Set(visible.filter(t=>!isReadOnlyTask(t.id)).map(t=>t.id));
+      render();if(u.chosen.size<visible.length)message(tr('vault_batch_read_only_skipped'));break;
+    }
     case 'batchactions':dialog('batch',tr('vault_batch_actions'),batchDialog(db));break;
     case 'skip':closeModal();u.executionFocus=null;u.temporary=null;u.skipped=u.skipped.filter(v=>v!==id).concat(id);render();break;
     case 'plantoday':await updateTask(id,t=>{t.plannedDate=dateKey();t.plannedStartMinute=null;});if(modal.open)openTask(id);break;
@@ -1587,13 +1573,13 @@ async function submitForm(f,op) {
       if(!old)rows.push(p);
       const tag=s.backup.tags.find(t=>t.id===data.tag);tag.isPlaceTag=true;tag.updatedAt=Date.now();
     });group('tag',data.tag);break;
-    case 'filters':u.sort=data.sort;u.filters={priority:data.priority,status:data.status,date:data.date,...(data.assigned==='on'?{assigned:true}:{})};
+    case 'filters':u.sort=data.sort;u.filters={priority:data.priority,status:data.status,date:data.date,assigned:data.assigned==='on'};
       if(op==='save'){
         const cleanName=(data.viewName??'').trim().slice(0,48);
         await change(s=>{
           const existing=savedFilterViews(s.prefs);
           const id=cleanName?(existing.find(v=>v.name.toLowerCase()===cleanName.toLowerCase())?.id??crypto.randomUUID()):'legacy';
-          const entry={id,name:cleanName,sort:u.sort,filters:structuredClone(u.filters)};
+          const entry={filter:existing.find(v=>v.id===id)?.filter,id,name:cleanName,sort:u.sort,filters:structuredClone(u.filters)};
           s.prefs.savedFilters=[entry,...existing.filter(v=>v.id!==id && (!cleanName || v.name.toLowerCase()!==cleanName.toLowerCase()))].slice(0,12);
           s.prefs.filter={sort:u.sort,filters:u.filters};
           mirrorSyncedPreferences(s,['filters']);
@@ -1647,16 +1633,38 @@ async function submitForm(f,op) {
         if(data.folder)s.prefs.triageFolders=[...new Set([data.folder,...(s.prefs.triageFolders??[])])].slice(0,3);
       });triage.shift();refreshTriage();break;}
     case 'startfocus':await change(s=>{startFocus(s,id,data.mode);});focus(id);break;
-    case 'batchmove':case 'batchtag':case 'batchdate':await change(s=>{
-      for(const tid of u.chosen) {
-        const t=s.backup.tasks.find(r=>r.id===tid);if(!t||t.isDeleted)continue;
-        if(key==='batchmove') {if(t.parentTaskId&&!u.chosen.has(t.parentTaskId))t.parentTaskId=null;
-          for(const child of treeRows(s.backup.tasks,t.id)) {child.folderId=data.folder||null;child.updatedAt=Date.now();}}
-        if(key==='batchtag' && !s.backup.taskTagCrossRefs.some(r=>r.taskId===tid&&r.tagId===data.tag))s.backup.taskTagCrossRefs.push({taskId:tid,tagId:data.tag});
-        if(key==='batchdate'){const old=new Date(t.dueDate??0),time=t.dueDate!=null&&!t.isAllDay?String(old.getHours()).padStart(2,'0')+':'+String(old.getMinutes()).padStart(2,'0'):'';setDue(t,data.due,time);}
-        t.updatedAt=Date.now();
-      }
-    });u.chosen=new Set(listTasks(state.backup,u,state.prefs.hideCompletedTasks).map(t=>t.id).filter(id=>u.chosen.has(id)));closeModal();render();break;
+    case 'batchmove':case 'batchtag':case 'batchdate':{
+      let skipped=false;
+      await change(s=>{
+        const readOnly=new Set(s.cloud?.readOnlyTaskIds??[]);
+        const tasks=s.backup.tasks.filter(t=>!t.isDeleted);
+        const selected=tasks.filter(t=>u.chosen.has(t.id));
+        const editable=selected.filter(t=>!readOnly.has(t.id) &&
+          (key!=='batchmove' || !treeRows(tasks,t.id).some(child=>readOnly.has(child.id))));
+        skipped=editable.length<selected.length;
+        if(key==='batchmove'){
+          const branches=editable.map(task=>treeRows(tasks,task.id));
+          const covered=new Set(branches.flatMap(branch=>branch.slice(1).map(task=>task.id)));
+          for(const branch of branches){
+            const root=branch[0];
+            if(covered.has(root.id) || root.folderId===(data.folder||null))continue;
+            root.parentTaskId=null;
+            for(const child of branch){child.folderId=data.folder||null;child.updatedAt=Date.now();}
+          }
+          return;
+        }
+        for(const t of editable) {
+          if(key==='batchtag' && !s.backup.taskTagCrossRefs.some(r=>r.taskId===t.id&&r.tagId===data.tag))
+            s.backup.taskTagCrossRefs.push({taskId:t.id,tagId:data.tag});
+          if(key==='batchdate'){
+            const old=new Date(t.dueDate??0),time=t.dueDate!=null&&!t.isAllDay?String(old.getHours()).padStart(2,'0')+':'+String(old.getMinutes()).padStart(2,'0'):'';
+            setDue(t,data.due,time);
+          }
+          t.updatedAt=Date.now();
+        }
+      });
+      closeModal();render();if(skipped)message(tr('vault_batch_read_only_skipped'));break;
+    }
     case 'aiconfig':{if(op==='test'){const res=await useService(opts=>aiTest(data,opts));if(res.current)message(tr('settings_ai_test_ok',data.model));}
       else {cfg.ai=data;sessionStorage.setItem(connectionKey(),JSON.stringify(cfg));message(tr('web_saved'));}break;}
     case 'dav':{
@@ -2039,7 +2047,7 @@ try {
   if(account.session()){
     realtimeWatcher.start();
     if(cloudConfig.vapidPublicKey){
-      restoreWebPush(account.session().id).then(enabled=>{pushEnabled=enabled;if(modalKey==='settings' && modalId==='account')showSettings('account');}).catch(()=>{});
+      restoreWebPush(account.session().id,account.rpc,()=>account.session()?.id).then(enabled=>{pushEnabled=enabled;if(modalKey==='settings' && modalId==='account')showSettings('account');}).catch(()=>{});
     }
   }
   autoSync();

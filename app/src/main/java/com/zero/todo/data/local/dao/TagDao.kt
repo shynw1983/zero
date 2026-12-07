@@ -1,5 +1,6 @@
 package com.zero.todo.data.local.dao
 
+import com.zero.todo.data.cloud.batchReadOnlyIds
 import androidx.room.Dao
 import androidx.room.Embedded
 import androidx.room.Insert
@@ -21,7 +22,7 @@ data class TagWithTaskCountRow(
 )
 
 @Dao
-interface TagDao {
+interface TagDao : com.zero.todo.data.cloud.WorkspaceBatchAccess {
 
     @Query("SELECT * FROM tags WHERE isDeleted = 0 ORDER BY name COLLATE NOCASE ASC")
     fun observeActiveTags(): Flow<List<TagEntity>>
@@ -206,6 +207,12 @@ interface TagDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertCrossRefs(crossRefs: List<TaskTagCrossRef>)
+
+    @Transaction
+    suspend fun tagEditableTasks(taskIds: List<String>, tagId: String) {
+        val readOnly = batchReadOnlyIds()
+        insertCrossRefs(taskIds.distinct().filterNot(readOnly::contains).map { TaskTagCrossRef(it, tagId) })
+    }
 
     @Query("DELETE FROM task_tag_cross_ref")
     suspend fun clearAllCrossRefs()

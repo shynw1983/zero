@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import { sendWebPush } from './_lib/web-push.mjs';
 
 export default async function handler(req, res) {
@@ -30,79 +31,44 @@ export default async function handler(req, res) {
     Authorization: `Bearer ${serviceKey}`
   };
 
+  async function rpc(name, args) {
+    const response = await fetch(base + '/rest/v1/rpc/zero_internal_' + name, {
+      method: 'POST', headers: rpcHeaders, body: JSON.stringify(args), signal: AbortSignal.timeout(8000)
+    });
+    if (!response.ok) throw Error(name);
+    return response;
+  }
+
   try {
-    const dueRes = await fetch(`${base}/rest/v1/rpc/zero_internal_due_pushes`, {
-      method: 'POST',
-      headers: rpcHeaders,
-      body: JSON.stringify({ window_minutes: 5 })
-    });
-    if (!dueRes.ok) {
-      res.status(502).json({ error: 'due_query_failed' });
-      return;
-    }
-
-    const items = await dueRes.json();
-    const deliveredKeys = [];
-    const expiredEndpoints = new Set();
-    let sentCount = 0;
-
-    for (const item of Array.isArray(items) ? items : []) {
-      const subs = Array.isArray(item.subscriptions) ? item.subscriptions : [];
-      if (!subs.length) continue;
-
-      const notificationPayload = JSON.stringify({
-        title: item.title || 'ZERO',
-        body: item.kind === 'event' ? 'Calendar event reminder' : 'Task reminder',
-        url: item.itemId ? `/?task=${encodeURIComponent(item.itemId)}` : '/',
-        tag: item.dedupeKey
-      });
-
-      let anyDelivered = false;
-      for (const subscription of subs) {
+    const deadline = Date.now() + 35_000;
+    let processed = 0, sent = 0, pruned = 0;
+    do {
+      const receipt = randomUUID();
+      const items = await (await rpc('claim_pushes', {delivery_receipt:receipt, window_minutes:60})).json();
+      if (!items.length) break;
+      const delivered = [], gone = [];
+      await Promise.all(items.map(async item => {
+        const [subscription] = item.subscriptions;
+        const payload = {
+          title: item.title || 'ZERO', body: item.kind === 'event' ? 'Calendar event reminder' : 'Task reminder',
+          url: item.itemId ? '/?task=' + encodeURIComponent(item.itemId) : '/', tag:item.dedupeKey
+        };
         try {
-          const outcome = await sendWebPush({
-            subscription,
-            payload: notificationPayload,
-            vapid: { publicKey, privateKey, subject }
-          });
-          if (outcome.ok) {
-            anyDelivered = true;
-            sentCount += 1;
-          } else if (outcome.gone) {
-            expiredEndpoints.add(subscription.endpoint);
-          }
+          const result = await sendWebPush({subscription, payload, vapid:{publicKey, privateKey, subject}});
+          if (result.ok) delivered.push(item.dedupeKey);
+          else if (result.gone) gone.push(item.dedupeKey);
         } catch {
-          // Leave transient endpoint failures unmarked for next retry window.
+          // The lease expires so that a later dispatch can retry this device.
         }
-      }
-      if (anyDelivered && item.dedupeKey) {
-        deliveredKeys.push(item.dedupeKey);
-      }
-    }
-
-    if (deliveredKeys.length) {
-      await fetch(`${base}/rest/v1/rpc/zero_internal_mark_pushes`, {
-        method: 'POST',
-        headers: rpcHeaders,
-        body: JSON.stringify({ keys: deliveredKeys })
-      });
-    }
-
-    if (expiredEndpoints.size) {
-      await fetch(`${base}/rest/v1/rpc/zero_internal_prune_pushes`, {
-        method: 'POST',
-        headers: rpcHeaders,
-        body: JSON.stringify({ endpoints: Array.from(expiredEndpoints) })
-      });
-    }
-
-    res.status(200).json({
-      processed: Array.isArray(items) ? items.length : 0,
-      sent: sentCount,
-      marked: deliveredKeys.length,
-      pruned: expiredEndpoints.size
-    });
+      }));
+      await rpc('finish_pushes', {delivery_receipt:receipt, delivered, gone});
+      sent += delivered.length;
+      pruned += gone.length;
+      processed += items.length;
+      if (items.length < 16) break;
+    } while (Date.now() < deadline);
+    res.status(200).json({processed, sent, marked:sent, pruned});
   } catch {
-    res.status(500).json({ error: 'dispatch_failed' });
+    res.status(502).json({error:'dispatch_failed'});
   }
 }

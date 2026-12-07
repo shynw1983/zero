@@ -12,6 +12,6 @@ jobs:
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          curl -fsS --max-time 30 \
+          curl -fsS --max-time 65 \
             -H "Authorization: Bearer ${CRON_SECRET}" \
             https://zero2do.vercel.app/api/push-dispatch

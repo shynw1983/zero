@@ -930,6 +930,74 @@ async function checkV229Features(browser, mobile) {
   } finally { await context.close(); }
 }
 
+async function checkBulkAndRecurringDetail(browser, mobile) {
+  const context = await browser.newContext({
+    ...(mobile ? devices['iPhone 13'] : {viewport:{width:1280,height:900}}), serviceWorkers:'block'
+  });
+  try {
+    await signedInFixture(context);
+    const page = await context.newPage();
+    await page.goto(origin);
+    await page.locator('.shell').waitFor();
+    const occurrence = 'zr1:1796500000000:base';
+    await page.evaluate(async id => {
+      const asset = document.querySelector('script[type=module][src]').src;
+      const {read,save} = await import(new URL('./store.mjs',asset));
+      const {newTask} = await import(new URL('./model.mjs',asset));
+      await save((await read()).revision,s=>{
+        const stamp = Date.now();
+        s.backup.tasks.push(newTask('Series',{id,dueDate:stamp+7200000,reminderAt:stamp+3600000,isAllDay:true,extraReminders:[stamp+5400000]}),
+          newTask('Mixed',{id:'mixed'}),newTask('Read only',{id:'locked',parentTaskId:'mixed',updatedAt:1000}));
+        s.backup.folders.push({id:'target',name:'Target'});
+        s.backup.tags.push({id:'tag',name:'Tag'});
+        s.backup.taskFiles.push({id:'file:1',taskId:id,fileName:'Note.txt',mimeType:'text/plain',data:'YQ==',sizeBytes:1});
+        s.backup.taskComments.push({id:'comment:1',taskId:id,authorName:'Robin',body:'Note',kind:'COMMENT',createdAt:stamp});
+        s.cloud = {...s.cloud,readOnlyTaskIds:['locked']};
+      });
+    }, occurrence);
+    await page.reload();
+    await control(page,'nav','all').click();
+    await control(page,'task',occurrence).click();
+    for(const action of ['removeextrareminder','removefile','delcomment']){
+      const button=control(page,action,occurrence);
+      await button.click();
+      await button.waitFor({state:'hidden'});
+      assert.ok(await page.locator('form[data-form=detail][data-id="'+occurrence+'"]:visible').count());
+    }
+    if(mobile)await control(page,'closeDetail').click();
+    await control(page,'listmenu').click();
+    await control(page,'batch').click();
+    await control(page,'chooseall').click();
+    assert.ok(await control(page,'choose','locked').isDisabled());
+    for(const [key,field,value] of [['batchmove','folder','target'],['batchtag','tag','tag'],['batchdate','due','2027-01-12']]){
+      await control(page,'batchactions').click();
+      const form=page.locator('form[data-form="'+key+'"]');
+      if(key==='batchdate')await form.locator('[name="'+field+'"]').fill(value);
+      else await form.locator('select').selectOption(value);
+      await submit(form);
+      await form.waitFor({state:'hidden'});
+    }
+    const results = await page.evaluate(async id=>{
+      const asset=document.querySelector('script[type=module][src]').src;
+      const {read}=await import(new URL('./store.mjs',asset));
+      const {backup}=await read();
+      const task=key=>backup.tasks.find(t=>t.id===key);
+      return {expectedDue:new Date(2027,0,12).getTime(),locked:task('locked'),mixed:task('mixed'),edited:task(id),tags:backup.taskTagCrossRefs,
+        files:backup.taskFiles,comment:backup.taskComments.find(c=>c.id==='comment:1')};
+    },occurrence);
+    assert.equal(results.locked.updatedAt,1000);
+    assert.equal(results.locked.dueDate,null);
+    assert.equal(results.mixed.folderId,null);
+    assert.equal(results.edited.folderId,'target');
+    assert.deepEqual(results.tags.map(r=>r.taskId).sort(),['mixed',occurrence].sort());
+    assert.deepEqual(results.edited.extraReminders,[]);
+    assert.equal(results.files.length,0);
+    assert.equal(results.comment.isDeleted,true);
+    assert.equal(results.edited.dueDate,results.expectedDue, 'bulk change uses local midnight for an all-day task');
+    console.log('Verified mixed batch edits and recurring detail actions on '+(mobile?'phone':'desktop'));
+  } finally { await context.close(); }
+}
+
 async function main() {
   assert.ok(['auto', 'chromium', 'webkit', 'all'].includes(target), 'Unknown BROWSER target');
   if (target !== 'webkit') {
@@ -943,6 +1011,7 @@ async function main() {
       await checkP1Features(browser, false);
       await checkP2Features(browser, false);
       await checkV229Features(browser, false);
+      await checkBulkAndRecurringDetail(browser, false);
       await scenario(browser, 'chromium', false);
       await scenario(browser, 'chromium', true);
     } finally { await browser.close(); }
@@ -958,6 +1027,7 @@ async function main() {
       await checkP1Features(browser, true);
       await checkP2Features(browser, true);
       await checkV229Features(browser, true);
+      await checkBulkAndRecurringDetail(browser, true);
       await scenario(browser, 'webkit', true);
     } finally { await browser.close(); }
   }

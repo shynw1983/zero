@@ -26,6 +26,10 @@ Open **⋯ → Manage sharing** to see the owner, members, pending invitations a
 3. Point a 1–5 minute external cron ping (e.g., cron-job.org or GitHub Actions schedule) to `GET https://zero2do.vercel.app/api/push-dispatch` with header `Authorization: Bearer <CRON_SECRET>` to deliver background Web Push notifications to Chrome/Safari/iOS Home Screen PWAs.
 4. Users can copy or rotate their private `.ics` subscription URL (`https://zero2do.vercel.app/api/calendar-feed?token=<64-hex>`) in **Settings → Account & sync** on both Android and Web/iOS.
 
+Migration `20261207002717_push_reminder_delivery.sql` adds device time zones and per-device delivery state. Each dispatch catches up the previous 60 minutes. Daily, weekly, monthly and yearly events follow the subscribing device’s local calendar. An existing bound subscription starts with UTC and refreshes its zone when the updated app next opens online.
+
+The service role calls `zero_internal_claim_pushes` for up to 16 reminders at a time. `zero_internal_finish_pushes` records successes and removes expired subscriptions. A transient failure becomes eligible again after a two-minute lease while the reminder is inside the catch-up window. If sending succeeds but the acknowledgement is lost, a retry can reach the push provider again with the same notification tag.
+
 ## Verification
 
 The v2.33.1 browser calls `zero_register_bound_push` when the user enables push. The dispatcher selects only those account-bound subscriptions. Older registrations must be renewed in the upgraded app.

@@ -8,6 +8,7 @@ import com.zero.todo.core.common.TaskTemplateBuilder
 import com.zero.todo.core.designsystem.ZeroAccent
 import com.zero.todo.core.nlp.QuickInputParser
 import com.zero.todo.data.backup.ZeroBackupManager
+import com.zero.todo.data.cloud.CloudState
 import com.zero.todo.data.local.ZeroDatabase
 import com.zero.todo.data.preferences.NotificationPreferences
 import com.zero.todo.data.preferences.SavedVaultFilterView
@@ -164,6 +165,68 @@ class V233FeaturesTest {
         val filters = listOf(SavedVaultFilterView(id = "v1", name = "Overdue", filterJson = """{"status":"OPEN","date":"OVERDUE","tags":[]}"""))
         val decodedFilters = SyncedPreferencesCodec.decodeFilters(SyncedPreferencesCodec.encodeFilters(filters))
         assertEquals(filters, decodedFilters)
+    }
+
+    @Test
+    fun `undated template roots keep reachable descendant day offsets`() {
+        val zone = ZoneId.of("Asia/Tokyo")
+        val root = TaskItem(id = "root", title = "Root")
+        val child = TaskItem(id = "child", title = "Plan", parentTaskId = root.id, plannedDate = "2026-12-04")
+        val deadline = LocalDate.of(2026, 12, 2).atStartOfDay(zone).toInstant().toEpochMilli()
+        val leaf = TaskItem(id = "leaf", title = "Due", parentTaskId = child.id, dueDate = deadline)
+        val outside = child.copy(id = "outside", parentTaskId = null, plannedDate = "2025-12-01")
+        val template = TaskTemplateBuilder.fromSubtree(root, listOf(outside, child, leaf), "Tree", zone)
+        val start = LocalDate.of(2027, 1, 1)
+        val nodes = TaskTemplateBuilder.instantiate(template, start, null, zone)
+        assertEquals(3, nodes.size)
+        assertEquals(null, nodes[0].plannedDate)
+        assertEquals(null, nodes[0].dueDateMillis)
+        assertEquals(start.plusDays(2), nodes[1].plannedDate)
+        assertEquals(start.atStartOfDay(zone).toInstant().toEpochMilli(), nodes[2].dueDateMillis)
+    }
+
+    @Test
+    fun `web saved views override obsolete native aliases without losing native settings`() {
+        val native = """{"status":"ALL","date":"ALL","tags":["work"],"current":false}"""
+        val web = JSONObject("""{"status":"done","date":"late","assigned":true,"priority":"2"}""")
+        val entry = JSONObject().put("id", "v").put("filter", native).put("webFilters", web).put("sort", "due")
+        val decoded = SyncedPreferencesCodec.decodeFilters(org.json.JSONArray().put(entry).toString())!!
+        val filter = JSONObject(decoded.single().filterJson)
+        assertEquals("COMPLETE", filter.getString("status"))
+        assertEquals("OVERDUE", filter.getString("date"))
+        assertTrue(filter.getBoolean("assignedToMe"))
+        assertEquals("work", filter.getJSONArray("tags").getString(0))
+        assertFalse(filter.getBoolean("current"))
+        val row = org.json.JSONArray(SyncedPreferencesCodec.encodeFilters(decoded)).getJSONObject(0)
+        assertEquals("due", row.getString("sort"))
+        assertEquals(web.toString(), row.getJSONObject("webFilters").toString())
+    }
+
+    @Test
+    fun `mixed bulk operations preserve read-only tasks and move eligible branches once`() = runBlocking(Dispatchers.Default) {
+        val parent = taskRepository.createTask(title = "Mixed")
+        val locked = taskRepository.createTask(title = "Read only", parentTaskId = parent.id)
+        val branch = taskRepository.createTask(title = "Editable")
+        val middle = taskRepository.createTask(title = "Middle", parentTaskId = branch.id)
+        val leaf = taskRepository.createTask(title = "Leaf", parentTaskId = middle.id)
+        val state = database.cloudState()
+        state.put(CloudState("account", "qa"))
+        state.put(CloudState("session", "signed in"))
+        state.put(CloudState("sharing-qa", """{"readOnlyIds":["${locked.id}"]}"""))
+        val before = database.taskDao().getTaskById(locked.id)
+        val selected = listOf(parent.id, locked.id, branch.id, leaf.id)
+        val folder = folderRepository.createFolder("Target")
+        val tag = tagRepository.createTag("Review")
+        taskRepository.moveTasksToFolder(selected, folder.id)
+        tagRepository.attachTagToTasks(selected, tag.id)
+        taskRepository.rescheduleTasksToDate(selected, LocalDate.of(2027, 1, 12))
+        assertEquals(before, database.taskDao().getTaskById(locked.id))
+        assertTrue(tagRepository.observeTagsForTask(locked.id).first().isEmpty())
+        assertEquals(null, taskRepository.getTaskById(parent.id)!!.folderId)
+        assertEquals(folder.id, taskRepository.getTaskById(leaf.id)!!.folderId)
+        assertEquals(middle.id, taskRepository.getTaskById(leaf.id)!!.parentTaskId)
+        assertNotNull(taskRepository.getTaskById(branch.id)!!.dueDate)
+        assertEquals(tag.id, tagRepository.observeTagsForTask(branch.id).first().single().id)
     }
 
     @Test

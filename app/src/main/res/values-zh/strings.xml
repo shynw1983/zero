@@ -1167,4 +1167,5 @@
     <string name="ics_feed_copied">订阅链接已复制</string>
     <string name="ics_feed_rotate">重置私人链接</string>
     <string name="ics_feed_rotated">订阅链接已重置，旧链接已失效</string>
+    <string name="vault_batch_read_only_skipped">已跳过只读任务和包含只读任务的分支。</string>
 </resources>

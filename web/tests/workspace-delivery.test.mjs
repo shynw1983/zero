@@ -71,9 +71,21 @@ test('device subscription belongs to one account, including offline logout and q
   vm.runInNewContext(sw,{caches,self:{registration:reg,navigator,addEventListener:(k,v)=>events[k]=v}});
   const push=person=>new Promise((resolve,reject)=>events.push({data:{json:()=>({tag:'task:'+person+':task:time',title:person})},
     waitUntil:p=>p.then(resolve,reject)}));
-  const enable=()=>subscribeWebPush('QQ',async(name)=>assert.equal(name,'register_bound_push'),owner,()=>owner);
+  const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const enable=()=>subscribeWebPush('QQ',async(name,args)=>{
+    assert.equal(name,'register_bound_push');
+    assert.equal(args.sub_time_zone,zone);
+  },owner,()=>owner);
   await enable();
-  assert.equal(await restoreWebPush(owner),true);
+  const oldBinding={owner,endpoint:sub.endpoint};
+  await cache.put('/_push-owner',Response.json(oldBinding));
+  assert.equal(await restoreWebPush(owner,async()=>{throw Error('offline')},()=>owner),true);
+  assert.deepEqual(await (await cache.match('/_push-owner')).json(),oldBinding);
+  let renewals=0;
+  const renew=async(name,args)=>{assert.equal(name,'register_bound_push');assert.equal(args.sub_time_zone,zone);renewals++;};
+  assert.equal(await restoreWebPush(owner,renew,()=>owner),true);
+  assert.equal(await restoreWebPush(owner,renew,()=>owner),true);
+  assert.equal(renewals,1);
   await push(owner);
   await unsubscribeWebPush(async()=>{throw Error('offline')});
   await push('alice');

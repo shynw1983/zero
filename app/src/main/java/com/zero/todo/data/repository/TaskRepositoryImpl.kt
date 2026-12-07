@@ -1,5 +1,6 @@
 package com.zero.todo.data.repository
 
+import com.zero.todo.data.cloud.batchReadOnlyIds
 import androidx.room.withTransaction
 import com.zero.todo.core.common.TaskReminderTiming
 import com.zero.todo.core.common.InstallmentReminder
@@ -608,14 +609,18 @@ class TaskRepositoryImpl @Inject constructor(
 
     override suspend fun moveTasksToFolder(taskIds: List<String>, targetFolderId: String?) {
         database.withTransaction {
-            val moving = taskIds.distinct().mapNotNull { taskDao.getTaskById(it) }
+            val readOnly = taskDao.batchReadOnlyIds()
+            val moving = taskIds.distinct().filterNot(readOnly::contains).mapNotNull { taskDao.getTaskById(it) }
                 .filterNot { it.isDeleted }
-            val selectedIds = moving.mapTo(HashSet()) { it.id }
             val covered = HashSet<String>()
-            for (task in moving) {
-                taskDao.getDescendantTaskIds(task.id).filterTo(covered) { it in selectedIds }
+            val eligible = moving.filter { task ->
+                val branch = taskDao.getDescendantTaskIds(task.id)
+                if (branch.any(readOnly::contains)) false else {
+                    covered.addAll(branch.filterNot { it == task.id })
+                    true
+                }
             }
-            moving.filter { it.id !in covered && it.folderId != targetFolderId }.forEach { task ->
+            eligible.filter { it.id !in covered && it.folderId != targetFolderId }.forEach { task ->
                 if (task.parentTaskId != null) promoteSubtaskToTopLevel(task.id)
                 moveTaskToFolder(task.id, targetFolderId)
             }
@@ -634,7 +639,9 @@ class TaskRepositoryImpl @Inject constructor(
         val zoneId = ZoneId.systemDefault()
         val now = System.currentTimeMillis()
         database.withTransaction {
+            val readOnly = taskDao.batchReadOnlyIds()
             for (taskId in taskIds) {
+                if (taskId in readOnly) continue
                 val entity = taskDao.getTaskById(taskId) ?: continue
                 val newDueMillis = if (entity.isAllDay || entity.dueDate == null) {
                     ZeroDateFormatter.startOfDayMillis(targetDate, zoneId)

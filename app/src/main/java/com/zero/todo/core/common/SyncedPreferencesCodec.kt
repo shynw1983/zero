@@ -77,17 +77,21 @@ internal object SyncedPreferencesCodec {
                 val f = JSONObject(view.filterJson)
                 val status = when (f.optString("status")) {
                     "OPEN" -> "open"
-                    "COMPLETE" -> "complete"
+                    "COMPLETE" -> "done"
                     else -> ""
                 }
                 val date = when (f.optString("date")) {
                     "TODAY" -> "today"
                     "WEEK" -> "week"
-                    "OVERDUE" -> "overdue"
+                    "OVERDUE" -> "late"
                     "NO_DATE" -> "none"
                     else -> ""
                 }
-                obj.put("webFilters", JSONObject().put("status", status).put("date", date))
+                val web = JSONObject().put("status", status).put("date", date)
+                    .put("assigned", f.optBoolean("assignedToMe"))
+                if (f.has("webPriority")) web.put("priority", f.get("webPriority"))
+                if (f.has("webSort")) obj.put("sort", f.get("webSort"))
+                obj.put("webFilters", web)
             }
             array.put(obj)
         }
@@ -100,28 +104,31 @@ internal object SyncedPreferencesCodec {
             val obj = array.optJSONObject(idx) ?: return@mapNotNull null
             val id = obj.optString("id").ifBlank { "view_$idx" }
             val name = obj.optString("name")
-            val nativeFilter = obj.optString("filter").takeIf { it.isNotBlank() } ?: run {
-                val wf = obj.optJSONObject("filters") ?: obj.optJSONObject("webFilters") ?: return@mapNotNull null
-                val status = when (wf.optString("status")) {
+            val native = obj.optString("filter").takeIf { it.isNotBlank() && it != "null" }
+                ?.let { runCatching { JSONObject(it) }.getOrNull() }
+            val web = obj.optJSONObject("webFilters") ?: obj.optJSONObject("filters")
+            if (native == null && web == null) return@mapNotNull null
+            val filter = native ?: JSONObject().put("status", "ALL").put("date", "ALL")
+                .put("tags", JSONArray()).put("current", true)
+            if (web != null) {
+                if (web.has("status")) filter.put("status", when (web.optString("status")) {
                     "open" -> "OPEN"
-                    "complete" -> "COMPLETE"
+                    "done", "complete" -> "COMPLETE"
                     else -> "ALL"
-                }
-                val date = when (wf.optString("date")) {
+                })
+                if (web.has("date")) filter.put("date", when (web.optString("date")) {
                     "today" -> "TODAY"
                     "week" -> "WEEK"
-                    "overdue" -> "OVERDUE"
+                    "late", "overdue" -> "OVERDUE"
                     "none" -> "NO_DATE"
                     else -> "ALL"
-                }
-                JSONObject()
-                    .put("status", status)
-                    .put("date", date)
-                    .put("tags", JSONArray())
-                    .put("current", true)
-                    .toString()
+                })
+                if (web.has("assigned") && (web.optBoolean("assigned") || filter.has("assignedToMe")))
+                    filter.put("assignedToMe", web.optBoolean("assigned"))
+                if (web.has("priority")) filter.put("webPriority", web.get("priority"))
             }
-            SavedVaultFilterView(id = id, name = name, filterJson = nativeFilter)
+            if (obj.has("sort")) filter.put("webSort", obj.get("sort"))
+            SavedVaultFilterView(id = id, name = name, filterJson = filter.toString())
         }
     }.getOrNull()
 

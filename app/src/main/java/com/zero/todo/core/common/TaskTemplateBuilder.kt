@@ -59,19 +59,20 @@ internal object TaskTemplateBuilder {
         collect(rootTask)
 
         val refMap = ordered.mapIndexed { index, item -> item.id to index.toString() }.toMap()
-        val rootPlanDate = rootTask.plannedDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-        val anchorDate = rootPlanDate
-            ?: rootTask.dueDate?.let { Instant.ofEpochMilli(it).atZone(zoneId).toLocalDate() }
+        fun planDay(task: TaskItem) = task.plannedDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        fun dueDay(task: TaskItem) = task.dueDate?.let { Instant.ofEpochMilli(it).atZone(zoneId).toLocalDate() }
+        val anchorDate = planDay(rootTask) ?: dueDay(rootTask)
+            ?: ordered.asSequence().flatMap { listOfNotNull(planDay(it), dueDay(it)) }.minOrNull()
 
         val array = JSONArray()
         ordered.forEach { node ->
             val ref = refMap.getValue(node.id)
             val parentRef = if (node.id == rootTask.id) null else node.parentTaskId?.let(refMap::get)
-            val dueDate = node.dueDate?.let { Instant.ofEpochMilli(it).atZone(zoneId).toLocalDate() }
+            val dueDate = dueDay(node)
             val dueOffset = if (anchorDate != null && dueDate != null) {
                 ChronoUnit.DAYS.between(anchorDate, dueDate).toInt()
             } else null
-            val nodePlanDate = node.plannedDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            val nodePlanDate = planDay(node)
             val planOffset = if (anchorDate != null && nodePlanDate != null) {
                 ChronoUnit.DAYS.between(anchorDate, nodePlanDate).toInt()
             } else null

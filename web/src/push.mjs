@@ -36,7 +36,15 @@ async function discardSubscription(reg, sub, rpc) {
   }
 }
 
-export async function restoreWebPush(accountId) {
+const deviceTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+
+async function registerBound(sub, rpc, zone) {
+  const {keys} = sub.toJSON();
+  await rpc('register_bound_push', {sub_endpoint:sub.endpoint, sub_p256dh:keys?.p256dh || '',
+    sub_auth:keys?.auth || '', sub_user_agent:navigator.userAgent || '', sub_time_zone:zone});
+}
+
+export async function restoreWebPush(accountId, rpc, currentAccount) {
   if (!pushSupported()) return false;
   return withPushLock(async () => {
     const reg = await navigator.serviceWorker.getRegistration();
@@ -44,7 +52,20 @@ export async function restoreWebPush(accountId) {
     const sub = await reg.pushManager.getSubscription();
     const cache = await caches.open(bindingCache);
     const binding = await (await cache.match(bindingKey))?.json();
-    if (sub && binding?.owner === accountId && binding.endpoint === sub.endpoint) return true;
+    if (sub && binding?.owner === accountId && binding.endpoint === sub.endpoint) {
+      const zone = deviceTimeZone();
+      if (rpc && binding.zone !== zone && currentAccount() === accountId) {
+        try { await registerBound(sub,rpc,zone); }
+        catch { return currentAccount() === accountId; }
+        if (currentAccount() !== accountId) {
+          await forgetBinding();
+          await discardSubscription(reg,sub);
+          return false;
+        }
+        await cache.put(bindingKey,new Response(JSON.stringify({...binding,zone})));
+      }
+      return true;
+    }
     if (sub || binding) {
       await forgetBinding();
       await discardSubscription(reg, sub);
@@ -72,15 +93,14 @@ export async function subscribeWebPush(vapidPublicKey, rpc, accountId, currentAc
     sub ??= await reg.pushManager.subscribe({
       userVisibleOnly:true, applicationServerKey:urlBase64ToUint8Array(vapidPublicKey)
     });
-    const json = sub.toJSON();
-    await rpc('register_bound_push', {sub_endpoint:sub.endpoint, sub_p256dh:json.keys?.p256dh || '',
-      sub_auth:json.keys?.auth || '', sub_user_agent:navigator.userAgent || ''});
+    const zone = deviceTimeZone();
+    await registerBound(sub,rpc,zone);
     if (accountId !== currentAccount()) {
       await forgetBinding();
       await discardSubscription(reg, sub);
       throw new Error('cloud_auth_error');
     }
-    await cache.put(bindingKey, new Response(JSON.stringify({owner:accountId, endpoint:sub.endpoint})));
+    await cache.put(bindingKey, new Response(JSON.stringify({owner:accountId, endpoint:sub.endpoint, zone})));
     return sub;
   });
 }

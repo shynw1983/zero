@@ -1167,4 +1167,5 @@
     <string name="ics_feed_copied">Subscription URL copied</string>
     <string name="ics_feed_rotate">Reset private URL</string>
     <string name="ics_feed_rotated">Private subscription URL reset</string>
+    <string name="vault_batch_read_only_skipped">Read-only tasks and branches were skipped.</string>
 </resources>

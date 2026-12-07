@@ -249,3 +249,75 @@ test('v10 backup preserves extraReminders, assignee, files, templates, syncedPre
   assert.equal(parsed.syncedPreferences.length, 1);
   assert.equal(parsed.taskComments.length, 1);
 });
+
+test('ICS keeps local planned times across midnight and only emits explicit event alarms', () => {
+  const start = Date.UTC(2026, 11, 31, 9);
+  const events = [undefined, null, '', ' ', 0, 15].map((lead, i) =>
+    ({id:String(i), startMillis:start, reminderMinutesBefore:lead}));
+  const ics = buildCalendarFeedIcs({calendarEvents:events, tasks:[
+    {id:'plan',plannedDate:'2026-12-31',plannedStartMinute:1425,estimatedMinutes:45},
+    {id:'due',dueDate:start,isAllDay:false}
+  ]},start);
+  const blocks = ics.split('BEGIN:VEVENT').slice(1);
+  assert.deepEqual(blocks.slice(0,6).map(block=>/BEGIN:VALARM/.test(block)), [false,false,false,false,true,true]);
+  assert.match(blocks[4], /TRIGGER:-PT0M/);
+  assert.match(blocks[6], /DTSTART:20261231T234500\r\nDTEND:20270101T003000\r\n/);
+  assert.match(blocks[7], /DTSTART:20261231T090000Z\r\n/);
+  assert.match(ics, /DTSTAMP:20261231T090000Z/);
+});
+
+test('undated project templates anchor the earliest reachable child date', () => {
+  const db = emptyBackup();
+  db.tasks.push(newTask('Project',{id:'root'}),newTask('Plan',{id:'child',parentTaskId:'root',plannedDate:'2026-12-05'}),
+    newTask('Due',{id:'leaf',parentTaskId:'child',dueDate:+new Date('2026-12-02T09:00:00')}),
+    newTask('Unrelated',{id:'other',plannedDate:'2024-01-01'}));
+  const target = emptyBackup();
+  instantiateTemplate(target,buildTemplateFromSubtree(db,'root'),{startDate:'2027-01-01'});
+  assert.equal(target.tasks.length,3);
+  assert.equal(target.tasks[0].plannedDate,null);
+  assert.equal(target.tasks[0].dueDate,null);
+  assert.equal(target.tasks[1].plannedDate,'2027-01-04');
+  assert.equal(target.tasks[2].dueDate,+new Date('2027-01-01T00:00:00'));
+});
+
+test('saved filters preserve native and web settings across old and current formats', async () => {
+  const {encodeSavedFilter, decodeSavedFilter} = await import('../src/cloud-sync.mjs');
+  const filter = JSON.stringify({status:'COMPLETE',date:'OVERDUE',tags:['work'],current:false,assignedToMe:true});
+  const migrated = decodeSavedFilter({id:'v',filter});
+  assert.deepEqual(migrated.filters,{status:'done',date:'late',assigned:true});
+  const oldWeb = decodeSavedFilter({filter,webFilters:{status:'complete',date:'overdue'}});
+  assert.deepEqual(oldWeb.filters,migrated.filters);
+  const changed = encodeSavedFilter({...migrated,sort:'due',filters:{status:'open',date:'today',priority:'2',assigned:false}});
+  assert.deepEqual(JSON.parse(changed.filter),{status:'OPEN',date:'TODAY',tags:['work'],current:false,assignedToMe:false});
+  assert.deepEqual(decodeSavedFilter(changed).filters,changed.webFilters);
+  assert.equal(decodeSavedFilter(changed).sort,'due');
+});
+
+test('dispatch acknowledges each device separately and reports database acknowledgement failures', async t => {
+  const {default:dispatch} = await import('../../api/push-dispatch.mjs');
+  const signer = crypto.createECDH('prime256v1'), subscriber = crypto.createECDH('prime256v1');
+  const config = {CRON_SECRET:'fixture',SUPABASE_URL:'https://fixture.invalid',SUPABASE_SERVICE_ROLE_KEY:'fixture',
+    VAPID_PUBLIC_KEY:signer.generateKeys().toString('base64url'),VAPID_PRIVATE_KEY:signer.getPrivateKey().toString('base64url')};
+  const old = Object.fromEntries(Object.keys(config).map(key=>[key,process.env[key]]));
+  Object.assign(process.env,config);
+  t.after(()=>{for(const [key,value] of Object.entries(old)) {if(value===undefined) delete process.env[key];else process.env[key]=value;}});
+  const keys = {p256dh:subscriber.generateKeys().toString('base64url'),auth:crypto.randomBytes(16).toString('base64url')};
+  const acks = [];
+  let rejectAck = false;
+  t.mock.method(globalThis,'fetch',async (url, options) => {
+    if(url.endsWith('claim_pushes')) return Response.json(['one','retry','gone'].map(id=>({
+      dedupeKey:id,itemId:'task',kind:'task',subscriptions:[{...keys,endpoint:'https://web.push.apple.com/'+id}]})));
+    if(url.endsWith('finish_pushes')) {acks.push(JSON.parse(options.body)); return new Response(null,{status:rejectAck?500:204});}
+    return new Response(null,{status:{one:201,retry:503,gone:410}[new URL(url).pathname.slice(1)]});
+  });
+  const response={status(n){this.code=n;return this;},json(o){this.body=o;}};
+  const request = {method:'POST',headers:{authorization:'Bearer fixture'}};
+  await dispatch(request,response);
+  assert.equal(response.code,200);
+  assert.deepEqual(acks[0].delivered,['one']);
+  assert.deepEqual(acks[0].gone,['gone']);
+  assert.equal(response.body.processed,3);
+  rejectAck=true;
+  await dispatch(request,response);
+  assert.equal(response.code,502);
+});

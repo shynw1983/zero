@@ -13,7 +13,9 @@ export function buildTemplateFromSubtree(db, rootId, templateName = '') {
   if (!root) return null;
   const subtree = treeRows(db.tasks.filter(t => !t.isDeleted), rootId);
   const refs = new Map(subtree.map((t, i) => [t.id, String(i)]));
-  const anchorKey = root.plannedDate || (root.dueDate != null ? dateKey(root.dueDate) : null);
+  const dueDay = task => task.dueDate == null ? null : dateKey(task.dueDate);
+  const anchorKey = root.plannedDate || dueDay(root) ||
+    subtree.flatMap(task => [task.plannedDate, dueDay(task)]).filter(Boolean).sort()[0];
   const anchorTime = anchorKey ? Date.parse(anchorKey + 'T00:00:00Z') : null;
   const tagMap = new Map(db.tags.filter(t => !t.isDeleted).map(t => [t.id, t.name]));
 

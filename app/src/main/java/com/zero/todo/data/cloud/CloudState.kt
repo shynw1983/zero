@@ -18,6 +18,19 @@ private const val WEB_DAV_SCOPE = """SELECT CASE
      AND EXISTS (SELECT 1 FROM cloud_state WHERE name='offline_mode' AND value='1')) THEN 'guest'
     END AS scope"""
 
+interface WorkspaceBatchAccess {
+    @Query("SELECT value FROM cloud_state WHERE name = 'sharing-' || (SELECT value FROM cloud_state WHERE name='account') AND EXISTS (SELECT 1 FROM cloud_state WHERE name='session' AND value<>'')")
+    suspend fun activeSharingCache(): String?
+}
+
+internal fun readOnlyTaskIds(cache: org.json.JSONObject?): Set<String> {
+    val ids = cache?.optJSONArray("readOnlyIds") ?: return emptySet()
+    return (0 until ids.length()).mapTo(HashSet()) { ids.getString(it) }
+}
+
+internal suspend fun WorkspaceBatchAccess.batchReadOnlyIds(): Set<String> =
+    readOnlyTaskIds(activeSharingCache()?.let { org.json.JSONObject(it) })
+
 @Dao
 interface CloudStateDao {
     @Query("SELECT value FROM cloud_state WHERE name = :name")

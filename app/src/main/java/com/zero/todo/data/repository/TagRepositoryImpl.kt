@@ -90,7 +90,7 @@ class TagRepositoryImpl @Inject constructor(
     }
 
     override suspend fun attachTagToTasks(taskIds: List<String>, tagId: String) {
-        tagDao.insertCrossRefs(taskIds.distinct().map { TaskTagCrossRef(taskId = it, tagId = tagId) })
+        tagDao.tagEditableTasks(taskIds, tagId)
     }
 
     override suspend fun detachTagFromTask(taskId: String, tagId: String) {

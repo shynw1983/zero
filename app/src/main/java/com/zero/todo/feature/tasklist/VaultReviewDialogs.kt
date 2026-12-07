@@ -303,8 +303,9 @@ internal fun VaultSelectionPane(
     var processing by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<Int?>(null) }
     BackHandler { if (!processing) onDismiss() }
-    val selectedIds = visible.mapNotNull { it.id.takeIf(selected::contains) }
-    val visibleIds = remember(visible) { visible.mapTo(HashSet(), TaskItem::id) }
+    val readOnly = LocalReadOnlyTaskIds.current
+    val visibleIds = remember(visible, readOnly) { visible.map(TaskItem::id).filterNot(readOnly::contains).toSet() }
+    val selectedIds = visibleIds.filter(selected::contains)
     LaunchedEffect(visibleIds) {
         selected = selected.intersect(visibleIds)
     }
@@ -332,12 +333,12 @@ internal fun VaultSelectionPane(
             TextButton(onClick = onDismiss, enabled = !processing) { Text(stringResource(R.string.action_close)) }
             TextButton(
                 onClick = {
-                    selected = if (selectedIds.size == visible.size) emptySet() else visible.mapTo(hashSetOf()) { it.id }
+                    selected = if (selectedIds.size == visibleIds.size) emptySet() else visibleIds
                 },
-                enabled = visible.isNotEmpty() && !processing
+                enabled = visibleIds.isNotEmpty() && !processing
             ) {
                 Text(stringResource(
-                    if (visible.isNotEmpty() && selectedIds.size == visible.size) {
+                    if (visible.isNotEmpty() && selectedIds.size == visibleIds.size) {
                         R.string.vault_batch_clear_selection
                     } else {
                         R.string.vault_batch_select_all
@@ -358,13 +359,14 @@ internal fun VaultSelectionPane(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val checked = task.id in selected
-                        Checkbox(checked = checked, enabled = !processing, onCheckedChange = {
+                        val editable = task.id !in readOnly
+                        val checked = editable && task.id in selected
+                        Checkbox(checked = checked, enabled = editable && !processing, onCheckedChange = {
                             selected = if (it) selected + task.id else selected - task.id
                         })
                         Text(
-                            task.title,
-                            modifier = Modifier.weight(1f).clickable(enabled = !processing) {
+                            if (editable) task.title else task.title + " · " + stringResource(R.string.task_read_only_badge),
+                            modifier = Modifier.weight(1f).clickable(enabled = editable && !processing) {
                                 selected = if (checked) selected - task.id else selected + task.id
                             },
                             maxLines = 2,

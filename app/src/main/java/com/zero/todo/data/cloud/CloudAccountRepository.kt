@@ -105,10 +105,6 @@ class CloudAccountRepository internal constructor(
         val ids = cache?.optJSONArray("ids") ?: return emptySet()
         return (0 until ids.length()).mapTo(mutableSetOf()) { ids.getString(it) }
     }
-    private fun readOnlyIds(cache: JSONObject?): Set<String> {
-        val ids = cache?.optJSONArray("readOnlyIds") ?: return emptySet()
-        return (0 until ids.length()).mapTo(mutableSetOf()) { ids.getString(it) }
-    }
     private suspend fun sharingCache(id: String) = dao.get("sharing-$id")?.let(::JSONObject)
     private suspend fun <T> serialized(block: suspend () -> T): T = withContext(Dispatchers.IO) { lock.withLock { block() } }
 
@@ -142,7 +138,7 @@ class CloudAccountRepository internal constructor(
         val accountId = if (email != null) dao.get("account") else null
         val cache = accountId?.let { sharingCache(it) }
         _sharedTaskIds.value = sharedIds(cache)
-        _readOnlyTaskIds.value = readOnlyIds(cache)
+        _readOnlyTaskIds.value = readOnlyTaskIds(cache)
         _identity.value = AccountIdentity(true, email, email?.let { dao.get("nickname") }, offline, accountId)
     }
     suspend fun enterOfflineMode() = serialized {
@@ -210,7 +206,7 @@ class CloudAccountRepository internal constructor(
         val accountCache = sharingCache(auth.getString("id"))
         _invitations.value = emptyList()
         _sharedTaskIds.value = sharedIds(accountCache)
-        _readOnlyTaskIds.value = readOnlyIds(accountCache)
+        _readOnlyTaskIds.value = readOnlyTaskIds(accountCache)
         _identity.value = AccountIdentity(true, auth.getString("email"), nickname, offline = false, accountId = auth.getString("id"))
         _workspaceChanges.value++
         com.zero.todo.widget.ZeroWidgetUpdater.refreshIdentity(context)
@@ -268,7 +264,7 @@ class CloudAccountRepository internal constructor(
         _lastSyncedAt.value = System.currentTimeMillis()
         if (shared != null) {
             _sharedTaskIds.value = sharedIds(shared)
-            _readOnlyTaskIds.value = readOnlyIds(shared)
+            _readOnlyTaskIds.value = readOnlyTaskIds(shared)
         }
         if (rows != null) {
             _workspaceChanges.value++

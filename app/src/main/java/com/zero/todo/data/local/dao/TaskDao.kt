@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.Flow
 data class TaskFolder(val id: String, val folderId: String?)
 
 @Dao
-interface TaskDao {
+interface TaskDao : com.zero.todo.data.cloud.WorkspaceBatchAccess {
     @Query("SELECT jpeg FROM task_attachments WHERE taskId = :taskId")
     fun observeAttachment(taskId: String): Flow<ByteArray?>
 
