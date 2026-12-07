@@ -23,7 +23,7 @@ Open **⋯ → Manage sharing** to see the owner, members, pending invitations a
    - `SUPABASE_URL` & `SUPABASE_SERVICE_ROLE_KEY` (used only inside serverless `/api/*.mjs` functions)
    - `VAPID_PUBLIC_KEY` (passed cleanly to `web/build.py` for PWA subscription), `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` (e.g., `mailto:support@zero2do.app`)
    - `CRON_SECRET` (Bearer secret required by `/api/push-dispatch`)
-3. Point a 1–5 minute external cron ping (e.g., cron-job.org or GitHub Actions schedule) to `GET https://zero2do.vercel.app/api/push-dispatch` with header `Authorization: Bearer <CRON_SECRET>` to deliver background Web Push notifications to Chrome/Safari/iOS Home Screen PWAs.
+3. Vercel Cron calls `GET /api/push-dispatch` every five minutes on the production deployment using the existing `CRON_SECRET`. The GitHub Actions schedule provides a fallback and supports manual dispatch. Both triggers use the same per-device claims.
 4. Users can copy or rotate their private `.ics` subscription URL (`https://zero2do.vercel.app/api/calendar-feed?token=<64-hex>`) in **Settings → Account & sync** on both Android and Web/iOS.
 
 Migration `20261207002717_push_reminder_delivery.sql` adds device time zones and per-device delivery state. Each dispatch catches up the previous 60 minutes. Daily, weekly, monthly and yearly events follow the subscribing device’s local calendar. An existing bound subscription starts with UTC and refreshes its zone when the updated app next opens online.

@@ -3,6 +3,9 @@
   "buildCommand": "node --test web/tests/*.test.mjs && python3 web/build.py",
   "installCommand": "",
   "outputDirectory": "web/dist",
+  "crons": [
+    { "path": "/api/push-dispatch", "schedule": "*/5 * * * *" }
+  ],
   "headers": [
     {
       "source": "/web-release.json",

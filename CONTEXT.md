@@ -172,7 +172,7 @@
 
 ## 4. 当前进度与待解决问题
 
-**2026-12-07 · v2.33.3**。生产推送迁移已核对服务角色、普通客户端权限及夏令时实例。Android 291 项通过，另有 1 项需要本地验证码服务的联测跳过。Web 61 项单测和 9 份隔离 SQL 回归通过。Chromium 桌面与手机、iPhone 尺寸 WebKit 及两种引擎的主题回归通过。通用与 ARM64 安装包已核对签名、架构、16 KB 对齐与 SHA-256。
+**2026-12-07 · v2.33.3**。生产推送迁移已核对服务角色、普通客户端权限及夏令时实例。GitHub 自动调度曾相隔近 6 小时，现由现有 Vercel Pro 项目每 5 分钟调度，GitHub 保留作后备。Android 291 项通过，另有 1 项需要本地验证码服务的联测跳过。Web 61 项单测和 9 份隔离 SQL 回归通过。Chromium 桌面与手机、iPhone 尺寸 WebKit 及两种引擎的主题回归通过。通用与 ARM64 安装包已核对签名、架构、16 KB 对齐与 SHA-256。
 
 **2026-12-07 · v2.33.2**。Android 10、14 在 1 MiB CursorWindow 下验证旧附件内容、任务复制、备份还原和同步数据，覆盖 3 MiB 上限。Android 289 项全部通过，包含本地 Supabase 验证码与共享账号联测。Web 57 项通过，Chromium 桌面、手机和 WebKit 手机流程及两种引擎的主题检查通过。通用和 ARM64 APK 已核对版本、签名、ABI、对齐、SHA-256 和附件分段查询。
 
@@ -238,7 +238,7 @@
 * **五人内测基线（v2.24.0 / code 74）**：设置内的邮箱验证码、个人跨端同步、指定邮箱项目邀请、共享任务编辑和冲突恢复。本地 Supabase Auth、Mailpit 和 PostgreSQL 已验证邮箱验证码登录、同账号个人同步、邀请和成员回写，以及重试和个人计划隔离。Android 204 项及 Web 24 项测试通过，通用 Release APK 构建通过，签名与 v2.23.5 一致；已从同一账号的 iPhone 尺寸 WebKit 读到 Android Room 写入的私人任务和共享修改。Chrome、WebKit 均通过布局及离线回归。Android 切换账号会清空上个工作区的撤销、搜索、任务选择和未确认的恢复预览。内测分支为 `codex/supabase-five-user-pilot`。
 * **托管验证码（2026-11-30）**：东京 `zero` 使用 Resend 通过 TLS SMTP 发信，发件人为 `ZERO <no-reply@foundr1.jp>`。专用密钥仅能从已验证的 `foundr1.jp` 发信。正式环境按仓库模板显示六位验证码，十分钟有效。两个内测地址各请求一次，Auth 均返回 HTTP 200，Resend 均记录为 `delivered`。
 * **当前涉及的核心文件**：
-  * 第三批涉及 `supabase/migrations/20261207002717_push_reminder_delivery.sql`、`api/{push-dispatch,_lib/ics-feed}.mjs`、`web/src/{push,cloud-sync,templates,app,views}.mjs`、`core/common/{TaskTemplateBuilder,SyncedPreferencesCodec}.kt`、`data/repository/{TaskRepositoryImpl,TagRepositoryImpl}.kt`。回归见 `supabase/tests/zero_push_reminder_delivery.sql`、`V233FeaturesTest.kt`、`web/tests/{v233-features.test.mjs,browser-smoke.cjs}`。
+  * 第三批涉及 `vercel.json` 的生产定时任务、`supabase/migrations/20261207002717_push_reminder_delivery.sql`、`api/{push-dispatch,_lib/ics-feed}.mjs`、`web/src/{push,cloud-sync,templates,app,views}.mjs`、`core/common/{TaskTemplateBuilder,SyncedPreferencesCodec}.kt`、`data/repository/{TaskRepositoryImpl,TagRepositoryImpl}.kt`。回归见 `supabase/tests/zero_push_reminder_delivery.sql`、`V233FeaturesTest.kt`、`web/tests/{v233-features.test.mjs,browser-smoke.cjs}`。
   * 日历移动与导出的回归用例见 `app/src/test/java/com/zero/todo/data/calendar/DeviceCalendarMoveTest.kt`（账号间移动、提醒及回滚）、同目录的 `GoogleCalendarSourceTest.kt`（ZERO 日程移到设备日历），以及 `web/tests/event-calendar-flow.cjs`（折叠入口、导出内容和原件保留）。
   * 提醒计算、改期和选项见 `core/common/TaskReminderTiming.kt`、`feature/{taskdetail/TaskDetailPane,main/MainViewModel}.kt`、`data/repository/TaskRepositoryImpl.kt` 和 `web/src/{model,views,app,settings-view}.mjs`。回归见 `TaskReminderTimingTest.kt`、`TaskPlanRowTest.kt` 和 `web/tests/{model.test.mjs,browser-smoke.cjs}`。
   * 分期续号见 `core/common/InstallmentTitle.kt`、`feature/taskdetail/InstallmentDialog.kt`、`data/repository/TaskRepositoryImpl.kt` 及 `web/src/{installments,installment-dialog,app}.mjs`。两端读取同一套四语样例 `app/src/test/resources/installment-titles.tsv`。
