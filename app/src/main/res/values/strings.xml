@@ -233,6 +233,10 @@
     <string name="settings_haptics_desc">Task completion, drag ticks, and gentle 2-min starter cues</string>
     <string name="settings_toggle_on">On</string>
     <string name="settings_toggle_off">Muted</string>
+    <string name="settings_haptics_off">Off</string>
+    <string name="settings_haptics_light">Light</string>
+    <string name="settings_haptics_medium">Medium</string>
+    <string name="settings_haptics_strong">Strong</string>
     <string name="settings_section_backup">Local Backup &amp; Export</string>
     <string name="settings_export_json_title">Export Full JSON Backup</string>
     <string name="settings_export_json_desc">Saves nested folders, tasks, subtasks, tags, and focus history</string>

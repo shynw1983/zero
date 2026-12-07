@@ -233,6 +233,10 @@
     <string name="settings_haptics_desc">任务完成、拖拽刻度、2 分钟起步柔和提示</string>
     <string name="settings_toggle_on">开启</string>
     <string name="settings_toggle_off">静音</string>
+    <string name="settings_haptics_off">关闭</string>
+    <string name="settings_haptics_light">轻柔</string>
+    <string name="settings_haptics_medium">标准</string>
+    <string name="settings_haptics_strong">强劲</string>
     <string name="settings_section_backup">本地数据导入 / 导出</string>
     <string name="settings_export_json_title">导出完整 JSON 备份</string>
     <string name="settings_export_json_desc">完整保存多级目录、任务、子任务、标签与专注记录</string>

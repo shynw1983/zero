@@ -28,6 +28,7 @@ fun ZeroTheme(
     accent: ZeroAccent = ZeroAccent.SlateBlue,
     accentOverride: Color? = null,
     hapticsEnabled: Boolean = true,
+    hapticIntensity: HapticIntensity = if (hapticsEnabled) HapticIntensity.MEDIUM else HapticIntensity.OFF,
     priorityDisplayStyle: PriorityDisplayStyle = PriorityDisplayStyle.DOTS,
     content: @Composable () -> Unit
 ) {
@@ -51,7 +52,8 @@ fun ZeroTheme(
         LocalZeroColors provides palette,
         LocalZeroAccent provides accent,
         LocalZeroTabularTypography provides tabularTypography,
-        LocalZeroHapticsEnabled provides hapticsEnabled,
+        LocalZeroHapticsEnabled provides hapticIntensity.isEnabled,
+        LocalZeroHapticIntensity provides hapticIntensity,
         LocalPriorityDisplayStyle provides priorityDisplayStyle
     ) {
         MaterialTheme(

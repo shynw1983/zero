@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowWidthSizeClass
 import com.zero.todo.R
 import com.zero.todo.data.backup.BackupRestorePreview
+import com.zero.todo.core.designsystem.HapticIntensity
 import com.zero.todo.core.designsystem.ZeroAccent
 import com.zero.todo.core.designsystem.ZeroCapsuleShape
 import com.zero.todo.core.designsystem.ZeroMotion
@@ -280,6 +281,7 @@ data class ZeroShellCallbacks(
     val onSetAccent: (ZeroAccent) -> Unit = {},
     val onSetAntiMisclickMode: (AntiMisclickMode) -> Unit = {},
     val onSetTaskSwipeAction: (TaskSwipeDirection, TaskSwipeAction) -> Unit = { _, _ -> },
+    val onSetHapticIntensity: (HapticIntensity) -> Unit = {},
     val onSetHapticsEnabled: (Boolean) -> Unit = {},
     val onSetAppLanguage: (AppLanguage) -> Unit = {},
     val onSetFolderPathDisplayMode: (FolderPathDisplayMode) -> Unit = {},
@@ -538,7 +540,8 @@ fun ZeroAdaptiveShell(
                     darkTheme = isAtlasMapDark,
                     accent = uiState.activeAccent,
                     accentOverride = AtlasAccent,
-                    hapticsEnabled = uiState.hapticsEnabled
+                    hapticsEnabled = uiState.hapticsEnabled,
+                    hapticIntensity = uiState.hapticIntensity
                 ) {
                     ExecuteHostScreen(
                         state = executeUiState,
@@ -586,7 +589,8 @@ fun ZeroAdaptiveShell(
                     darkTheme = isAtlasMapDark,
                     accent = uiState.activeAccent,
                     accentOverride = AtlasAccent,
-                    hapticsEnabled = uiState.hapticsEnabled
+                    hapticsEnabled = uiState.hapticsEnabled,
+                    hapticIntensity = uiState.hapticIntensity
                 ) {
                     Column(Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {
                         invitationInbox()
@@ -626,7 +630,8 @@ fun ZeroAdaptiveShell(
                         ZeroTheme(
                             darkTheme = true,
                             accent = uiState.activeAccent,
-                            hapticsEnabled = uiState.hapticsEnabled
+                            hapticsEnabled = uiState.hapticsEnabled,
+                            hapticIntensity = uiState.hapticIntensity
                         ) {
                             ExecuteHostScreen(
                                 state = executeUiState,
@@ -729,7 +734,8 @@ fun ZeroAdaptiveShell(
             ZeroTheme(
                 darkTheme = isNowStage || uiState.isDarkTheme,
                 accent = uiState.activeAccent,
-                hapticsEnabled = uiState.hapticsEnabled
+                hapticsEnabled = uiState.hapticsEnabled,
+                hapticIntensity = uiState.hapticIntensity
             ) {
                 invitationInbox()
                 DualStateModeBar(
@@ -811,6 +817,7 @@ fun ZeroAdaptiveShell(
                 activeAccent = uiState.activeAccent,
                 antiMisclickMode = uiState.antiMisclickMode,
                 taskSwipeActions = uiState.taskSwipeActions,
+                hapticIntensity = uiState.hapticIntensity,
                 hapticsEnabled = uiState.hapticsEnabled,
                 appLanguage = uiState.appLanguage,
                 dailyCapacityMinutes = uiState.dailyCapacityMinutes,
@@ -826,6 +833,7 @@ fun ZeroAdaptiveShell(
                 onSetAccent = callbacks.onSetAccent,
                 onSetAntiMisclickMode = callbacks.onSetAntiMisclickMode,
                 onSetTaskSwipeAction = callbacks.onSetTaskSwipeAction,
+                onSetHapticIntensity = callbacks.onSetHapticIntensity,
                 onSetHapticsEnabled = callbacks.onSetHapticsEnabled,
                 onSetAppLanguage = callbacks.onSetAppLanguage,
                 onSetDailyCapacityMinutes = callbacks.onSetDailyCapacityMinutes,

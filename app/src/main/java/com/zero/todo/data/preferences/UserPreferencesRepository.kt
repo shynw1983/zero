@@ -1,6 +1,7 @@
 package com.zero.todo.data.preferences
 
 import android.content.Context
+import com.zero.todo.core.designsystem.HapticIntensity
 import com.zero.todo.core.designsystem.ZeroAccent
 import com.zero.todo.data.ai.AiConfig
 import com.zero.todo.data.ai.AiProvider
@@ -56,7 +57,7 @@ data class UserPreferences(
     val accent: ZeroAccent = ZeroAccent.SlateBlue,
     val antiMisclickMode: AntiMisclickMode = AntiMisclickMode.BOTH,
     val taskSwipeActions: TaskSwipeActions = TaskSwipeActions(),
-    val hapticsEnabled: Boolean = true,
+    val hapticIntensity: HapticIntensity = HapticIntensity.MEDIUM,
     val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     val taskSortMode: TaskSortMode = TaskSortMode.MANUAL,
     val workspaceMode: WorkspaceMode = WorkspaceMode.NOW,
@@ -76,7 +77,10 @@ data class UserPreferences(
     val recentTriageFolderIds: List<String> = emptyList(),
     val calendarWeekStart: CalendarWeekStart = CalendarWeekStart.MONDAY,
     val lastActivitySeenAt: Long = 0L
-)
+) {
+    val hapticsEnabled: Boolean
+        get() = hapticIntensity.isEnabled
+}
 
 interface UserPreferencesRepository {
     val preferences: StateFlow<UserPreferences>
@@ -85,6 +89,7 @@ interface UserPreferencesRepository {
     fun setAccent(accent: ZeroAccent)
     fun setAntiMisclickMode(mode: AntiMisclickMode)
     fun setTaskSwipeAction(direction: TaskSwipeDirection, action: TaskSwipeAction)
+    fun setHapticIntensity(intensity: HapticIntensity)
     fun setHapticsEnabled(enabled: Boolean)
     fun setAppLanguage(language: AppLanguage)
     fun setTaskSortMode(sortMode: TaskSortMode)
@@ -151,9 +156,16 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
         _preferences.update { it.copy(taskSwipeActions = it.taskSwipeActions.withAction(direction, action)) }
     }
 
+    override fun setHapticIntensity(intensity: HapticIntensity) {
+        prefs.edit()
+            .putString(KEY_HAPTIC_INTENSITY, intensity.name)
+            .putBoolean(KEY_HAPTICS_ENABLED, intensity.isEnabled)
+            .apply()
+        _preferences.update { it.copy(hapticIntensity = intensity) }
+    }
+
     override fun setHapticsEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_HAPTICS_ENABLED, enabled).apply()
-        _preferences.update { it.copy(hapticsEnabled = enabled) }
+        setHapticIntensity(if (enabled) HapticIntensity.MEDIUM else HapticIntensity.OFF)
     }
 
     override fun setAppLanguage(language: AppLanguage) {
@@ -318,7 +330,10 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
         val antiMisclickMode = AntiMisclickMode.fromStorage(
             prefs.getString(KEY_ANTI_MISCLICK_MODE, AntiMisclickMode.BOTH.name)
         )
-        val hapticsEnabled = prefs.getBoolean(KEY_HAPTICS_ENABLED, true)
+        val hapticIntensity = HapticIntensity.fromStorage(
+            raw = prefs.getString(KEY_HAPTIC_INTENSITY, null),
+            fallbackEnabled = prefs.getBoolean(KEY_HAPTICS_ENABLED, true)
+        )
         val appLanguage = AppLanguage.fromStorage(
             prefs.getString(KEY_APP_LANGUAGE, AppLanguage.SYSTEM.name)
         )
@@ -371,7 +386,7 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
                 left = TaskSwipeAction.fromStorage(prefs.getString(KEY_TASK_SWIPE_LEFT, null)),
                 right = TaskSwipeAction.fromStorage(prefs.getString(KEY_TASK_SWIPE_RIGHT, null))
             ),
-            hapticsEnabled = hapticsEnabled,
+            hapticIntensity = hapticIntensity,
             appLanguage = appLanguage,
             taskSortMode = sortMode,
             workspaceMode = workspaceMode,
@@ -424,6 +439,7 @@ class SharedPrefsUserPreferencesRepository @Inject constructor(
         private const val KEY_ANTI_MISCLICK_MODE = "anti_misclick_mode"
         private const val KEY_TASK_SWIPE_LEFT = "task_swipe_left"
         private const val KEY_TASK_SWIPE_RIGHT = "task_swipe_right"
+        private const val KEY_HAPTIC_INTENSITY = "haptic_intensity"
         private const val KEY_HAPTICS_ENABLED = "haptics_enabled"
         const val KEY_APP_LANGUAGE = "app_language"
         private const val KEY_TASK_SORT_MODE = "task_sort_mode"
@@ -596,8 +612,12 @@ class InMemoryUserPreferencesRepository(
         _preferences.update { it.copy(taskSwipeActions = it.taskSwipeActions.withAction(direction, action)) }
     }
 
+    override fun setHapticIntensity(intensity: HapticIntensity) {
+        _preferences.update { it.copy(hapticIntensity = intensity) }
+    }
+
     override fun setHapticsEnabled(enabled: Boolean) {
-        _preferences.update { it.copy(hapticsEnabled = enabled) }
+        setHapticIntensity(if (enabled) HapticIntensity.MEDIUM else HapticIntensity.OFF)
     }
 
     override fun setAppLanguage(language: AppLanguage) {

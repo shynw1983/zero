@@ -92,6 +92,7 @@ import com.zero.todo.feature.tasklist.UndoBannerState
 import com.zero.todo.feature.tasklist.UndoType
 import com.zero.todo.widget.WidgetRefresher
 import com.zero.todo.core.designsystem.AppIconSwitcher
+import com.zero.todo.core.designsystem.HapticIntensity
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.CancellationException
@@ -199,6 +200,7 @@ data class MainUiState(
     val activeAccent: ZeroAccent = ZeroAccent.SlateBlue,
     val antiMisclickMode: AntiMisclickMode = AntiMisclickMode.BOTH,
     val taskSwipeActions: TaskSwipeActions = TaskSwipeActions(),
+    val hapticIntensity: HapticIntensity = HapticIntensity.MEDIUM,
     val hapticsEnabled: Boolean = true,
     val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     val notificationPreferences: NotificationPreferences = NotificationPreferences(),
@@ -902,6 +904,7 @@ class MainViewModel @Inject constructor(
             activeAccent = ui.preferences.accent,
             antiMisclickMode = ui.preferences.antiMisclickMode,
             taskSwipeActions = ui.preferences.taskSwipeActions,
+            hapticIntensity = ui.preferences.hapticIntensity,
             hapticsEnabled = ui.preferences.hapticsEnabled,
             appLanguage = ui.preferences.appLanguage,
             notificationPreferences = ui.preferences.notifications,
@@ -935,6 +938,7 @@ class MainViewModel @Inject constructor(
         activeAccent = prefs.accent,
         antiMisclickMode = prefs.antiMisclickMode,
         taskSwipeActions = prefs.taskSwipeActions,
+        hapticIntensity = prefs.hapticIntensity,
         hapticsEnabled = prefs.hapticsEnabled,
         appLanguage = prefs.appLanguage,
         taskSortMode = NavigationDestination.fromStorageKey(destinationKeyFlow.value).taskSortMode(prefs.taskSortMode),
@@ -1137,6 +1141,8 @@ class MainViewModel @Inject constructor(
 
     fun setTaskSwipeAction(direction: TaskSwipeDirection, action: TaskSwipeAction) =
         userPreferencesRepository.setTaskSwipeAction(direction, action)
+
+    fun setHapticIntensity(intensity: HapticIntensity) = userPreferencesRepository.setHapticIntensity(intensity)
 
     fun setHapticsEnabled(enabled: Boolean) = userPreferencesRepository.setHapticsEnabled(enabled)
 

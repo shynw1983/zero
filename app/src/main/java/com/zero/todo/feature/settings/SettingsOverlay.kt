@@ -86,6 +86,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.zero.todo.R
+import com.zero.todo.core.designsystem.HapticIntensity
 import com.zero.todo.core.designsystem.ZeroAccent
 import com.zero.todo.core.designsystem.ZeroCardShape
 import com.zero.todo.core.designsystem.ZeroPriorityBadge
@@ -148,7 +149,8 @@ fun SettingsOverlay(
     activeAccent: ZeroAccent,
     antiMisclickMode: AntiMisclickMode,
     taskSwipeActions: TaskSwipeActions,
-    hapticsEnabled: Boolean,
+    hapticsEnabled: Boolean = true,
+    hapticIntensity: HapticIntensity = if (hapticsEnabled) HapticIntensity.MEDIUM else HapticIntensity.OFF,
     appLanguage: AppLanguage,
     dailyCapacityMinutes: Int,
     folderPathDisplayMode: FolderPathDisplayMode = FolderPathDisplayMode.SMART_DISAMBIGUATE,
@@ -163,7 +165,8 @@ fun SettingsOverlay(
     onSetAccent: (ZeroAccent) -> Unit,
     onSetAntiMisclickMode: (AntiMisclickMode) -> Unit,
     onSetTaskSwipeAction: (TaskSwipeDirection, TaskSwipeAction) -> Unit,
-    onSetHapticsEnabled: (Boolean) -> Unit,
+    onSetHapticsEnabled: (Boolean) -> Unit = {},
+    onSetHapticIntensity: (HapticIntensity) -> Unit = { onSetHapticsEnabled(it.isEnabled) },
     onSetAppLanguage: (AppLanguage) -> Unit,
     onSetDailyCapacityMinutes: (Int) -> Unit,
     onSetFolderPathDisplayMode: (FolderPathDisplayMode) -> Unit = {},
@@ -813,15 +816,11 @@ fun SettingsOverlay(
                         }
                     }
                     SettingsSectionCard(title = stringResource(R.string.settings_section_haptics)) {
-                        Row(
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     text = stringResource(R.string.settings_haptics_title),
                                     style = MaterialTheme.typography.titleSmall,
@@ -835,24 +834,29 @@ fun SettingsOverlay(
                             }
                             Row(
                                 modifier = Modifier
+                                    .fillMaxWidth()
                                     .clip(ZeroSmallShape)
                                     .background(colors.background)
                                     .hairlineBorder(shape = ZeroSmallShape)
                                     .padding(2.dp),
                                 horizontalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                ToggleChip(
-                                    label = stringResource(R.string.settings_toggle_on),
-                                    selected = hapticsEnabled
-                                ) {
-                                    onSetHapticsEnabled(true)
-                                    haptics.confirm()
-                                }
-                                ToggleChip(
-                                    label = stringResource(R.string.settings_toggle_off),
-                                    selected = !hapticsEnabled
-                                ) {
-                                    onSetHapticsEnabled(false)
+                                listOf(
+                                    HapticIntensity.OFF to R.string.settings_haptics_off,
+                                    HapticIntensity.LIGHT to R.string.settings_haptics_light,
+                                    HapticIntensity.MEDIUM to R.string.settings_haptics_medium,
+                                    HapticIntensity.STRONG to R.string.settings_haptics_strong
+                                ).forEach { (level, labelRes) ->
+                                    ToggleChip(
+                                        label = stringResource(labelRes),
+                                        selected = hapticIntensity == level,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        onSetHapticIntensity(level)
+                                        if (level.isEnabled) {
+                                            haptics.preview(level)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1396,11 +1400,12 @@ private fun AccentChoiceTile(
 private fun ToggleChip(
     label: String,
     selected: Boolean,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val colors = ZeroTheme.colors
     Box(
-        modifier = Modifier
+        modifier = modifier
             .clip(ZeroSmallShape)
             .background(if (selected) colors.surfaceElevated else colors.background)
             .clickable(onClick = onClick)
@@ -1411,7 +1416,9 @@ private fun ToggleChip(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = if (selected) colors.accent else colors.textMuted
+            color = if (selected) colors.accent else colors.textMuted,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }

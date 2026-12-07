@@ -59,6 +59,7 @@ import com.zero.todo.feature.tasklist.LocalReadOnlyTaskIds
 import com.zero.todo.feature.tasklist.LocalSharedTaskIds
 import com.zero.todo.feature.tasklist.VaultFilter
 import com.zero.todo.core.common.SyncedPreferencesCodec
+import com.zero.todo.core.designsystem.HapticIntensity
 import com.zero.todo.core.designsystem.ZeroTheme
 import com.zero.todo.domain.model.AppLanguage
 import com.zero.todo.domain.model.ExecuteTheme
@@ -379,6 +380,7 @@ fun ZeroAppRoot(
             onSetAccent = viewModel::setAccent,
             onSetAntiMisclickMode = viewModel::setAntiMisclickMode,
             onSetTaskSwipeAction = viewModel::setTaskSwipeAction,
+            onSetHapticIntensity = viewModel::setHapticIntensity,
             onSetHapticsEnabled = viewModel::setHapticsEnabled,
             onSetAppLanguage = { lang ->
                 viewModel.setAppLanguage(lang)
@@ -467,6 +469,7 @@ fun ZeroAppRoot(
             darkTheme = uiState.isDarkTheme,
             accent = uiState.activeAccent,
             hapticsEnabled = uiState.hapticsEnabled,
+            hapticIntensity = uiState.hapticIntensity,
             priorityDisplayStyle = uiState.priorityDisplayStyle
         ) {
             val imageCaptureTitle = stringResource(R.string.share_inbox_image_title)

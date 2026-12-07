@@ -2,7 +2,7 @@ import {appendChecklistRows,checklistLabel,checklistQuantity,editChecklistRow,fr
 import {createNextInstallment} from './installments.mjs';
 import {installmentSettings,installmentDialog,readInstallment,updateInstallmentDialog} from './installment-dialog.mjs';
 import {tr,esc,btn,icon,formLabel,input,select,textArea,lang,language,fmtDate,pathsFor,minute,named,checklist} from './ui.mjs';
-import {resolveInstallmentReminder,taskReminderTrigger,moveTaskReminder,dateKey,localDay,newTask,newCalendarEvent,completeTask,nextDue,skipOccurrence,duplicateTaskSubtree,exportIcs,shiftPlannedTime,shiftExtraReminders,treeRows,overdue,triageItems,validateBackup,runway,parseRecurrenceRule,serializeRecurrenceRule} from './model.mjs';
+import {resolveInstallmentReminder,taskReminderTrigger,moveTaskReminder,dateKey,localDay,newTask,newCalendarEvent,completeTask,nextDue,skipOccurrence,duplicateTaskSubtree,exportIcs,shiftPlannedTime,shiftExtraReminders,treeRows,overdue,triageItems,validateBackup,runway,parseRecurrenceRule,serializeRecurrenceRule,hapticDurationMs} from './model.mjs';
 import {installTaskGestures,moveTask} from './task-gestures.mjs';
 import {installTreeDrag,moveGroup} from './tree.mjs';
 import {mountAtlas} from './maps.mjs';
@@ -670,12 +670,13 @@ function menu(actions) {
 async function setPreference(key,value) {
   const allowed={theme:['dark','light','system'],accent:['slate','mono','sage','clay'],language:['system','en','zh','ja','ko'],execution:themeIds,
     weekStart:['sunday','monday','saturday'],
-    antiMisclick:['hold','swipe','both'],swipeLeft:['complete','delete','none'],swipeRight:['complete','delete','none'],haptics:['on','off']};
+    antiMisclick:['hold','swipe','both'],swipeLeft:['complete','delete','none'],swipeRight:['complete','delete','none'],haptics:['off','light','medium','strong']};
   if(key==='capacity'){
     const minutes=Number(value);if(Number.isInteger(minutes)&&minutes>=60&&minutes<=720)await change(s=>{s.prefs.capacity=minutes;mirrorSyncedPreferences(s,['prefs']);});return;
   }
   if(!allowed[key]?.includes(value))return;
   await change(s=>{s.prefs[key]=value;if(key==='weekStart')mirrorSyncedPreferences(s,['prefs']);});
+  if(key==='haptics' && value!=='off')haptic(value);
 }
 let preferenceWrites=Promise.resolve(),preferenceChoice=0;
 async function applySettingsPreference(key,value) {
@@ -1722,7 +1723,7 @@ const guarded=fn=>async(...args)=>{try{await fn(...args);}catch(err){
 installTreeDrag(guarded(async(type,id,target,zone)=>{
   await change(s=>moveGroup(s.backup[type==='tag'?'tags':'folders'],id,target,zone));
 }));
-function haptic() {if(state?.prefs.haptics!=='off')navigator.vibrate?.(12);}
+function haptic(override) {const ms=hapticDurationMs(override ?? state?.prefs.haptics);if(ms>0)navigator.vibrate?.(ms);}
 const scrollingOrDragging=installTaskGestures({
   getState:()=>state,getUi:()=>u,perform:guarded(action),haptic,
   move:guarded(async(id,parent,before)=>{

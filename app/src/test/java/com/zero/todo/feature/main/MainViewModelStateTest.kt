@@ -11,6 +11,7 @@ import com.zero.todo.R
 import com.zero.todo.core.common.RecurrenceRule
 import com.zero.todo.core.common.ZeroDateFormatter
 import com.zero.todo.core.designsystem.AppIconSwitcher
+import com.zero.todo.core.designsystem.HapticIntensity
 import com.zero.todo.core.designsystem.ZeroAccent
 import com.zero.todo.core.geofence.GeofenceEvaluator
 import com.zero.todo.core.geofence.GeofenceSyncController
@@ -734,6 +735,20 @@ class MainViewModelStateTest {
         assertEquals(ZeroAccent.Sage, updated.activeAccent)
         assertEquals(AntiMisclickMode.SWIPE_DAMPED, updated.antiMisclickMode)
         assertFalse(updated.hapticsEnabled)
+        assertEquals(HapticIntensity.OFF, updated.hapticIntensity)
+
+        vm.setHapticIntensity(HapticIntensity.STRONG)
+        val strongState = withTimeout(5_000L) {
+            vm.uiState.first { it.hapticIntensity == HapticIntensity.STRONG && it.hapticsEnabled }
+        }
+        assertEquals(HapticIntensity.STRONG, strongState.hapticIntensity)
+        assertTrue(strongState.hapticsEnabled)
+
+        vm.setHapticIntensity(HapticIntensity.LIGHT)
+        val lightState = withTimeout(5_000L) {
+            vm.uiState.first { it.hapticIntensity == HapticIntensity.LIGHT && it.hapticsEnabled }
+        }
+        assertEquals(HapticIntensity.LIGHT, lightState.hapticIntensity)
         assertEquals(ZeroAccent.Sage, iconSwitcher.lastSynced)
         collectJob.cancel()
     }

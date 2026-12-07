@@ -1,4 +1,5 @@
 import {clockTime,btn, esc, formLabel, icon, input, lang, tr} from './ui.mjs';
+import {normalizeHapticIntensity} from './model.mjs';
 
 const pages = {
   account:'cloud_title',
@@ -66,7 +67,7 @@ function appearance(p) {
 }
 
 function interaction(p) {
-  p={antiMisclick:'both',swipeLeft:'complete',swipeRight:'complete',haptics:'on',...p};
+  p={antiMisclick:'both',swipeLeft:'complete',swipeRight:'complete',...p,haptics:normalizeHapticIntensity(p?.haptics)};
   const directions=[['complete',tr('task_swipe_complete')],['delete',tr('action_delete')],['none',tr('task_swipe_none')]];
   const text=(key)=>`<p class="pref-hint">${esc(tr(key))}</p>`;
   const shortcuts=[
@@ -80,7 +81,12 @@ function interaction(p) {
       `<form data-form="capacity" class="pref-custom">${formLabel(tr('web_budget'),input('capacity',p.capacity,'number','required min="60" max="720"'))}
       <button type="submit">${esc(tr('action_save'))}</button></form>`)+
     (p.antiMisclick==='hold'?'':slot('settings_swipe_left',options(directions,'swipeLeft',p))+slot('settings_swipe_right',options(directions,'swipeRight',p)))+
-    slot('settings_section_haptics',text('settings_haptics_desc')+options([['on',tr('settings_toggle_on')],['off',tr('settings_toggle_off')]],'haptics',p))+
+    slot('settings_section_haptics',text('settings_haptics_desc')+options([
+      ['off',tr('settings_haptics_off')],
+      ['light',tr('settings_haptics_light')],
+      ['medium',tr('settings_haptics_medium')],
+      ['strong',tr('settings_haptics_strong')]
+    ],'haptics',p,'pref-grid'))+
     slot('settings_section_shortcuts',`<dl class="pref-shortcuts">${shortcuts.map(([key,label])=>`<div><dt><kbd>${esc(key)}</kbd></dt><dd>${esc(label)}</dd></div>`).join('')}</dl>`);
 }
 

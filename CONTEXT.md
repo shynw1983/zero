@@ -3,13 +3,13 @@
 > **给 AI 的强制指令**：
 > 1. **禁止全盘扫描项目**。先阅读本文件，仅根据下方列出的“当前涉及文件”按需读取代码。
 > 2. 忽略 `build/`、`app/build/`、`.gradle/`、`.kotlin/`、`.codex-attachments/` 等构建、缓存与附件目录。
-> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.33.3）。
+> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.33.4）。
 
 ---
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.33.3`（`versionCode = 110`，Room **12**，备份 **v10**）。
+* **当前发布版本**：`v2.33.4`（`versionCode = 111`，Room **12**，备份 **v10**）。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -42,7 +42,7 @@
   * 分期提醒：`core/common/InstallmentReminder.kt`、`data/repository/TaskRepositoryImpl.kt`、`web/src/installments.mjs`、`web/src/model.mjs`。
   * 清单：`feature/taskdetail/TaskChecklistSection.kt`、`TaskMarkdown.kt`、`web/src/checklist.mjs`（数量、批量添加、调整顺序、复制和复用）。
   * 其他：`feature/triage/TriageDeckOverlay.kt`（30s 清仓）、`feature/ai/AiAssistantDialogs.kt`（AI 智能提取/拆解）、`feature/focus/`、`feature/settings/SettingsOverlay.kt`、`widget/`（桌面小组件）
-  * 设计系统：`core/designsystem/`（`ZeroColors.kt` 等）
+  * 设计系统：`core/designsystem/`（`ZeroColors.kt`、`ZeroHaptics.kt`、`ZeroTheme.kt` 等）
   * 地理围栏与地点搜索：`core/geofence/GeofenceSyncController.kt`、`core/geofence/GooglePlacesSearch.kt`、`core/geofence/PlaceSearchEngine.kt`、`core/geofence/AmapPlaceSearch.kt`、`core/geofence/ZeroGeofenceReceiver.kt`
   * 本地 NLP 快速输入解析：`core/nlp/`；日期/重复格式化：`core/common/`
 * **配置文件**：
@@ -52,6 +52,7 @@
 * **测试**：`app/src/test/java/com/zero/todo/`（含 `LocalizationCompletenessTest`、`MainViewModelStateTest`、`core/geofence/PlaceGeofenceTest.kt`）
 
 ## 3. 已完成功能（默认不要改动）
+* [x] **v2.33.4 触控震动反馈四档强度调节**：Android（`ZeroHaptics.kt`、`UserPreferencesRepository.kt`、`SettingsOverlay.kt`）与 Web（`settings-view.mjs`、`model.mjs`、`app.mjs`）新增「关闭 / 轻柔 / 标准 / 强劲」四档强度设置（默认「标准」，提升振幅与时长，切换时即时震动预览，向下兼容旧开关配置），补齐四语文案与 `ZeroHapticsTest` / Web 单测。
 * [x] **v2.33.3 第三批复核修复 #09–#14**。Web 推送按设备确认并展开重复日程，私人 ICS 保留本地计划时间和显式提醒。双端保留无日期项目内子任务的相对日期，兼容旧版已保存筛选，批量操作跳过只读项。Web 循环实例可单独移除附加提醒、文件和评论。
 * [x] **v2.33.2 第二批复核修复 #07–#08**。Android 选取图片时先读取尺寸，再重新打开文件解码。详情、任务复制、备份与同步快照在同一事务内分段读取附件，兼容旧版已保存的大文件。
 * [x] **v2.33.1 第一批复核修复 #01–#06**。Android 按工作区隔离 WebDAV；双端恢复个人备份保留共享分支评论与活动。服务端忽略旧客户端对共享评论的物理删除，重复接受邀请保留当前角色，私人日历订阅支持创建、读取及轮换。Web 推送按账号和浏览器订阅匹配，注册与发送均限制推送服务地址。回归见 `ZeroBackupManagerTest.kt`、`web/tests/workspace-delivery.test.mjs`、`supabase/tests/zero_workspace_backup_and_delivery.sql`。
@@ -171,6 +172,8 @@
 * [x] **v2.25.0 公开注册与站内邀请**：打开 Android、Web 或 iOS PWA 即可用邮箱验证码登录或注册。新用户选择唯一昵称，旧账号补填一次。任务详情支持以昵称或邮箱查找用户，显示名字后发送邀请；受邀人查看邀请人昵称并在 ZERO 内接受。
 
 ## 4. 当前进度与待解决问题
+
+**2026-12-07 · v2.33.4**。完成双端触控震动反馈四档强度调节（关闭 / 轻柔 / 标准 / 强劲，默认标准档并校准线性马达脉冲时长与振幅，设置页支持即时试震预览）。Android 295 项单测通过、1 项本地 Supabase 联测跳过（含新增 `ZeroHapticsTest`）；Web 62 项单测通过。
 
 **2026-12-07 · v2.33.3**。生产推送迁移已核对服务角色、普通客户端权限及夏令时实例。GitHub 自动调度曾相隔近 6 小时，现由现有 Vercel Pro 项目每 5 分钟调度，GitHub 保留作后备。生产请求日志已确认 09:40 JST 自动调用返回 HTTP 200。Android 291 项通过，另有 1 项需要本地验证码服务的联测跳过。Web 61 项单测和 9 份隔离 SQL 回归通过。Chromium 桌面与手机、iPhone 尺寸 WebKit 及两种引擎的主题回归通过。主题测试使用本地同步响应，避免 WebKit 将阻断的外部请求计为页面错误。通用与 ARM64 安装包已核对签名、架构、16 KB 对齐与 SHA-256。
 

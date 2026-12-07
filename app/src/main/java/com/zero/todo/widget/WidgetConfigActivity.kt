@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import com.zero.todo.R
+import com.zero.todo.core.designsystem.HapticIntensity
 import com.zero.todo.core.designsystem.ZeroAccent
 import com.zero.todo.core.designsystem.ZeroCapsuleShape
 import com.zero.todo.core.designsystem.ZeroSmallShape
@@ -165,7 +166,8 @@ class WidgetConfigActivity : ComponentActivity() {
             ZeroTheme(
                 darkTheme = prefs.isDarkTheme,
                 accent = prefs.accent,
-                hapticsEnabled = prefs.hapticsEnabled
+                hapticsEnabled = prefs.hapticsEnabled,
+                hapticIntensity = prefs.hapticIntensity
             ) {
                 com.zero.todo.feature.account.AccountEntry { WidgetConfigScreen(
                     isQuickCapture = isQuickCapture,

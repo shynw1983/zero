@@ -321,3 +321,16 @@ test('dispatch acknowledges each device separately and reports database acknowle
   await dispatch(request,response);
   assert.equal(response.code,502);
 });
+
+test('haptic intensity normalizes legacy toggles and scales pulse duration', async () => {
+  const {normalizeHapticIntensity, hapticDurationMs} = await import('../src/model.mjs');
+  assert.equal(normalizeHapticIntensity('on'), 'medium');
+  assert.equal(normalizeHapticIntensity(undefined), 'medium');
+  assert.equal(normalizeHapticIntensity('off'), 'off');
+  assert.equal(normalizeHapticIntensity('light'), 'light');
+  assert.equal(normalizeHapticIntensity('strong'), 'strong');
+  assert.equal(hapticDurationMs('off'), 0);
+  assert.ok(hapticDurationMs('light') > 0);
+  assert.ok(hapticDurationMs('light') < hapticDurationMs('medium'));
+  assert.ok(hapticDurationMs('medium') < hapticDurationMs('strong'));
+});

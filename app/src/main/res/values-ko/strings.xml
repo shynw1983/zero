@@ -233,6 +233,10 @@
     <string name="settings_haptics_desc">완료 클릭, 드래그 틱, 2분 완료 부드러운 알림</string>
     <string name="settings_toggle_on">켜기</string>
     <string name="settings_toggle_off">끄기</string>
+    <string name="settings_haptics_off">끄기</string>
+    <string name="settings_haptics_light">약하게</string>
+    <string name="settings_haptics_medium">보통</string>
+    <string name="settings_haptics_strong">강하게</string>
     <string name="settings_section_backup">로컬 데이터 백업 / 내보내기</string>
     <string name="settings_export_json_title">전체 JSON 백업 내보내기</string>
     <string name="settings_export_json_desc">폴더 트리, 할 일, 하위 작업, 태그, 집중 기록 전체 저장</string>

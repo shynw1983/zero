@@ -233,6 +233,10 @@
     <string name="settings_haptics_desc">完了スナップ・並べ替え刻み・2分終了時のソフト通知</string>
     <string name="settings_toggle_on">オン</string>
     <string name="settings_toggle_off">オフ</string>
+    <string name="settings_haptics_off">オフ</string>
+    <string name="settings_haptics_light">弱め</string>
+    <string name="settings_haptics_medium">標準</string>
+    <string name="settings_haptics_strong">強め</string>
     <string name="settings_section_backup">ローカルデータのバックアップ / 出力</string>
     <string name="settings_export_json_title">完全 JSON バックアップを書き出し</string>
     <string name="settings_export_json_desc">階層フォルダ・タスク・サブタスク・タグ・集中履歴を完全保存</string>

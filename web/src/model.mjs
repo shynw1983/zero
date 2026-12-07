@@ -735,3 +735,18 @@ export function rollingEstimationBias(db, now = Date.now(), windowDays = 30) {
     multiplier: Math.max(0.75, Math.min(2.5, rawRatio))
   };
 }
+
+export function normalizeHapticIntensity(value) {
+  const key = String(value ?? '').trim().toLowerCase();
+  if (key === 'off' || key === 'light' || key === 'strong') return key;
+  return 'medium';
+}
+
+export function hapticDurationMs(intensity) {
+  switch (normalizeHapticIntensity(intensity)) {
+    case 'off': return 0;
+    case 'light': return 10;
+    case 'strong': return 38;
+    default: return 22;
+  }
+}
