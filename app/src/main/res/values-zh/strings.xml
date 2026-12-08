@@ -71,6 +71,11 @@
     <string name="undo_restored">已恢复「%1$s」</string>
     <string name="undo_deleted">已删除「%1$s」</string>
     <string name="undo_task_moved">已移动「%1$s」</string>
+    <string name="undo_folder_moved">已移动文件夹「%1$s」</string>
+    <string name="undo_tag_moved">已移动标签「%1$s」</string>
+    <string name="undo_batch_moved">已移动 %1$d 项任务</string>
+    <string name="undo_batch_rescheduled">已改期 %1$d 项任务</string>
+    <string name="undo_batch_tagged">已为 %1$d 项任务添加标签</string>
     <string name="quick_input_placeholder">快速捕捉… 支持 明天 15:00 /目录 !1 #标签</string>
     <string name="quick_input_route">路由</string>
     <string name="quick_input_voice_prompt">说出任务，例如：明天下午3点 /工作 提交方案 !1 #紧急</string>
@@ -310,6 +315,7 @@
     <string name="webdav_status_test_ok">WebDAV 连接正常</string>
     <string name="webdav_status_push_ok">已上传备份至 WebDAV</string>
     <string name="shortcut_search">打开 / 关闭全局搜索</string>
+    <string name="shortcut_undo">撤销最近操作</string>
 
     <!-- v2.0.0: 双态 NOW/VAULT、第一步破冰动量、精力刻度尺、30秒闪电清仓与标签管理 -->
     <string name="mode_now">执行</string>

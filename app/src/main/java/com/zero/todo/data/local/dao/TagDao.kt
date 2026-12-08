@@ -13,6 +13,8 @@ import com.zero.todo.data.local.entity.TaskEntity
 import com.zero.todo.data.local.entity.TaskTagCrossRef
 import com.zero.todo.data.local.entity.TaskWithTags
 import com.zero.todo.data.repository.toDomain
+import com.zero.todo.domain.model.TagPlacement
+import com.zero.todo.domain.model.TagPlacementChange
 import com.zero.todo.domain.model.TagTreeBuilder
 import kotlinx.coroutines.flow.Flow
 
@@ -88,7 +90,7 @@ interface TagDao : com.zero.todo.data.cloud.WorkspaceBatchAccess {
     suspend fun moveTag(tagId: String, newParentId: String?, updatedAt: Long)
 
     @Query("UPDATE tags SET sortOrder = :sortOrder, updatedAt = :updatedAt WHERE id = :tagId AND isDeleted = 0")
-    suspend fun updateTagSortOrder(tagId: String, sortOrder: Int, updatedAt: Long)
+    suspend fun updateTagSortOrder(tagId: String, sortOrder: Int?, updatedAt: Long)
 
     @Transaction
     suspend fun moveTagInOrder(tagId: String, direction: Int, updatedAt: Long) {
@@ -155,6 +157,62 @@ interface TagDao : com.zero.todo.data.cloud.WorkspaceBatchAccess {
         return parentChanged
     }
 
+    @Transaction
+    suspend fun moveTagBetweenWithUndo(
+        tagId: String,
+        targetParentId: String?,
+        precedingId: String?,
+        followingId: String?,
+        updatedAt: Long
+    ): TagPlacementChange? {
+        val beforeTags = getActiveTagsSnapshot()
+        val tagName = beforeTags.firstOrNull { it.id == tagId }?.name ?: return null
+        val beforeMap = beforeTags.associate { it.id to TagPlacement(it.parentId, it.sortOrder) }
+        val parentChanged = moveTagBetween(tagId, targetParentId, precedingId, followingId, updatedAt)
+        val afterMap = getActiveTagsSnapshot().associate { it.id to TagPlacement(it.parentId, it.sortOrder) }
+        val changedIds = beforeMap.keys.filter { id ->
+            afterMap[id] != null && beforeMap[id] != afterMap[id]
+        }
+        if (changedIds.isEmpty()) return null
+        return TagPlacementChange(
+            tagId = tagId,
+            tagName = tagName,
+            parentChanged = parentChanged,
+            before = changedIds.associateWith { beforeMap.getValue(it) },
+            after = changedIds.associateWith { afterMap.getValue(it) }
+        )
+    }
+
+    @Transaction
+    suspend fun undoTagPlacement(change: TagPlacementChange, updatedAt: Long): Boolean {
+        val activeById = getActiveTagsSnapshot().associateBy { it.id }
+        for ((id, previous) in change.before) {
+            val current = activeById[id] ?: return false
+            if (TagPlacement(current.parentId, current.sortOrder) != change.after[id]) {
+                return false
+            }
+            if (previous.parentId != null && activeById[previous.parentId] == null) {
+                return false
+            }
+        }
+        val restoredParents = activeById.mapValues { (id, entity) ->
+            change.before[id]?.parentId ?: entity.parentId
+        }
+        for (id in restoredParents.keys) {
+            val visited = hashSetOf<String>()
+            var cursor: String? = id
+            while (cursor != null) {
+                if (!visited.add(cursor)) return false
+                cursor = restoredParents[cursor]
+            }
+        }
+        for ((id, previous) in change.before) {
+            moveTag(id, previous.parentId, updatedAt)
+            updateTagSortOrder(id, previous.sortOrder, updatedAt)
+        }
+        return true
+    }
+
     @Query("UPDATE tags SET isDeleted = 1, updatedAt = :updatedAt WHERE id = :tagId")
     suspend fun softDeleteTag(tagId: String, updatedAt: Long)
 
@@ -208,10 +266,29 @@ interface TagDao : com.zero.todo.data.cloud.WorkspaceBatchAccess {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertCrossRefs(crossRefs: List<TaskTagCrossRef>)
 
+    @Query("SELECT taskId FROM task_tag_cross_ref WHERE tagId = :tagId AND taskId IN (:taskIds)")
+    suspend fun findTaskIdsWithTag(tagId: String, taskIds: List<String>): List<String>
+
+    @Query("DELETE FROM task_tag_cross_ref WHERE tagId = :tagId AND taskId IN (:taskIds)")
+    suspend fun detachTagFromTasks(tagId: String, taskIds: List<String>)
+
     @Transaction
     suspend fun tagEditableTasks(taskIds: List<String>, tagId: String) {
         val readOnly = batchReadOnlyIds()
         insertCrossRefs(taskIds.distinct().filterNot(readOnly::contains).map { TaskTagCrossRef(it, tagId) })
+    }
+
+    @Transaction
+    suspend fun tagEditableTasksReturningAdded(taskIds: List<String>, tagId: String): List<String> {
+        val readOnly = batchReadOnlyIds()
+        val candidates = taskIds.distinct().filterNot(readOnly::contains)
+        if (candidates.isEmpty()) return emptyList()
+        val existing = findTaskIdsWithTag(tagId, candidates).toHashSet()
+        val added = candidates.filterNot(existing::contains)
+        if (added.isNotEmpty()) {
+            insertCrossRefs(added.map { TaskTagCrossRef(it, tagId) })
+        }
+        return added
     }
 
     @Query("DELETE FROM task_tag_cross_ref")

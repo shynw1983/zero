@@ -2,6 +2,7 @@ package com.zero.todo.data.repository
 
 import com.zero.todo.domain.model.Folder
 import com.zero.todo.domain.model.FolderNode
+import com.zero.todo.domain.model.FolderPlacementChange
 import kotlinx.coroutines.flow.Flow
 
 interface FolderRepository {
@@ -46,6 +47,15 @@ interface FolderRepository {
         beforeFolderId: String? = null,
         afterFolderId: String? = null
     )
+
+    suspend fun reorderFolderBetweenWithUndo(
+        folderId: String,
+        targetParentId: String?,
+        beforeFolderId: String? = null,
+        afterFolderId: String? = null
+    ): FolderPlacementChange?
+
+    suspend fun undoFolderPlacement(change: FolderPlacementChange): Boolean
 
     /**
      * Soft-deletes [folderId] and all of its active descendants.

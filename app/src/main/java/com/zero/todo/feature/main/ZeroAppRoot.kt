@@ -374,6 +374,7 @@ fun ZeroAppRoot(
             onVoiceInputRecognized = viewModel::submitVoiceInput,
             onUndo = viewModel::performUndo,
             onUndoTimeout = viewModel::dismissUndoBanner,
+            onUndoLastAction = viewModel::undoLastAction,
             onToggleTheme = viewModel::toggleTheme,
             onSetDarkTheme = viewModel::setDarkTheme,
             onToggleAccent = viewModel::toggleAccent,

@@ -49,6 +49,7 @@ import com.zero.todo.domain.model.AntiMisclickMode
 import com.zero.todo.domain.model.AppLanguage
 import com.zero.todo.domain.model.EffortTier
 import com.zero.todo.domain.model.AtlasMapSettings
+import com.zero.todo.domain.model.BatchUndoChange
 import com.zero.todo.domain.model.CalendarEvent
 import com.zero.todo.domain.model.CalendarWeekStart
 import com.zero.todo.domain.model.ExecuteTheme
@@ -292,6 +293,7 @@ class MainViewModel @Inject constructor(
         savedStateHandle.getStateFlow(KEY_SETTINGS_OPEN, false)
 
     private val undoBannerFlow = MutableStateFlow<UndoBannerState?>(null)
+    private val undoHistory = ArrayDeque<UndoBannerState>()
     private val backupStatusFlow = MutableStateFlow<BackupUiStatus?>(null)
     private val _expiredReminders = MutableStateFlow<List<ExpiredReminder>>(emptyList())
     val expiredReminders = _expiredReminders.asStateFlow()
@@ -1248,11 +1250,13 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch {
             val previous = calendarEventRepository.deleteEvent(event.id) ?: return@launch
             reminderScheduler.cancelEventReminder(event.id)
-            undoBannerFlow.value = UndoBannerState(
-                taskId = previous.id,
-                taskTitle = previous.title,
-                undoType = UndoType.RESTORE_DELETED_EVENT,
-                deletedEvent = previous
+            recordUndo(
+                UndoBannerState(
+                    taskId = previous.id,
+                    taskTitle = previous.title,
+                    undoType = UndoType.RESTORE_DELETED_EVENT,
+                    deletedEvent = previous
+                )
             )
         }
     }
@@ -1428,8 +1432,20 @@ class MainViewModel @Inject constructor(
     }
 
     fun triageMoveToFolder(task: TaskItem, folderId: String?) = saveTriageAction(task) {
-        taskRepository.moveTaskToFolder(task.id, folderId)
+        val change = taskRepository.moveTaskToFolderWithUndo(task.id, folderId)
         if (folderId != null) userPreferencesRepository.recordTriageFolder(folderId)
+        if (change != null) {
+            recordUndo(
+                UndoBannerState(
+                    taskId = task.id,
+                    taskTitle = task.title,
+                    undoType = UndoType.RESTORE_TASK_PLACEMENT,
+                    placementChange = change,
+                    fromTriage = true
+                )
+            )
+            widgetRefresher.refreshTasks()
+        }
         true
     }
 
@@ -1474,8 +1490,18 @@ class MainViewModel @Inject constructor(
 
     fun placeTag(tagId: String, parentId: String?, precedingId: String?, followingId: String?) {
         viewModelScope.launch {
-            if (tagRepository.moveTagBetween(tagId, parentId, precedingId, followingId)) {
-                widgetRefresher.refreshTasks()
+            val change = tagRepository.moveTagBetweenWithUndo(tagId, parentId, precedingId, followingId)
+                ?: return@launch
+            recordUndo(
+                UndoBannerState(
+                    taskId = change.tagId,
+                    taskTitle = change.tagName,
+                    undoType = UndoType.RESTORE_TAG_PLACEMENT,
+                    tagPlacementChange = change
+                )
+            )
+            widgetRefresher.refreshTasks()
+            if (change.parentChanged) {
                 geofenceController.syncAllGeofences()
             }
         }
@@ -1660,7 +1686,7 @@ class MainViewModel @Inject constructor(
         setSearchOpen(false)
         selectTask(null)
         selectDestination(NavigationDestination.Inbox)
-        undoBannerFlow.value = null
+        clearUndoHistory()
         triageSessionFlow.value = null
         nowTaskRequestFlow.value = null
         pinnedRunwayTaskIdFlow.value = null
@@ -1740,6 +1766,7 @@ class MainViewModel @Inject constructor(
                 }
                 selectTask(null)
                 selectDestination(NavigationDestination.Inbox)
+                clearUndoHistory()
                 rescheduleAllUpcomingReminders()
                 geofenceController.syncAllGeofences()
                 widgetRefresher.refreshTasks()
@@ -1878,7 +1905,18 @@ class MainViewModel @Inject constructor(
     fun placeFolder(folderId: String, parentId: String?, precedingId: String?, followingId: String?) {
         viewModelScope.launch {
             try {
-                folderRepository.reorderFolderBetween(folderId, parentId, precedingId, followingId)
+                val change = folderRepository.reorderFolderBetweenWithUndo(
+                    folderId, parentId, precedingId, followingId
+                ) ?: return@launch
+                recordUndo(
+                    UndoBannerState(
+                        taskId = change.folderId,
+                        taskTitle = change.folderName,
+                        undoType = UndoType.RESTORE_FOLDER_PLACEMENT,
+                        folderPlacementChange = change
+                    )
+                )
+                widgetRefresher.refreshTasks()
             } catch (_: IllegalArgumentException) {
                 // The source or target disappeared after the drag began.
             }
@@ -1973,24 +2011,61 @@ class MainViewModel @Inject constructor(
     }
 
     suspend fun moveVaultTasks(taskIds: List<String>, folderId: String?) {
-        taskRepository.moveTasksToFolder(taskIds, folderId)
+        val changes = taskRepository.moveTasksToFolderWithUndo(taskIds, folderId)
+        if (changes.isNotEmpty()) {
+            recordUndo(
+                UndoBannerState(
+                    taskId = changes.first().taskId,
+                    taskTitle = "",
+                    undoType = UndoType.RESTORE_BATCH_MOVED,
+                    batchChange = BatchUndoChange.MovedTasks(changes),
+                    affectedCount = changes.size
+                )
+            )
+        }
         widgetRefresher.refreshTasks()
     }
 
     suspend fun tagVaultTasks(taskIds: List<String>, tagId: String) {
         val activeIds = taskIds.filter { taskRepository.getTaskById(it)?.isDeleted == false }
-        tagRepository.attachTagToTasks(activeIds, tagId)
+        val added = tagRepository.attachTagToTasksReturningAdded(activeIds, tagId)
+        if (added.isNotEmpty()) {
+            recordUndo(
+                UndoBannerState(
+                    taskId = tagId,
+                    taskTitle = "",
+                    undoType = UndoType.RESTORE_BATCH_TAGGED,
+                    batchChange = BatchUndoChange.TaggedTasks(tagId, added),
+                    affectedCount = added.size
+                )
+            )
+        }
         geofenceController.syncAllGeofences()
         widgetRefresher.refreshTasks()
     }
 
     suspend fun rescheduleVaultTasks(taskIds: List<String>, date: LocalDate) =
-        rescheduleWithReminderReview(taskIds, date)
+        rescheduleWithReminderReview(taskIds, date, recordBatchUndo = true)
 
-    private suspend fun rescheduleWithReminderReview(taskIds: List<String>, date: LocalDate) {
-        taskRepository.rescheduleTasksToDate(taskIds, date)
+    private suspend fun rescheduleWithReminderReview(
+        taskIds: List<String>,
+        date: LocalDate,
+        recordBatchUndo: Boolean = false
+    ) {
+        val change = taskRepository.rescheduleTasksToDateWithUndo(taskIds, date)
         val updated = taskIds.mapNotNull { taskRepository.getTaskById(it) }
         reviewRescheduledReminders(updated)
+        if (recordBatchUndo && change != null) {
+            recordUndo(
+                UndoBannerState(
+                    taskId = change.before.first().taskId,
+                    taskTitle = "",
+                    undoType = UndoType.RESTORE_BATCH_RESCHEDULED,
+                    batchChange = change,
+                    affectedCount = change.before.size
+                )
+            )
+        }
         widgetRefresher.refreshTasks()
     }
 
@@ -2037,7 +2112,18 @@ class MainViewModel @Inject constructor(
 
     fun moveTaskToFolder(taskId: String, targetFolderId: String?) {
         viewModelScope.launch {
-            taskRepository.moveTaskToFolder(taskId, targetFolderId)
+            val change = taskRepository.moveTaskToFolderWithUndo(taskId, targetFolderId)
+            if (change != null) {
+                val title = taskRepository.getTaskById(taskId)?.title.orEmpty()
+                recordUndo(
+                    UndoBannerState(
+                        taskId = taskId,
+                        taskTitle = title,
+                        undoType = UndoType.RESTORE_TASK_PLACEMENT,
+                        placementChange = change
+                    )
+                )
+            }
             widgetRefresher.refreshTasks()
         }
     }
@@ -2089,11 +2175,13 @@ class MainViewModel @Inject constructor(
             if (newCompleted && focusedRunwayTaskIdFlow.value == task.id) {
                 focusedRunwayTaskIdFlow.value = null
             }
-            undoBannerFlow.value = UndoBannerState(
-                taskId = task.id,
-                taskTitle = task.title,
-                undoType = if (newCompleted) UndoType.REVERT_COMPLETE else UndoType.REVERT_UNCOMPLETE,
-                spawnedTaskId = spawned.firstOrNull()?.id
+            recordUndo(
+                UndoBannerState(
+                    taskId = task.id,
+                    taskTitle = task.title,
+                    undoType = if (newCompleted) UndoType.REVERT_COMPLETE else UndoType.REVERT_UNCOMPLETE,
+                    spawnedTaskId = spawned.firstOrNull()?.id
+                )
             )
             widgetRefresher.refreshTasks()
         }
@@ -2129,11 +2217,13 @@ class MainViewModel @Inject constructor(
     }
 
     private suspend fun showTaskPlacementUndo(task: TaskItem, change: TaskPlacementChange) {
-        undoBannerFlow.value = UndoBannerState(
-            taskId = task.id,
-            taskTitle = task.title,
-            undoType = UndoType.RESTORE_TASK_PLACEMENT,
-            placementChange = change
+        recordUndo(
+            UndoBannerState(
+                taskId = task.id,
+                taskTitle = task.title,
+                undoType = UndoType.RESTORE_TASK_PLACEMENT,
+                placementChange = change
+            )
         )
         widgetRefresher.refreshTasks()
     }
@@ -2322,11 +2412,13 @@ class MainViewModel @Inject constructor(
             focusController.syncFocusedTask(change.after.first())
             if (focusedRunwayTaskIdFlow.value == task.id) focusedRunwayTaskIdFlow.value = null
             if (pinnedRunwayTaskIdFlow.value == task.id) pinnedRunwayTaskIdFlow.value = null
-            undoBannerFlow.value = UndoBannerState(
-                taskId = task.id,
-                taskTitle = task.title,
-                undoType = UndoType.RESTORE_TASK_OCCURRENCE,
-                occurrenceChange = change
+            recordUndo(
+                UndoBannerState(
+                    taskId = task.id,
+                    taskTitle = task.title,
+                    undoType = UndoType.RESTORE_TASK_OCCURRENCE,
+                    occurrenceChange = change
+                )
             )
             widgetRefresher.refreshTasks()
         }
@@ -2355,10 +2447,12 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch {
             val copy = taskRepository.duplicateTaskSubtree(task.id, copySuffix) ?: return@launch
             selectTask(copy.id)
-            undoBannerFlow.value = UndoBannerState(
-                taskId = copy.id,
-                taskTitle = task.title,
-                undoType = UndoType.RESTORE_DUPLICATED_TASK
+            recordUndo(
+                UndoBannerState(
+                    taskId = copy.id,
+                    taskTitle = task.title,
+                    undoType = UndoType.RESTORE_DUPLICATED_TASK
+                )
             )
             widgetRefresher.refreshTasks()
         }
@@ -2506,10 +2600,12 @@ class MainViewModel @Inject constructor(
             if (deletedIds.any { it == focusedRunwayTaskIdFlow.value }) {
                 focusedRunwayTaskIdFlow.value = null
             }
-            undoBannerFlow.value = UndoBannerState(
-                taskId = task.id,
-                taskTitle = task.title,
-                undoType = UndoType.RESTORE_DELETED_TASK
+            recordUndo(
+                UndoBannerState(
+                    taskId = task.id,
+                    taskTitle = task.title,
+                    undoType = UndoType.RESTORE_DELETED_TASK
+                )
             )
             widgetRefresher.refreshTasks()
         }
@@ -2536,8 +2632,37 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    private fun recordUndo(banner: UndoBannerState) {
+        synchronized(undoHistory) {
+            undoHistory.addLast(banner)
+            while (undoHistory.size > MAX_UNDO_HISTORY) {
+                undoHistory.removeFirst()
+            }
+        }
+        undoBannerFlow.value = banner
+    }
+
+    private fun clearUndoHistory() {
+        synchronized(undoHistory) {
+            undoHistory.clear()
+        }
+        undoBannerFlow.value = null
+    }
+
+    fun undoLastAction(): Boolean {
+        val latest = synchronized(undoHistory) { undoHistory.lastOrNull() } ?: return false
+        performUndo(latest)
+        return true
+    }
+
     override fun performUndo(banner: UndoBannerState) {
-        if (!undoBannerFlow.compareAndSet(banner, null)) return
+        val removed = synchronized(undoHistory) {
+            undoHistory.removeIf { it.id == banner.id }
+        }
+        if (!removed) return
+        if (undoBannerFlow.value?.id == banner.id) {
+            undoBannerFlow.value = null
+        }
         viewModelScope.launch {
             when (banner.undoType) {
                 UndoType.REVERT_COMPLETE -> {
@@ -2560,7 +2685,12 @@ class MainViewModel @Inject constructor(
                     restoreTaskAndReminders(banner.taskId)
                 }
                 UndoType.RESTORE_TASK_PLACEMENT -> {
-                    banner.placementChange?.let { taskRepository.undoTaskPlacement(it) }
+                    val restored = banner.placementChange?.let { taskRepository.undoTaskPlacement(it) } ?: false
+                    if (restored && banner.fromTriage) {
+                        triageSessionFlow.update { session ->
+                            session?.copy(setAsideTaskIds = session.setAsideTaskIds - banner.taskId)
+                        }
+                    }
                 }
                 UndoType.RESTORE_TASK_OCCURRENCE -> {
                     val change = banner.occurrenceChange ?: return@launch
@@ -2579,6 +2709,35 @@ class MainViewModel @Inject constructor(
                     banner.deletedEvent?.let { restored ->
                         calendarEventRepository.restoreEvent(restored)
                         reminderScheduler.syncEventReminder(restored)
+                    }
+                }
+                UndoType.RESTORE_FOLDER_PLACEMENT -> {
+                    banner.folderPlacementChange?.let { folderRepository.undoFolderPlacement(it) }
+                }
+                UndoType.RESTORE_TAG_PLACEMENT -> {
+                    val restored = banner.tagPlacementChange?.let { tagRepository.undoTagPlacement(it) } ?: false
+                    if (restored) geofenceController.syncAllGeofences()
+                }
+                UndoType.RESTORE_BATCH_MOVED -> {
+                    val moved = banner.batchChange as? BatchUndoChange.MovedTasks
+                    if (moved != null) {
+                        taskRepository.undoBatchTaskPlacements(moved.changes)
+                    }
+                }
+                UndoType.RESTORE_BATCH_RESCHEDULED -> {
+                    val rescheduled = banner.batchChange as? BatchUndoChange.RescheduledTasks
+                    if (rescheduled != null) {
+                        val restoredIds = taskRepository.undoBatchReschedule(rescheduled)
+                        if (restoredIds.isNotEmpty()) {
+                            reviewRescheduledReminders(restoredIds.mapNotNull { taskRepository.getTaskById(it) })
+                        }
+                    }
+                }
+                UndoType.RESTORE_BATCH_TAGGED -> {
+                    val tagged = banner.batchChange as? BatchUndoChange.TaggedTasks
+                    if (tagged != null) {
+                        tagRepository.detachTagFromTasks(tagged.addedTaskIds, tagged.tagId)
+                        geofenceController.syncAllGeofences()
                     }
                 }
             }
@@ -3143,6 +3302,7 @@ class MainViewModel @Inject constructor(
     }
 
     companion object {
+        internal const val MAX_UNDO_HISTORY = 10
         private const val KEY_DESTINATION = "zero_selected_destination"
         private const val KEY_SELECTED_TASK_ID = "zero_selected_task_id"
         private const val KEY_INCLUDE_SUBFOLDERS = "zero_include_subfolders"

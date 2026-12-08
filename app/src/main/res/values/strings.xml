@@ -71,6 +71,11 @@
     <string name="undo_restored">Restored \"%1$s\"</string>
     <string name="undo_deleted">Deleted \"%1$s\"</string>
     <string name="undo_task_moved">Moved \"%1$s\"</string>
+    <string name="undo_folder_moved">Moved folder \"%1$s\"</string>
+    <string name="undo_tag_moved">Moved tag \"%1$s\"</string>
+    <string name="undo_batch_moved">Moved %1$d tasks</string>
+    <string name="undo_batch_rescheduled">Rescheduled %1$d tasks</string>
+    <string name="undo_batch_tagged">Tagged %1$d tasks</string>
     <string name="quick_input_placeholder">Capture… e.g. tomorrow 15:00 /Work !1 #tag</string>
     <string name="quick_input_route">Route</string>
     <string name="quick_input_voice_prompt">Speak a task, e.g. Tomorrow 3pm /Work Submit report !1 #urgent</string>
@@ -310,6 +315,7 @@
     <string name="webdav_status_test_ok">WebDAV connection verified</string>
     <string name="webdav_status_push_ok">Backup pushed to WebDAV</string>
     <string name="shortcut_search">Toggle global search</string>
+    <string name="shortcut_undo">Undo recent action</string>
 
     <!-- v2.0.0: Dual-State NOW/VAULT, First-Step Momentum, Day Capacity, Triage Deck & Tag Management -->
     <string name="mode_now">NOW</string>

@@ -43,7 +43,10 @@ import com.zero.todo.core.designsystem.ZeroMotion
 import com.zero.todo.core.designsystem.ZeroTheme
 import com.zero.todo.core.designsystem.hairlineBorder
 import com.zero.todo.data.repository.TaskOccurrenceChange
+import com.zero.todo.domain.model.BatchUndoChange
 import com.zero.todo.domain.model.CalendarEvent
+import com.zero.todo.domain.model.FolderPlacementChange
+import com.zero.todo.domain.model.TagPlacementChange
 import com.zero.todo.domain.model.TaskPlacementChange
 
 data class UndoBannerState(
@@ -53,9 +56,14 @@ data class UndoBannerState(
     val undoType: UndoType,
     val spawnedTaskId: String? = null,
     val placementChange: TaskPlacementChange? = null,
-    val durationMillis: Long = 3_000L,
+    val durationMillis: Long = 4_500L,
     val occurrenceChange: TaskOccurrenceChange? = null,
-    val deletedEvent: CalendarEvent? = null
+    val deletedEvent: CalendarEvent? = null,
+    val folderPlacementChange: FolderPlacementChange? = null,
+    val tagPlacementChange: TagPlacementChange? = null,
+    val batchChange: BatchUndoChange? = null,
+    val affectedCount: Int = 0,
+    val fromTriage: Boolean = false
 )
 
 enum class UndoType {
@@ -65,7 +73,12 @@ enum class UndoType {
     RESTORE_TASK_PLACEMENT,
     RESTORE_TASK_OCCURRENCE,
     RESTORE_DUPLICATED_TASK,
-    RESTORE_DELETED_EVENT
+    RESTORE_DELETED_EVENT,
+    RESTORE_FOLDER_PLACEMENT,
+    RESTORE_TAG_PLACEMENT,
+    RESTORE_BATCH_MOVED,
+    RESTORE_BATCH_RESCHEDULED,
+    RESTORE_BATCH_TAGGED
 }
 
 /**
@@ -111,6 +124,11 @@ fun UndoCapsule(
             UndoType.RESTORE_TASK_OCCURRENCE -> stringResource(R.string.undo_task_occurrence_skipped, activeBanner.taskTitle)
             UndoType.RESTORE_DUPLICATED_TASK -> stringResource(R.string.undo_task_duplicated, activeBanner.taskTitle)
             UndoType.RESTORE_DELETED_EVENT -> stringResource(R.string.cal_event_undo_deleted, activeBanner.taskTitle)
+            UndoType.RESTORE_FOLDER_PLACEMENT -> stringResource(R.string.undo_folder_moved, activeBanner.taskTitle)
+            UndoType.RESTORE_TAG_PLACEMENT -> stringResource(R.string.undo_tag_moved, activeBanner.taskTitle)
+            UndoType.RESTORE_BATCH_MOVED -> stringResource(R.string.undo_batch_moved, activeBanner.affectedCount)
+            UndoType.RESTORE_BATCH_RESCHEDULED -> stringResource(R.string.undo_batch_rescheduled, activeBanner.affectedCount)
+            UndoType.RESTORE_BATCH_TAGGED -> stringResource(R.string.undo_batch_tagged, activeBanner.affectedCount)
         }
 
         Box(

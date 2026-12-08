@@ -19,9 +19,11 @@ import com.zero.todo.data.local.entity.TaskAttachmentEntity
 import com.zero.todo.data.local.entity.TaskFileEntity
 import com.zero.todo.data.local.entity.TaskTagCrossRef
 import com.zero.todo.data.local.entity.TaskTemplateEntity
+import com.zero.todo.domain.model.BatchUndoChange
 import com.zero.todo.domain.model.PlaceTriggerMode
 import com.zero.todo.domain.model.TaskComment
 import com.zero.todo.domain.model.TaskCommentKind
+import com.zero.todo.domain.model.TaskDeadlineSnapshot
 import com.zero.todo.domain.model.TaskFileItem
 import com.zero.todo.domain.model.TaskItem
 import com.zero.todo.domain.model.TaskPlacement
@@ -542,22 +544,36 @@ class TaskRepositoryImpl @Inject constructor(
     }
 
     override suspend fun undoTaskPlacement(change: TaskPlacementChange): Boolean = database.withTransaction {
-        val task = taskDao.getTaskById(change.taskId) ?: return@withTransaction false
-        if (task.placement() != change.after) return@withTransaction false
+        undoTaskPlacementInTx(change)
+    }
+
+    override suspend fun undoBatchTaskPlacements(changes: List<TaskPlacementChange>): Boolean = database.withTransaction {
+        var restoredAny = false
+        for (change in changes.asReversed()) {
+            if (undoTaskPlacementInTx(change)) {
+                restoredAny = true
+            }
+        }
+        restoredAny
+    }
+
+    private suspend fun undoTaskPlacementInTx(change: TaskPlacementChange): Boolean {
+        val task = taskDao.getTaskById(change.taskId) ?: return false
+        if (task.placement() != change.after) return false
         val previous = change.before
-        if (previous.folderId != null && folderDao.getFolderById(previous.folderId) == null) return@withTransaction false
-        if (!canAssignParent(task.id, previous.parentTaskId)) return@withTransaction false
+        if (previous.folderId != null && folderDao.getFolderById(previous.folderId) == null) return false
+        if (!canAssignParent(task.id, previous.parentTaskId)) return false
         for ((siblingId, placements) in change.rebalancedSiblings) {
-            if (taskDao.getTaskById(siblingId)?.placement() != placements.second) return@withTransaction false
+            if (taskDao.getTaskById(siblingId)?.placement() != placements.second) return false
         }
         change.descendantFoldersBefore?.let { folders ->
             val current = taskDao.getDescendantFolders(task.id)
             if (current.size != folders.size || current.any { it.id !in folders || it.folderId != change.after.folderId }) {
-                return@withTransaction false
+                return false
             }
             val restore = folders.filterValues { it != change.after.folderId }.entries.groupBy({ it.value }, { it.key })
             for (folder in restore.keys) {
-                if (folder != null && folderDao.getFolderById(folder) == null) return@withTransaction false
+                if (folder != null && folderDao.getFolderById(folder) == null) return false
             }
             for ((folder, ids) in restore) changeFolders(ids, folder)
         }
@@ -566,7 +582,7 @@ class TaskRepositoryImpl @Inject constructor(
         for ((siblingId, placements) in change.rebalancedSiblings) {
             taskDao.updateSortOrder(siblingId, placements.first.sortOrder, now)
         }
-        true
+        return true
     }
 
     private fun TaskEntity.placement() = TaskPlacement(folderId, parentTaskId, sortOrder)
@@ -584,47 +600,87 @@ class TaskRepositoryImpl @Inject constructor(
 
     override suspend fun moveTaskToFolder(taskId: String, targetFolderId: String?) {
         database.withTransaction {
-            val task = requireNotNull(taskDao.getTaskById(taskId)) { "Task not found: $taskId" }
-            if (targetFolderId != null) {
-                requireNotNull(folderDao.getFolderById(targetFolderId)) {
-                    "Target folder does not exist or is deleted: $targetFolderId"
-                }
-            }
-            val newOrder = if (task.parentTaskId == null) {
-                nextSortOrder(targetFolderId, parentTaskId = null)
-            } else {
-                task.sortOrder
-            }
-            val now = System.currentTimeMillis()
-            taskDao.moveTaskToFolder(
-                taskId = taskId,
-                folderId = targetFolderId,
-                sortOrder = newOrder,
-                updatedAt = now
-            )
-            val descendants = taskDao.getDescendantTaskIds(taskId).filter { it != taskId }
-            changeFolders(descendants, targetFolderId)
+            moveTaskToFolderInTx(taskId, targetFolderId)
         }
     }
 
-    override suspend fun moveTasksToFolder(taskIds: List<String>, targetFolderId: String?) {
+    override suspend fun moveTaskToFolderWithUndo(taskId: String, targetFolderId: String?): TaskPlacementChange? =
         database.withTransaction {
-            val readOnly = taskDao.batchReadOnlyIds()
-            val moving = taskIds.distinct().filterNot(readOnly::contains).mapNotNull { taskDao.getTaskById(it) }
-                .filterNot { it.isDeleted }
-            val covered = HashSet<String>()
-            val eligible = moving.filter { task ->
-                val branch = taskDao.getDescendantTaskIds(task.id)
-                if (branch.any(readOnly::contains)) false else {
-                    covered.addAll(branch.filterNot { it == task.id })
-                    true
-                }
-            }
-            eligible.filter { it.id !in covered && it.folderId != targetFolderId }.forEach { task ->
-                if (task.parentTaskId != null) promoteSubtaskToTopLevel(task.id)
-                moveTaskToFolder(task.id, targetFolderId)
+            val task = taskDao.getTaskById(taskId) ?: return@withTransaction null
+            if (task.folderId == targetFolderId) return@withTransaction null
+            val before = task.placement()
+            val descendantFoldersBefore = taskDao.getDescendantFolders(taskId).associate { it.id to it.folderId }
+            moveTaskToFolderInTx(taskId, targetFolderId)
+            val after = taskDao.getTaskById(taskId)?.placement() ?: return@withTransaction null
+            TaskPlacementChange(
+                taskId = taskId,
+                before = before,
+                after = after,
+                descendantFoldersBefore = descendantFoldersBefore
+            )
+        }
+
+    private suspend fun moveTaskToFolderInTx(taskId: String, targetFolderId: String?) {
+        val task = requireNotNull(taskDao.getTaskById(taskId)) { "Task not found: $taskId" }
+        if (targetFolderId != null) {
+            requireNotNull(folderDao.getFolderById(targetFolderId)) {
+                "Target folder does not exist or is deleted: $targetFolderId"
             }
         }
+        val newOrder = if (task.parentTaskId == null) {
+            nextSortOrder(targetFolderId, parentTaskId = null)
+        } else {
+            task.sortOrder
+        }
+        val now = System.currentTimeMillis()
+        taskDao.moveTaskToFolder(
+            taskId = taskId,
+            folderId = targetFolderId,
+            sortOrder = newOrder,
+            updatedAt = now
+        )
+        val descendants = taskDao.getDescendantTaskIds(taskId).filter { it != taskId }
+        changeFolders(descendants, targetFolderId)
+    }
+
+    override suspend fun moveTasksToFolder(taskIds: List<String>, targetFolderId: String?) {
+        moveTasksToFolderWithUndo(taskIds, targetFolderId)
+    }
+
+    override suspend fun moveTasksToFolderWithUndo(
+        taskIds: List<String>,
+        targetFolderId: String?
+    ): List<TaskPlacementChange> = database.withTransaction {
+        val readOnly = taskDao.batchReadOnlyIds()
+        val moving = taskIds.distinct().filterNot(readOnly::contains).mapNotNull { taskDao.getTaskById(it) }
+            .filterNot { it.isDeleted }
+        val covered = HashSet<String>()
+        val eligible = moving.filter { task ->
+            val branch = taskDao.getDescendantTaskIds(task.id)
+            if (branch.any(readOnly::contains)) false else {
+                covered.addAll(branch.filterNot { it == task.id })
+                true
+            }
+        }
+        val changes = mutableListOf<TaskPlacementChange>()
+        eligible.filter { it.id !in covered && it.folderId != targetFolderId }.forEach { task ->
+            val before = task.placement()
+            val descendantFoldersBefore = taskDao.getDescendantFolders(task.id).associate { it.id to it.folderId }
+            if (task.parentTaskId != null) promoteSubtaskToTopLevel(task.id)
+            moveTaskToFolderInTx(task.id, targetFolderId)
+            val after = taskDao.getTaskById(task.id)?.placement()
+            if (after != null) {
+                changes.add(
+                    TaskPlacementChange(
+                        taskId = task.id,
+                        before = before,
+                        after = after,
+                        descendantFoldersBefore = descendantFoldersBefore
+                    )
+                )
+            }
+        }
+        changes
     }
 
     override suspend fun moveTaskUnderParent(taskId: String, parentTaskId: String): Boolean =
@@ -635,14 +691,24 @@ class TaskRepositoryImpl @Inject constructor(
         }
 
     override suspend fun rescheduleTasksToDate(taskIds: List<String>, targetDate: LocalDate) {
-        if (taskIds.isEmpty()) return
+        rescheduleTasksToDateWithUndo(taskIds, targetDate)
+    }
+
+    override suspend fun rescheduleTasksToDateWithUndo(
+        taskIds: List<String>,
+        targetDate: LocalDate
+    ): BatchUndoChange.RescheduledTasks? {
+        if (taskIds.isEmpty()) return null
         val zoneId = ZoneId.systemDefault()
         val now = System.currentTimeMillis()
-        database.withTransaction {
+        return database.withTransaction {
             val readOnly = taskDao.batchReadOnlyIds()
-            for (taskId in taskIds) {
+            val snapshots = mutableListOf<TaskDeadlineSnapshot>()
+            val afterDueMillis = linkedMapOf<String, Long?>()
+            for (taskId in taskIds.distinct()) {
                 if (taskId in readOnly) continue
                 val entity = taskDao.getTaskById(taskId) ?: continue
+                if (entity.isDeleted) continue
                 val newDueMillis = if (entity.isAllDay || entity.dueDate == null) {
                     ZeroDateFormatter.startOfDayMillis(targetDate, zoneId)
                 } else {
@@ -656,19 +722,36 @@ class TaskRepositoryImpl @Inject constructor(
                 } else {
                     entity.reminderAt
                 }
+                val oldExtra = decodeExtraReminders(entity.extraReminders)
                 val newExtra = if (entity.reminderDisabled) emptyList() else {
-                    val existing = decodeExtraReminders(entity.extraReminders)
                     if (entity.dueDate != null) {
-                        existing.map { rem ->
+                        oldExtra.map { rem ->
                             TaskReminderTiming.moved(entity.dueDate, rem, newDueMillis, entity.isAllDay, entity.isAllDay, zone = zoneId)
                         }
-                    } else existing
+                    } else oldExtra
                 }.filter { it != newReminder }
+                val newEncodedExtra = encodeExtraReminders(newExtra)
+                if (entity.dueDate == newDueMillis &&
+                    entity.reminderAt == newReminder &&
+                    entity.extraReminders == newEncodedExtra
+                ) {
+                    continue
+                }
+                snapshots.add(
+                    TaskDeadlineSnapshot(
+                        taskId = entity.id,
+                        dueDate = entity.dueDate,
+                        reminderAt = entity.reminderAt,
+                        extraReminders = oldExtra,
+                        deferCount = entity.deferCount
+                    )
+                )
+                afterDueMillis[entity.id] = newDueMillis
                 taskDao.updateTask(
                     entity.copy(
                         dueDate = newDueMillis,
                         reminderAt = newReminder,
-                        extraReminders = encodeExtraReminders(newExtra),
+                        extraReminders = newEncodedExtra,
                         deferCount = if (entity.dueDate != null && newDueMillis > entity.dueDate) {
                             entity.deferCount + 1
                         } else {
@@ -678,8 +761,30 @@ class TaskRepositoryImpl @Inject constructor(
                     )
                 )
             }
+            if (snapshots.isEmpty()) null else BatchUndoChange.RescheduledTasks(snapshots, afterDueMillis)
         }
     }
+
+    override suspend fun undoBatchReschedule(change: BatchUndoChange.RescheduledTasks): List<String> =
+        database.withTransaction {
+            val now = System.currentTimeMillis()
+            val restoredIds = mutableListOf<String>()
+            for (snap in change.before) {
+                val current = taskDao.getTaskById(snap.taskId) ?: continue
+                if (current.isDeleted || current.dueDate != change.afterDueMillis[snap.taskId]) continue
+                taskDao.updateTask(
+                    current.copy(
+                        dueDate = snap.dueDate,
+                        reminderAt = snap.reminderAt,
+                        extraReminders = encodeExtraReminders(snap.extraReminders),
+                        deferCount = snap.deferCount,
+                        updatedAt = now
+                    )
+                )
+                restoredIds.add(snap.taskId)
+            }
+            restoredIds
+        }
 
     override suspend fun planOverdueTasksForToday(
         taskIds: List<String>, schedule: com.zero.todo.core.common.TaskSchedule

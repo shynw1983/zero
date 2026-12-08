@@ -71,6 +71,11 @@
     <string name="undo_restored">「%1$s」を復元しました</string>
     <string name="undo_deleted">「%1$s」を削除しました</string>
     <string name="undo_task_moved">「%1$s」を移動しました</string>
+    <string name="undo_folder_moved">フォルダ「%1$s」を移動しました</string>
+    <string name="undo_tag_moved">タグ「%1$s」を移動しました</string>
+    <string name="undo_batch_moved">%1$d 件のタスクを移動しました</string>
+    <string name="undo_batch_rescheduled">%1$d 件のタスクの期限を変更しました</string>
+    <string name="undo_batch_tagged">%1$d 件のタスクにタグを付けました</string>
     <string name="quick_input_placeholder">高速入力… 例: 明日 15:00 /仕事 !1 #タグ</string>
     <string name="quick_input_route">保存先</string>
     <string name="quick_input_voice_prompt">タスクを話してください（例: 明日 15:00 /仕事 企画書提出 !1 #重要）</string>
@@ -310,6 +315,7 @@
     <string name="webdav_status_test_ok">WebDAV 接続を確認しました</string>
     <string name="webdav_status_push_ok">WebDAV へバックアップを送信しました</string>
     <string name="shortcut_search">全体検索を開閉</string>
+    <string name="shortcut_undo">直前の操作を元に戻す</string>
 
     <!-- v2.0.0: NOW/VAULT 二重モード・最初の一歩・容量ゲージ・30秒トリアージ・タグ管理 -->
     <string name="mode_now">実行</string>

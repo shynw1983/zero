@@ -904,6 +904,7 @@ fun SettingsOverlay(
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             ShortcutRow("Ctrl / Cmd + N", stringResource(R.string.shortcut_quick_input))
                             ShortcutRow("Ctrl / Cmd + F", stringResource(R.string.shortcut_search))
+                            ShortcutRow("Ctrl / Cmd + Z", stringResource(R.string.shortcut_undo))
                             ShortcutRow("Esc", stringResource(R.string.shortcut_escape))
                             ShortcutRow("Ctrl / Cmd + ,", stringResource(R.string.shortcut_settings))
                             ShortcutRow("Ctrl / Cmd + 1..5", stringResource(R.string.shortcut_smart_views))

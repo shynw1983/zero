@@ -69,7 +69,9 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
@@ -275,6 +277,7 @@ data class ZeroShellCallbacks(
     val onVoiceInputRecognized: (String) -> Unit = {},
     val onUndo: (UndoBannerState) -> Unit = {},
     val onUndoTimeout: (Long) -> Unit = {},
+    val onUndoLastAction: () -> Boolean = { false },
     val onToggleTheme: () -> Unit = {},
     val onSetDarkTheme: (Boolean) -> Unit = {},
     val onToggleAccent: () -> Unit = {},
@@ -355,6 +358,7 @@ fun ZeroAdaptiveShell(
 ) {
     val colors = ZeroTheme.colors
     val focusManager = LocalFocusManager.current
+    val haptics = rememberZeroHaptics()
     val quickInputFocusRequester = remember { FocusRequester() }
 
     var createFolderParent by remember { mutableStateOf<Folder?>(null) }
@@ -500,6 +504,19 @@ fun ZeroAdaptiveShell(
                     }
                 }
                 else -> false
+            }
+        }
+        .onKeyEvent { keyEvent ->
+            if (keyEvent.type != KeyEventType.KeyDown) return@onKeyEvent false
+            val modPressed = keyEvent.isCtrlPressed || keyEvent.isMetaPressed
+            if (modPressed && !keyEvent.isShiftPressed && keyEvent.key == Key.Z &&
+                !uiState.isSettingsOpen && !uiState.focusState.isActive
+            ) {
+                val undone = callbacks.onUndoLastAction()
+                if (undone) haptics.confirm()
+                undone
+            } else {
+                false
             }
         }
 

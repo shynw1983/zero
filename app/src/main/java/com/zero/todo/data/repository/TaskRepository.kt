@@ -2,6 +2,7 @@ package com.zero.todo.data.repository
 
 import com.zero.todo.core.common.InstallmentRule
 import com.zero.todo.data.local.entity.SyncedPreferenceEntity
+import com.zero.todo.domain.model.BatchUndoChange
 import com.zero.todo.domain.model.PlaceTriggerMode
 import com.zero.todo.domain.model.TaskComment
 import com.zero.todo.domain.model.TaskCommentKind
@@ -98,15 +99,20 @@ interface TaskRepository {
     ): TaskPlacementChange?
     suspend fun outdentTask(taskId: String): TaskPlacementChange?
     suspend fun undoTaskPlacement(change: TaskPlacementChange): Boolean
+    suspend fun undoBatchTaskPlacements(changes: List<TaskPlacementChange>): Boolean
 
     suspend fun moveTaskToFolder(taskId: String, targetFolderId: String?)
+    suspend fun moveTaskToFolderWithUndo(taskId: String, targetFolderId: String?): TaskPlacementChange?
     suspend fun moveTasksToFolder(taskIds: List<String>, targetFolderId: String?)
+    suspend fun moveTasksToFolderWithUndo(taskIds: List<String>, targetFolderId: String?): List<TaskPlacementChange>
     suspend fun moveTaskUnderParent(taskId: String, parentTaskId: String): Boolean
 
     /**
      * Reschedules a list of tasks to [targetDate], preserving specific clock times on timed tasks.
      */
     suspend fun rescheduleTasksToDate(taskIds: List<String>, targetDate: LocalDate)
+    suspend fun rescheduleTasksToDateWithUndo(taskIds: List<String>, targetDate: LocalDate): BatchUndoChange.RescheduledTasks?
+    suspend fun undoBatchReschedule(change: BatchUndoChange.RescheduledTasks): List<String>
     suspend fun planOverdueTasksForToday(taskIds: List<String>, schedule: com.zero.todo.core.common.TaskSchedule)
 
     /**

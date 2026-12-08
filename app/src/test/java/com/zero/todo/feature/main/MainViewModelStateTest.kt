@@ -46,6 +46,7 @@ import com.zero.todo.domain.model.WorkspaceMode
 import com.zero.todo.domain.usecase.GetFolderTreeUseCase
 import com.zero.todo.feature.folder.NavigationDestination
 import com.zero.todo.feature.tasklist.UndoType
+import com.zero.todo.domain.model.TagTreeBuilder
 import com.zero.todo.widget.NoOpWidgetRefresher
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -1253,5 +1254,133 @@ class MainViewModelStateTest {
         assertTrue(!b2.slot.isOverCapacity)
         assertEquals(240, limit.limitMinutes)
         assertTrue(b3.slot.isOverCapacity)
+    }
+
+    @Test
+    fun `structural folder tag task and batch moves undo in LIFO stack after banner dismissal`() = runBlocking {
+        val folderA = folderRepository.createFolder("Folder A")
+        val folderB = folderRepository.createFolder("Folder B")
+        val tag1 = tagRepository.createTag("Tag 1")
+        val tag2 = tagRepository.createTag("Tag 2")
+        val rootTask = taskRepository.createTask("Project Root", folderId = folderA.id)
+        val subTask = taskRepository.createTask("Child Task", folderId = folderA.id, parentTaskId = rootTask.id)
+        val soloTask = taskRepository.createTask("Solo Task", folderId = folderA.id)
+        tagRepository.attachTagToTask(rootTask.id, tag1.id)
+
+        val vm = newViewModel()
+        val collectJob = launch(Dispatchers.Default) { vm.uiState.collect {} }
+
+        // 1. Move folderB under folderA -> undo banner appears
+        vm.placeFolder(folderB.id, parentId = folderA.id, precedingId = null, followingId = null)
+        val folderBanner = withTimeout(5_000L) {
+            vm.uiState.first { it.undoBanner?.undoType == UndoType.RESTORE_FOLDER_PLACEMENT }.undoBanner!!
+        }
+        assertEquals(folderA.id, folderRepository.getFolderById(folderB.id)?.parentId)
+
+        // 2. Move tag2 under tag1
+        vm.placeTag(tag2.id, parentId = tag1.id, precedingId = null, followingId = null)
+        withTimeout(5_000L) {
+            vm.uiState.first { it.undoBanner?.undoType == UndoType.RESTORE_TAG_PLACEMENT }
+        }
+        assertEquals(tag1.id, database.tagDao().getActiveTagsSnapshot().first { it.id == tag2.id }.parentId)
+
+        // 3. Move soloTask to folderB
+        vm.moveTaskToFolder(soloTask.id, folderB.id)
+        withTimeout(5_000L) {
+            vm.uiState.first { it.undoBanner?.taskId == soloTask.id && it.undoBanner?.undoType == UndoType.RESTORE_TASK_PLACEMENT }
+        }
+        assertEquals(folderB.id, taskRepository.getTaskById(soloTask.id)?.folderId)
+
+        // 4. Batch tag rootTask & soloTask with tag1 (rootTask already had tag1)
+        vm.tagVaultTasks(listOf(rootTask.id, soloTask.id), tag1.id)
+        withTimeout(5_000L) {
+            vm.uiState.first { it.undoBanner?.undoType == UndoType.RESTORE_BATCH_TAGGED }
+        }
+        assertTrue(taskRepository.getTaskById(soloTask.id)?.tags?.any { it.id == tag1.id } == true)
+
+        // 5. Batch move rootTask & soloTask to folderB
+        vm.moveVaultTasks(listOf(rootTask.id, soloTask.id), folderB.id)
+        withTimeout(5_000L) {
+            vm.uiState.first { it.undoBanner?.undoType == UndoType.RESTORE_BATCH_MOVED }
+        }
+        assertEquals(folderB.id, taskRepository.getTaskById(rootTask.id)?.folderId)
+        assertEquals(folderB.id, taskRepository.getTaskById(subTask.id)?.folderId)
+
+        // 6. Batch reschedule soloTask
+        val targetDate = LocalDate.now().plusDays(4)
+        vm.rescheduleVaultTasks(listOf(soloTask.id), targetDate)
+        val lastBanner = withTimeout(5_000L) {
+            vm.uiState.first { it.undoBanner?.undoType == UndoType.RESTORE_BATCH_RESCHEDULED }.undoBanner!!
+        }
+        assertEquals(ZeroDateFormatter.startOfDayMillis(targetDate), taskRepository.getTaskById(soloTask.id)?.dueDate)
+
+        // Dismiss banner timeout (must NOT clear multi-step undo stack)
+        vm.dismissUndoBanner(lastBanner.id)
+        withTimeout(5_000L) { vm.uiState.first { it.undoBanner == null } }
+
+        // Undo 6: batch reschedule
+        assertTrue(vm.undoLastAction())
+        withTimeout(5_000L) {
+            while (taskRepository.getTaskById(soloTask.id)?.dueDate != null) kotlinx.coroutines.delay(20)
+        }
+
+        // Undo 5: batch move
+        assertTrue(vm.undoLastAction())
+        withTimeout(5_000L) {
+            while (taskRepository.getTaskById(rootTask.id)?.folderId != folderA.id) kotlinx.coroutines.delay(20)
+        }
+        assertEquals(folderA.id, taskRepository.getTaskById(subTask.id)?.folderId)
+
+        // Undo 4: batch tag (removes from soloTask, preserves pre-existing tag1 on rootTask)
+        assertTrue(vm.undoLastAction())
+        withTimeout(5_000L) {
+            while (taskRepository.getTaskById(soloTask.id)?.tags?.any { it.id == tag1.id } == true) kotlinx.coroutines.delay(20)
+        }
+        assertTrue(taskRepository.getTaskById(rootTask.id)?.tags?.any { it.id == tag1.id } == true)
+
+        // Undo 3: single task folder move
+        assertTrue(vm.undoLastAction())
+        withTimeout(5_000L) {
+            while (taskRepository.getTaskById(soloTask.id)?.folderId != folderA.id) kotlinx.coroutines.delay(20)
+        }
+
+        // Undo 2: tag placement
+        assertTrue(vm.undoLastAction())
+        withTimeout(5_000L) {
+            while (database.tagDao().getActiveTagsSnapshot().first { it.id == tag2.id }.parentId != null) kotlinx.coroutines.delay(20)
+        }
+
+        // Undo 1: folder placement
+        assertTrue(vm.undoLastAction())
+        withTimeout(5_000L) {
+            while (folderRepository.getFolderById(folderB.id)?.parentId != null) kotlinx.coroutines.delay(20)
+        }
+
+        // Stack is now empty; double-undo on old banner is a safe no-op
+        assertFalse(vm.undoLastAction())
+        vm.performUndo(folderBanner)
+        assertEquals(null, folderRepository.getFolderById(folderB.id)?.parentId)
+
+        // Clearing account switch wipes remaining undo stack
+        vm.moveTaskToFolder(soloTask.id, folderB.id)
+        withTimeout(5_000L) { vm.uiState.first { it.undoBanner != null } }
+        vm.prepareAccountSwitch()
+        assertFalse(vm.undoLastAction())
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `folder and tag placement undo ignores conflicted external modifications`() = runBlocking {
+        val folderA = folderRepository.createFolder("A")
+        val folderB = folderRepository.createFolder("B")
+        val change = requireNotNull(
+            folderRepository.reorderFolderBetweenWithUndo(folderB.id, folderA.id, null, null)
+        )
+        // Simulate newer external sync modification moving folderB back to root or renaming/reordering it
+        folderRepository.reorderFolderBetween(folderB.id, null, null, folderA.id)
+        val currentOrder = folderRepository.getFolderById(folderB.id)?.sortOrder
+        assertFalse(folderRepository.undoFolderPlacement(change))
+        assertEquals(currentOrder, folderRepository.getFolderById(folderB.id)?.sortOrder)
     }
 }

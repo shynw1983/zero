@@ -8,6 +8,8 @@ import com.zero.todo.data.local.dao.TaskDao
 import com.zero.todo.data.local.entity.FolderEntity
 import com.zero.todo.domain.model.Folder
 import com.zero.todo.domain.model.FolderNode
+import com.zero.todo.domain.model.FolderPlacement
+import com.zero.todo.domain.model.FolderPlacementChange
 import com.zero.todo.domain.model.FolderTreeBuilder
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -141,32 +143,101 @@ class FolderRepositoryImpl @Inject constructor(
         afterFolderId: String?
     ) {
         database.withTransaction {
-            val folder = validateFolderMove(folderId = folderId, targetParentId = targetParentId)
-            val siblings = folderDao.getChildFolders(targetParentId)
-                .map { it.id to it.sortOrder }
-            if (beforeFolderId != null && siblings.none { it.first == beforeFolderId && it.first != folderId }) {
-                return@withTransaction
+            reorderFolderBetweenInTx(folderId, targetParentId, beforeFolderId, afterFolderId)
+        }
+    }
+
+    override suspend fun reorderFolderBetweenWithUndo(
+        folderId: String,
+        targetParentId: String?,
+        beforeFolderId: String?,
+        afterFolderId: String?
+    ): FolderPlacementChange? = database.withTransaction {
+        val beforeFolders = folderDao.getActiveFolders()
+        val folderName = beforeFolders.firstOrNull { it.id == folderId }?.name ?: return@withTransaction null
+        val beforeMap = beforeFolders.associate { it.id to FolderPlacement(it.parentId, it.sortOrder) }
+        if (!reorderFolderBetweenInTx(folderId, targetParentId, beforeFolderId, afterFolderId)) {
+            return@withTransaction null
+        }
+        val afterMap = folderDao.getActiveFolders().associate { it.id to FolderPlacement(it.parentId, it.sortOrder) }
+        val changedIds = beforeMap.keys.filter { id ->
+            afterMap[id] != null && beforeMap[id] != afterMap[id]
+        }
+        if (changedIds.isEmpty()) return@withTransaction null
+        FolderPlacementChange(
+            folderId = folderId,
+            folderName = folderName,
+            before = changedIds.associateWith { beforeMap.getValue(it) },
+            after = changedIds.associateWith { afterMap.getValue(it) }
+        )
+    }
+
+    override suspend fun undoFolderPlacement(change: FolderPlacementChange): Boolean = database.withTransaction {
+        val activeById = folderDao.getActiveFolders().associateBy { it.id }
+        for ((id, previous) in change.before) {
+            val current = activeById[id] ?: return@withTransaction false
+            if (FolderPlacement(current.parentId, current.sortOrder) != change.after[id]) {
+                return@withTransaction false
             }
-            if (afterFolderId != null && siblings.none { it.first == afterFolderId && it.first != folderId }) {
-                return@withTransaction
-            }
-            val update = FractionalIndex.computeMoveBetween(
-                orderedSiblings = siblings,
-                movingId = folderId,
-                beforeId = beforeFolderId,
-                afterId = afterFolderId
-            )
-            applyFolderOrderUpdate(
-                folderId = folderId,
-                targetParentId = targetParentId,
-                update = update
-            )
-            if (folder.parentId != targetParentId && targetParentId != null &&
-                folderDao.getFolderById(targetParentId)?.isExpanded == false
-            ) {
-                folderDao.updateExpanded(targetParentId, true, System.currentTimeMillis())
+            if (previous.parentId != null && activeById[previous.parentId] == null) {
+                return@withTransaction false
             }
         }
+        val restoredParents = activeById.mapValues { (id, entity) ->
+            change.before[id]?.parentId ?: entity.parentId
+        }
+        for (id in restoredParents.keys) {
+            val visited = hashSetOf<String>()
+            var cursor: String? = id
+            while (cursor != null) {
+                if (!visited.add(cursor)) return@withTransaction false
+                cursor = restoredParents[cursor]
+            }
+        }
+        val now = System.currentTimeMillis()
+        for ((id, previous) in change.before) {
+            folderDao.updateParentAndSortOrder(
+                folderId = id,
+                parentId = previous.parentId,
+                sortOrder = previous.sortOrder,
+                updatedAt = now
+            )
+        }
+        true
+    }
+
+    private suspend fun reorderFolderBetweenInTx(
+        folderId: String,
+        targetParentId: String?,
+        beforeFolderId: String?,
+        afterFolderId: String?
+    ): Boolean {
+        val folder = validateFolderMove(folderId = folderId, targetParentId = targetParentId)
+        val siblings = folderDao.getChildFolders(targetParentId)
+            .map { it.id to it.sortOrder }
+        if (beforeFolderId != null && siblings.none { it.first == beforeFolderId && it.first != folderId }) {
+            return false
+        }
+        if (afterFolderId != null && siblings.none { it.first == afterFolderId && it.first != folderId }) {
+            return false
+        }
+        val update = FractionalIndex.computeMoveBetween(
+            orderedSiblings = siblings,
+            movingId = folderId,
+            beforeId = beforeFolderId,
+            afterId = afterFolderId
+        )
+        applyFolderOrderUpdate(
+            folderId = folderId,
+            targetParentId = targetParentId,
+            update = update
+        )
+        if (folder.parentId != targetParentId && targetParentId != null &&
+            folderDao.getFolderById(targetParentId)?.isExpanded == false
+        ) {
+            folderDao.updateExpanded(targetParentId, true, System.currentTimeMillis())
+        }
+        return true
     }
 
     override suspend fun softDeleteFolder(folderId: String, deleteContainedTasks: Boolean) {

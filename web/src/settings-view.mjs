@@ -71,7 +71,7 @@ function interaction(p) {
   const directions=[['complete',tr('task_swipe_complete')],['delete',tr('action_delete')],['none',tr('task_swipe_none')]];
   const text=(key)=>`<p class="pref-hint">${esc(tr(key))}</p>`;
   const shortcuts=[
-    ['Ctrl / ⌘ + N',tr('shortcut_quick_input')],['Ctrl / ⌘ + F',tr('shortcut_search')],['Ctrl / ⌘ + ,',tr('shortcut_settings')],
+    ['Ctrl / ⌘ + N',tr('shortcut_quick_input')],['Ctrl / ⌘ + F',tr('shortcut_search')],['Ctrl / ⌘ + Z',tr('shortcut_undo')],['Ctrl / ⌘ + ,',tr('shortcut_settings')],
     ['Ctrl / ⌘ + 1…5',['nav_inbox','nav_today','nav_calendar','nav_matrix','nav_all_tasks'].map(k=>tr(k)).join(' / ')],
     ['Esc',tr('shortcut_escape')]
   ];

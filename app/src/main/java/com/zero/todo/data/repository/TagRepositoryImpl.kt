@@ -7,6 +7,7 @@ import com.zero.todo.data.local.entity.TaskTagCrossRef
 import com.zero.todo.domain.model.PlaceTriggerMode
 import com.zero.todo.domain.model.TagItem
 import com.zero.todo.domain.model.TagPlace
+import com.zero.todo.domain.model.TagPlacementChange
 import com.zero.todo.domain.model.TagTreeBuilder
 import com.zero.todo.domain.model.TaskItem
 import kotlinx.coroutines.flow.Flow
@@ -90,11 +91,22 @@ class TagRepositoryImpl @Inject constructor(
     }
 
     override suspend fun attachTagToTasks(taskIds: List<String>, tagId: String) {
+        if (taskIds.isEmpty()) return
         tagDao.tagEditableTasks(taskIds, tagId)
+    }
+
+    override suspend fun attachTagToTasksReturningAdded(taskIds: List<String>, tagId: String): List<String> {
+        if (taskIds.isEmpty()) return emptyList()
+        return tagDao.tagEditableTasksReturningAdded(taskIds, tagId)
     }
 
     override suspend fun detachTagFromTask(taskId: String, tagId: String) {
         tagDao.detachTagFromTask(taskId = taskId, tagId = tagId)
+    }
+
+    override suspend fun detachTagFromTasks(taskIds: List<String>, tagId: String) {
+        if (taskIds.isEmpty()) return
+        tagDao.detachTagFromTasks(tagId = tagId, taskIds = taskIds.distinct())
     }
 
     override suspend fun renameTag(tagId: String, newName: String) {
@@ -140,6 +152,17 @@ class TagRepositoryImpl @Inject constructor(
         precedingId: String?,
         followingId: String?
     ): Boolean = tagDao.moveTagBetween(tagId, parentId, precedingId, followingId, System.currentTimeMillis())
+
+    override suspend fun moveTagBetweenWithUndo(
+        tagId: String,
+        parentId: String?,
+        precedingId: String?,
+        followingId: String?
+    ): TagPlacementChange? =
+        tagDao.moveTagBetweenWithUndo(tagId, parentId, precedingId, followingId, System.currentTimeMillis())
+
+    override suspend fun undoTagPlacement(change: TagPlacementChange): Boolean =
+        tagDao.undoTagPlacement(change, System.currentTimeMillis())
 
     override suspend fun updateTagPlaceConfig(
         tagId: String,

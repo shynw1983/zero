@@ -19,6 +19,7 @@ import {settingsView,settingsTitle} from './settings-view.mjs';
 import {activateUpdate,checkForUpdate} from './web-update.mjs';
 import {defaultQuickPlan,editQuickToken,fitQuickPlans,parseQuickCaptureTokens} from './quick-input.mjs';
 import {buildTemplateFromSubtree,instantiateTemplate} from './templates.mjs';
+import {createUndoPatch,applyUndoPatch,pushUndoEntry} from './undo.mjs';
 import {reminderStamp,sidebar,vault,detail,detailDateValue,listTasks,isTaskList,weeklyView} from './views.mjs';
 import {captureDialog,groupDialog,placeDialog,filterDialog,triageDialog,focusDialog,backupPreview,batchDialog,aiDialog,draftsDialog,onboardingDialog,eventDialog,saveTemplateDialog,templatesDialog,form,submit} from './dialogs.mjs';
 import {pushSupported,restoreWebPush,subscribeWebPush,unsubscribeWebPush} from './push.mjs';
@@ -26,7 +27,7 @@ import {webdavTest,webdavPush,webdavPull,aiExtract,aiBreakdown,aiTest,locate,sea
 const root=document.querySelector('#root'), modal=document.querySelector('#modal'), toast=document.querySelector('#toast');
 const u={page:'now',scope:null,selected:null,search:'',skipped:[],temporary:null,day:dateKey(),sort:'manual',filters:{},batch:false,chosen:new Set(),drawer:false};
 let cancelConfirmation,pushEnabled=false,icsFeedUrl='';
-let state,modalKey='',modalId='',epoch=0,undo=null,noticeTimeout,triage=[],incoming,drafts=[],pendingConfirm,request=null;
+let state,modalKey='',modalId='',epoch=0,undoStack=[],noticeTimeout,triage=[],incoming,drafts=[],pendingConfirm,request=null;
 const cfg={};
 const connectionKey=()=>account.session()?.id?'zero2do-connections:'+account.session().id:'zero2do-connections';
 const savedFilterViews=prefs=>{
@@ -297,7 +298,7 @@ function message(text,canUndo=false) {
   if(modal.open && !canUndo) {modal.querySelector('.modalstatus').textContent=text;return;}
   clearTimeout(noticeTimeout);
   toast.innerHTML=esc(text)+(canUndo?btn('undo',tr('action_undo')):'');
-  noticeTimeout=setTimeout(()=>{toast.replaceChildren();undo=null;},canUndo?3000:4000);
+  noticeTimeout=setTimeout(()=>{toast.replaceChildren();},canUndo?4500:4000);
 }
 function errorMessage(err) {
   if(err?.name==='AbortError') return;
@@ -305,15 +306,39 @@ function errorMessage(err) {
   const key=err?.message==='web_invalid_rule'?'recur_rrule_hint':err?.message==='web_conflict'?'web_conflict':err?.message==='backup_invalid'||err?.code==='invalid'?'backup_invalid':err?.code==='geo'?'place_location_unavailable':err?.code?'web_service_error':'web_storage_error';
   message(tr(key));
 }
-async function change(fn,{checkpoint=false,undoKey='',undoName='',paint=true}={}) {
-  const before=state.backup,beforeTimer=state.timer;
+async function change(fn,{checkpoint=false,undoKey='',undoName='',undoArgs=null,undo:undoFn=null,triageRestoreId=null,paint=true}={}) {
+  const trackUndo=Boolean(undoKey || undoFn);
+  const before=trackUndo?structuredClone(state.backup):null;
+  const beforeTimer=trackUndo && state.timer?structuredClone(state.timer):null;
   state=await save(state.revision,fn,{checkpoint});
   broadcast?.postMessage(state.revision);
   scheduleSync();
-  undo=undoKey?{backup:before,timer:beforeTimer,revision:state.revision}:null;
-  if(!undoKey && toast.querySelector('button')) toast.replaceChildren();
-  if(paint) render();
-  if(undoKey) message(tr(undoKey,undoName),true);
+  if(checkpoint){
+    undoStack=[];
+    if(toast.querySelector('button'))toast.replaceChildren();
+  }else if(trackUndo){
+    const spec=undoFn?undoFn():{key:undoKey,args:undoArgs??[undoName]};
+    if(spec?.key){
+      const patch=createUndoPatch(before,state.backup,{
+        id:crypto.randomUUID(),
+        key:spec.key,
+        args:spec.args??[],
+        timerBefore:beforeTimer,
+        timerAfter:state.timer?structuredClone(state.timer):null,
+        triageRestoreId:spec.triageRestoreId??triageRestoreId
+      });
+      if(patch){
+        undoStack=pushUndoEntry(undoStack,patch);
+        if(paint)render();
+        message(tr(spec.key,...patch.args),true);
+        return;
+      }
+    }
+    if(toast.querySelector('button'))toast.replaceChildren();
+  }else if(toast.querySelector('button')){
+    toast.replaceChildren();
+  }
+  if(paint)render();
 }
 async function updateTask(id,fn,opts) {
   await change(s=>{const t=s.backup.tasks.find(r=>r.id===id);if(!t) throw Error('web_conflict');fn(t,s.backup);t.updatedAt=Date.now();},opts);
@@ -557,7 +582,7 @@ async function synchronize(reset=false) {
           sharedTaskIds:response.sharedTaskIds??[],readOnlyTaskIds:response.readOnlyTaskIds??[]};
         applySyncedPreferencesFromBackup(s);
       },{checkpoint:reset});
-      state=next;undo=null;broadcast?.postMessage(next.revision);
+      state=next;broadcast?.postMessage(next.revision);
       if(vanished.has(modalId) || (staleEditor && modal.open))closeModal();
       if(vanished.has(u.selected))u.selected=null;
       if(staleEditor || !document.querySelector('form[data-dirty]'))render();
@@ -957,7 +982,7 @@ async function action(key,id,el) {
         for(const r of additions)if(!existing.has(JSON.stringify([r.kind,r.id])))s.backup[r.kind].push(r.after);
       });await synchronize();showSettings('account');
     });break;
-    case 'cloudLogout':realtimeWatcher.stop();try{await account.logout();}finally{location.reload();}break;
+    case 'cloudLogout':undoStack=[];realtimeWatcher.stop();try{await account.logout();}finally{location.reload();}break;
     case 'cloudSignIn':account.setOfflineMode(false);location.reload();break;
     case 'cloudEditNickname': {
       const current=account.session()?.nickname??'';
@@ -971,6 +996,7 @@ async function action(key,id,el) {
     }
     case 'cloudDeleteAccount':
       confirmChange(tr('cloud_delete_account'),tr('cloud_delete_account_hint',account.session()?.email??''),async()=>{
+        undoStack=[];
         realtimeWatcher.stop();
         await account.deleteAccount();
         location.reload();
@@ -1116,7 +1142,6 @@ async function action(key,id,el) {
       try{
         const oldRevision=state.revision;
         state=await save(oldRevision,s=>{s.prefs.hideCompletedTasks=s.prefs.hideCompletedTasks===false;mirrorSyncedPreferences(s,['prefs']);});
-        if(undo?.revision===oldRevision)undo.revision=state.revision;
         broadcast?.postMessage(state.revision);
         u.revealedProject=null;
         closeModal();render();
@@ -1345,7 +1370,23 @@ async function action(key,id,el) {
       const was=bracketState(id)?.isCompleted;
       if(modal.open) closeModal();
       await change(s=>{const t=s.backup.tasks.find(t=>t.id===id);if(t.isCompleted){t.isCompleted=false;t.completedAt=null;}else {completeTask(s.backup,id);if(s.timer?.taskId===id)finishFocus(s);}t.updatedAt=Date.now();if(s.cloud?.sharedTaskIds?.includes(id)||t.assigneeName)appendActivityLog(s,id,tr(was?'activity_reopened':'activity_completed'));},{undoKey:was?'undo_restored':'undo_completed',undoName:bracketState(id).title});break;}
-    case 'undo':if(undo && undo.revision===state.revision){const prior=undo;await change(s=>{s.backup=prior.backup;s.timer=prior.timer;});toast.replaceChildren();}break;
+    case 'undo':{
+      const entry=undoStack.pop();
+      if(!entry)break;
+      await change(s=>{
+        applyUndoPatch(s.backup,entry,Date.now());
+        if(JSON.stringify(entry.timerBefore)!==JSON.stringify(entry.timerAfter) &&
+          JSON.stringify(s.timer??null)===JSON.stringify(entry.timerAfter)){
+          s.timer=entry.timerBefore?structuredClone(entry.timerBefore):null;
+        }
+      });
+      if(entry.triageRestoreId && modalKey==='triage' && !triage.includes(entry.triageRestoreId)){
+        triage.unshift(entry.triageRestoreId);
+        refreshTriage();
+      }
+      toast.replaceChildren();
+      haptic();
+      break;}
     case 'firststep':{
       const run=async()=>{await change(s=>{finishFocus(s);const t=s.backup.tasks.find(t=>t.id===id);t.firstStepCompleted=true;t.updatedAt=Date.now();startFocus(s,id,'STOPWATCH');});closeModal();if(u.page!=='now')focus(id);};
       if(state.timer && state.timer.taskId!==id)confirmChange(tr('web_focus'),tr('focus_switch_prompt'),run,'focus_switch');else await run();break;}
@@ -1383,9 +1424,13 @@ async function action(key,id,el) {
           else for(const t of s.backup.tasks) if(ids.has(t.folderId)){t.folderId=null;t.updatedAt=Date.now();}
         });},'action_delete');break;}
     case 'ordergroup':{const last=id.lastIndexOf(':'),step=Number(id.slice(last+1)),[g,gid]=splitGroup(id.slice(0,last));
-      await change(s=>{const rows=s.backup[g==='tag'?'tags':'folders'],row=rows.find(r=>r.id===gid);
+      const table=g==='tag'?'tags':'folders';
+      const movedName=db[table].find(r=>r.id===gid)?.name??'';
+      let moved=false;
+      await change(s=>{const rows=s.backup[table],row=rows.find(r=>r.id===gid);
         const sib=named(rows).filter(r=>(r.parentId??null)===(row.parentId??null)),i=sib.indexOf(row),j=i+step;
-        if(j<0||j>=sib.length)return;[sib[i],sib[j]]=[sib[j],sib[i]];sib.forEach((r,n)=>{r.sortOrder=n;r.updatedAt=Date.now();});});group(g,gid);break;}
+        if(j<0||j>=sib.length)return;[sib[i],sib[j]]=[sib[j],sib[i]];sib.forEach((r,n)=>{r.sortOrder=n;r.updatedAt=Date.now();});moved=true;},
+        {undo:()=>moved?{key:g==='tag'?'undo_tag_moved':'undo_folder_moved',args:[movedName]}:null});group(g,gid);break;}
     case 'newplace':editplace(id);break;
     case 'editplace':{const p=db.tagPlaces.find(r=>r.id===id);editplace(p.tagId,p);break;}
     case 'delplace':confirmChange(tr('action_delete'),db.tagPlaces.find(p=>p.id===id).label,async()=>change(s=>{s.backup.tagPlaces=s.backup.tagPlaces.filter(p=>p.id!==id);}), 'action_delete');break;
@@ -1553,9 +1598,12 @@ async function submitForm(f,op) {
     case 'detail':{
       if(isReadOnlyTask(id)){message(tr('task_read_only_badge'));break;}
       const tags=new FormData(f).getAll('tagId');
-      await updateTask(id,(t,db)=>applyDetail(t,db,data,tags));
+      const beforeTask=bracketState(id),prevFolder=beforeTask?.folderId??null,nextFolder=data.folderId||null;
+      const folderMoved=Boolean(beforeTask && prevFolder!==nextFolder);
+      await updateTask(id,(t,db)=>applyDetail(t,db,data,tags),folderMoved?{undoKey:'undo_task_moved',undoName:data.title?.trim()||beforeTask.title}:{});
       if(modal.open && modal.contains(f))closeModal();
-      message(tr('web_saved'));break;}
+      if(!folderMoved)message(tr('web_saved'));
+      break;}
     case 'capacity':await applySettingsPreference('capacity',data.capacity);break;
     case 'group':{const {type,name,parentId,trigger}=data;
       if(!name.trim())return;
@@ -1629,13 +1677,14 @@ async function submitForm(f,op) {
       triage.shift();refreshTriage();break;}
     case 'triagefolder':{
       if(!triage.length)break;
-      await change(s=>{const t=s.backup.tasks.find(t=>t.id===triage[0]);t.parentTaskId=null;
+      const tid=triage[0],taskTitle=bracketState(tid)?.title??'';
+      await change(s=>{const t=s.backup.tasks.find(t=>t.id===tid);t.parentTaskId=null;
         for(const row of treeRows(s.backup.tasks,t.id)){row.folderId=data.folder||null;row.updatedAt=Date.now();}
         if(data.folder)s.prefs.triageFolders=[...new Set([data.folder,...(s.prefs.triageFolders??[])])].slice(0,3);
-      });triage.shift();refreshTriage();break;}
+      },{undoKey:'undo_task_moved',undoName:taskTitle,triageRestoreId:tid});triage.shift();refreshTriage();break;}
     case 'startfocus':await change(s=>{startFocus(s,id,data.mode);});focus(id);break;
     case 'batchmove':case 'batchtag':case 'batchdate':{
-      let skipped=false;
+      let skipped=false,affected=0;
       await change(s=>{
         const readOnly=new Set(s.cloud?.readOnlyTaskIds??[]);
         const tasks=s.backup.tasks.filter(t=>!t.isDeleted);
@@ -1651,19 +1700,25 @@ async function submitForm(f,op) {
             if(covered.has(root.id) || root.folderId===(data.folder||null))continue;
             root.parentTaskId=null;
             for(const child of branch){child.folderId=data.folder||null;child.updatedAt=Date.now();}
+            affected+=1;
           }
           return;
         }
         for(const t of editable) {
-          if(key==='batchtag' && !s.backup.taskTagCrossRefs.some(r=>r.taskId===t.id&&r.tagId===data.tag))
-            s.backup.taskTagCrossRefs.push({taskId:t.id,tagId:data.tag});
+          if(key==='batchtag'){
+            if(!s.backup.taskTagCrossRefs.some(r=>r.taskId===t.id&&r.tagId===data.tag)){
+              s.backup.taskTagCrossRefs.push({taskId:t.id,tagId:data.tag});
+              affected+=1;
+            }
+          }
           if(key==='batchdate'){
             const old=new Date(t.dueDate??0),time=t.dueDate!=null&&!t.isAllDay?String(old.getHours()).padStart(2,'0')+':'+String(old.getMinutes()).padStart(2,'0'):'';
             setDue(t,data.due,time);
+            affected+=1;
           }
           t.updatedAt=Date.now();
         }
-      });
+      },{undo:()=>affected>0 ? {key:key==='batchmove'?'undo_batch_moved':key==='batchtag'?'undo_batch_tagged':'undo_batch_rescheduled',args:[affected]} : null});
       closeModal();render();if(skipped)message(tr('vault_batch_read_only_skipped'));break;
     }
     case 'aiconfig':{if(op==='test'){const res=await useService(opts=>aiTest(data,opts));if(res.current)message(tr('settings_ai_test_ok',data.model));}
@@ -1721,7 +1776,11 @@ const guarded=fn=>async(...args)=>{try{await fn(...args);}catch(err){
   errorMessage(err);
 }};
 installTreeDrag(guarded(async(type,id,target,zone)=>{
-  await change(s=>moveGroup(s.backup[type==='tag'?'tags':'folders'],id,target,zone));
+  const table=type==='tag'?'tags':'folders';
+  const movedName=state.backup[table].find(r=>r.id===id)?.name??'';
+  let moved=false;
+  await change(s=>{moved=moveGroup(s.backup[table],id,target,zone);},
+    {undo:()=>moved?{key:type==='tag'?'undo_tag_moved':'undo_folder_moved',args:[movedName]}:null});
 }));
 function haptic(override) {const ms=hapticDurationMs(override ?? state?.prefs.haptics);if(ms>0)navigator.vibrate?.(ms);}
 const scrollingOrDragging=installTaskGestures({
@@ -1981,13 +2040,18 @@ document.addEventListener('keydown',e=>{
   }
   if(e.key==='Escape' && !modal.open) {if(u.drawer){u.drawer=false;render();}else if(u.selected)guarded(async()=>{if(await savePendingDetail()){u.selected=null;render();}})();return;}
   if(!(e.ctrlKey||e.metaKey)) return;
-  const key=e.key.toLowerCase(),cmd={n:['capture',''],f:['search',''],',':['settings',''],'1':['nav','inbox'],'2':['nav','today'],'3':['nav','calendar'],'4':['nav','matrix'],'5':['nav','all']}[key];
+  const key=e.key.toLowerCase();
+  if(key==='z' && !e.shiftKey && !e.altKey && !modal.open && !e.target.closest('input, textarea, select, [contenteditable="true"]')){
+    if(undoStack.length){e.preventDefault();guarded(action)('undo','');}
+    return;
+  }
+  const cmd={n:['capture',''],f:['search',''],',':['settings',''],'1':['nav','inbox'],'2':['nav','today'],'3':['nav','calendar'],'4':['nav','matrix'],'5':['nav','all']}[key];
   if(cmd){e.preventDefault();guarded(action)(...cmd);}
 });
 const refresh=guarded(async()=>{
   if(modal.open || document.activeElement?.closest('form') || document.querySelector('form[data-dirty]') || !state)return;
   const latest=await read();
-  if(latest.revision!==state.revision){state=latest;undo=null;render();}
+  if(latest.revision!==state.revision){state=latest;render();}
 });
 broadcast?.addEventListener('message',refresh);
 window.addEventListener('focus',refresh);

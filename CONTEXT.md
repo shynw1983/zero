@@ -3,13 +3,13 @@
 > **给 AI 的强制指令**：
 > 1. **禁止全盘扫描项目**。先阅读本文件，仅根据下方列出的“当前涉及文件”按需读取代码。
 > 2. 忽略 `build/`、`app/build/`、`.gradle/`、`.kotlin/`、`.codex-attachments/` 等构建、缓存与附件目录。
-> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.33.4）。
+> 3. 修改代码前，先确认是否违反下方的“核心约束”（另见根目录 `AGENTS.md`，代码基线已同步至 v2.33.5）。
 
 ---
 
 ## 1. 项目概况与技术栈
 * **项目名称**：ZERO（包名 `com.zero.todo`）
-* **当前发布版本**：`v2.33.4`（`versionCode = 111`，Room **12**，备份 **v10**）。
+* **当前发布版本**：`v2.33.5`（`versionCode = 112`，Room **12**，备份 **v10**）。
 * **核心定位**：为“强迫症 × 拖延症”打造的原生 Android 双态待办仪器 —— `NOW`（执行：单卡跑道/多执行主题）⇄ `VAULT`（整理库：无限目录树、日历、矩阵、标签、回收站、搜索），外加 30 秒闪电清仓、地点提醒、AI 智能提取/拆解。
 * **技术栈**：Kotlin + Jetpack Compose + Material 3 Adaptive、Hilt、Room（KSP）、Google Maps SDK 与 Mapbox Maps SDK（ATLAS 主题）、Google Play Services Geofencing、Robolectric 单元测试。`compileSdk = 35`，`minSdk = 26`。
 * **运行/构建命令**（本机默认 PATH 无 java，必须加前缀）：
@@ -26,9 +26,9 @@
 * **入口 / 外壳**：
   * `feature/main/ZeroAppRoot.kt`（根 Composable、主题、状态栏图标明暗、回调汇总 `ZeroShellCallbacks`）
   * `feature/main/ZeroAdaptiveShell.kt`（直板/折叠屏/平板三档自适应布局、快捷键）
-  * `feature/main/MainViewModel.kt`（全局状态与几乎所有业务操作入口，体量很大，请按函数名定位读取）
+  * `feature/main/MainViewModel.kt`（全局状态与几乎所有业务操作入口，含 10 步 `UndoHistory` 栈，体量很大，请按函数名定位读取）
 * **数据模型 / 状态管理**：
-  * `domain/model/TaskItem.kt`（`TaskItem`、`TagItem`、`TagPlace`、`PlaceTriggerMode`、`FocusMode`）、`domain/model/CalendarWeekStart.kt`、`domain/model/CalendarEvent.kt`
+  * `domain/model/TaskItem.kt`（`TaskItem`、`TagItem`、`TagPlace`、`PlaceTriggerMode`、`FocusMode`）、`domain/model/TaskPlacement.kt`（`FolderPlacementChange`、`TagPlacementChange`、`BatchUndoChange` 等精确反向撤销快照）、`domain/model/CalendarWeekStart.kt`、`domain/model/CalendarEvent.kt`
   * `data/local/ZeroDatabase.kt`（Room **`version = 12`**，`MIGRATION_1_2`..`MIGRATION_11_12`）
   * `data/local/DatabaseModule.kt`（Hilt 注册迁移）、`data/local/entity/`（含 `CalendarEventEntity`、`TaskFileEntity`、`TaskTemplateEntity`、`SyncedPreferenceEntity`、`TaskCommentEntity`）、`data/local/dao/WorkspaceExtraDao.kt`、`data/repository/`（`TaskRepository(Impl)`、`CalendarEventRepository(Impl)`、`EntityMappers.kt`）
   * `data/backup/ZeroBackupManager.kt`（JSON 备份 `CURRENT_SCHEMA_VERSION = 10`，支持恢复 v1–v10）、`data/backup/WebDavAutoBackupWorker.kt`、`data/backup/WebDavWorkspace.kt`（按账号或访客身份保存凭据、调度及校验后台备份）
@@ -37,7 +37,7 @@
   * Android 任务附件读取与回归：`core/common/TaskFileHelper.kt`、`data/local/dao/WorkspaceExtraDao.kt`、`data/repository/TaskRepositoryImpl.kt`、`TaskFileHelperTest.kt`、`ZeroBackupManagerTest.kt`。
 * **核心 UI / 页面**：
   * 执行页：`feature/execute/ExecuteHostScreen.kt`（主题切换宿主）、`MonolithThemeView.kt`、`RunwayThemeView.kt`、`AtlasThemeView.kt`（3D 地图主题，含 GroundOverlay 高斯渐变光晕 + 60fps `AtlasSpatialMotionOverlay`）、`AtlasMapStyles.kt`、`AtlasQuestBuilder.kt`
-  * 整理库：`feature/tasklist/`（`TaskListPane`、`QuickInputCapsule`、`AntiMisclickTaskCard`、`UndoCapsule`）、`feature/folder/`（`FolderTreePanel`、`TagPlaceConfigDialog` 地点标签配置与 Google Places 实时联想）、`feature/taskdetail/TaskDetailPane.kt`、`feature/calendar/`（`CalendarPane`、`CalendarEventEditorDialog` 含 Google Places 自动补全、`GoogleCalendarIntegration`）、`feature/matrix/`、`feature/trash/`
+  * 整理库：`feature/tasklist/`（`TaskListPane`、`QuickInputCapsule`、`AntiMisclickTaskCard`、`UndoCapsule`）、`feature/folder/`（`FolderTreePanel`、`TagPlaceConfigDialog` 地点标签配置与 Google Places 实时联想）、`feature/taskdetail/TaskDetailPane.kt`、`feature/calendar/`（`CalendarPane`、`CalendarEventEditorDialog` 含 Google Places 自动补全、`GoogleCalendarIntegration`）、`feature/matrix/`、`feature/trash/`、Web 精确撤销栈 `web/src/undo.mjs`
   * 日程移动：`data/calendar/DeviceCalendarMove.kt`、`data/calendar/GoogleCalendarSource.kt`、`data/repository/CalendarEventRepositoryImpl.kt`、`feature/calendar/CalendarEventEditorDialog.kt`、`web/src/dialogs.mjs`、`web/src/model.mjs`。
   * 分期提醒：`core/common/InstallmentReminder.kt`、`data/repository/TaskRepositoryImpl.kt`、`web/src/installments.mjs`、`web/src/model.mjs`。
   * 清单：`feature/taskdetail/TaskChecklistSection.kt`、`TaskMarkdown.kt`、`web/src/checklist.mjs`（数量、批量添加、调整顺序、复制和复用）。
@@ -52,6 +52,7 @@
 * **测试**：`app/src/test/java/com/zero/todo/`（含 `LocalizationCompletenessTest`、`MainViewModelStateTest`、`core/geofence/PlaceGeofenceTest.kt`）
 
 ## 3. 已完成功能（默认不要改动）
+* [x] **v2.33.5 全局结构移动与批量操作同步安全撤销**：Android 与 Web / iOS PWA 统一覆盖侧边栏文件夹/标签拖拽排序与嵌套、单任务/详情移文件夹、Triage 归档移动，以及批量移动/改期/打标签。采用按实体逆向命令与 `web/src/undo.mjs` 按记录 diff 补丁（并发冲突守卫避免覆盖协作者/LWW 云端新改动），保留 10 步 LIFO 撤销历史栈（不随 4.5 秒轻提示超时清空），并支持平板与桌面端 `Ctrl/Cmd+Z` 快捷键（设置页快捷键清单可见），补齐四语提示文案与 `MainViewModelStateTest` / `web/tests/undo-history.test.mjs`。
 * [x] **v2.33.4 触控震动反馈四档强度调节**：Android（`ZeroHaptics.kt`、`UserPreferencesRepository.kt`、`SettingsOverlay.kt`）与 Web（`settings-view.mjs`、`model.mjs`、`app.mjs`）新增「关闭 / 轻柔 / 标准 / 强劲」四档强度设置（默认「标准」，提升振幅与时长，切换时即时震动预览，向下兼容旧开关配置），补齐四语文案与 `ZeroHapticsTest` / Web 单测。
 * [x] **v2.33.3 第三批复核修复 #09–#14**。Web 推送按设备确认并展开重复日程，私人 ICS 保留本地计划时间和显式提醒。双端保留无日期项目内子任务的相对日期，兼容旧版已保存筛选，批量操作跳过只读项。Web 循环实例可单独移除附加提醒、文件和评论。
 * [x] **v2.33.2 第二批复核修复 #07–#08**。Android 选取图片时先读取尺寸，再重新打开文件解码。详情、任务复制、备份与同步快照在同一事务内分段读取附件，兼容旧版已保存的大文件。
@@ -172,6 +173,8 @@
 * [x] **v2.25.0 公开注册与站内邀请**：打开 Android、Web 或 iOS PWA 即可用邮箱验证码登录或注册。新用户选择唯一昵称，旧账号补填一次。任务详情支持以昵称或邮箱查找用户，显示名字后发送邀请；受邀人查看邀请人昵称并在 ZERO 内接受。
 
 ## 4. 当前进度与待解决问题
+
+**2026-12-08 · v2.33.5**。完成双端（Android + Web / iOS PWA）全局结构移动与批量操作同步安全撤销（侧边栏文件夹/标签排序嵌套、单任务/Triage 移动、批量移动/改期/打标签、10 步 LIFO 撤销栈、4.5s `UndoCapsule`、冲突守卫及桌面/平板 `Ctrl/Cmd+Z` 快捷键）。Android 297 项单测通过、1 项本地 Supabase 联测跳过（含 `MainViewModelStateTest` 多步栈与并发冲突用例）；Web 65 项单测通过（含 `web/tests/undo-history.test.mjs`）。
 
 **2026-12-07 · v2.33.4**。完成双端触控震动反馈四档强度调节（关闭 / 轻柔 / 标准 / 强劲，默认标准档并校准线性马达脉冲时长与振幅，设置页支持即时试震预览）。Android 295 项单测通过、1 项本地 Supabase 联测跳过（含新增 `ZeroHapticsTest`）；Web 62 项单测通过。
 

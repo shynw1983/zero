@@ -71,6 +71,11 @@
     <string name="undo_restored">「%1$s」 복원됨</string>
     <string name="undo_deleted">「%1$s」 삭제됨</string>
     <string name="undo_task_moved">「%1$s」 이동됨</string>
+    <string name="undo_folder_moved">폴더 \"%1$s\" 이동됨</string>
+    <string name="undo_tag_moved">태그 \"%1$s\" 이동됨</string>
+    <string name="undo_batch_moved">작업 %1$d개 이동됨</string>
+    <string name="undo_batch_rescheduled">작업 %1$d개 일정 변경됨</string>
+    <string name="undo_batch_tagged">작업 %1$d개에 태그 추가됨</string>
     <string name="quick_input_placeholder">빠른 기록… 예: 내일 15:00 /업무 !1 #태그</string>
     <string name="quick_input_route">경로</string>
     <string name="quick_input_voice_prompt">할 일을 말하세요 (예: 내일 15:00 /업무 보고서 제출 !1 #긴급)</string>
@@ -310,6 +315,7 @@
     <string name="webdav_status_test_ok">WebDAV 연결이 확인되었습니다</string>
     <string name="webdav_status_push_ok">WebDAV에 백업을 업로드했습니다</string>
     <string name="shortcut_search">전체 검색 열기 / 닫기</string>
+    <string name="shortcut_undo">최근 작업 실행 취소</string>
 
     <!-- v2.0.0: NOW/VAULT 듀얼 모드, 첫 단계 모멘텀, 일일 용량 눈금자, 30초 트리아지, 태그 관리 -->
     <string name="mode_now">실행</string>
